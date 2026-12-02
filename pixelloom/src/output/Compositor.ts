@@ -8,7 +8,9 @@ export interface OverlayState {
   showChat: boolean;
 }
 
-const PLATFORM_COLORS: Record<string, string> = { twitch: '#a970ff', youtube: '#ff4e45', local: '#25d0ee' };
+const PLATFORM_COLORS: Record<string, string> = { twitch: '#9146ff', youtube: '#ff0033', local: '#ffffff' };
+const INK = '#0a0a0a';
+const PAPER = '#fafafa';
 const CHAT_TTL_MS = 45_000;
 
 /**
@@ -89,14 +91,11 @@ export class Compositor {
     ctx.shadowColor = 'rgba(0,0,0,0.45)';
     ctx.shadowBlur = 30 * u;
     this.roundRect(x, y, boxW, boxH, 22 * u);
-    ctx.fillStyle = 'rgba(13, 8, 30, 0.82)';
+    ctx.fillStyle = 'rgba(10, 10, 10, 0.86)';
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.lineWidth = 2 * u;
-    const grad = ctx.createLinearGradient(x, y, x + boxW, y);
-    grad.addColorStop(0, '#7c4dff');
-    grad.addColorStop(1, '#25d0ee');
-    ctx.strokeStyle = grad;
+    ctx.lineWidth = 1.5 * u;
+    ctx.strokeStyle = 'rgba(250, 250, 250, 0.35)';
     ctx.stroke();
 
     // Name pill
@@ -104,21 +103,21 @@ export class Compositor {
     const name = c.speaker.toUpperCase();
     const pillW = ctx.measureText(name).width + 28 * u;
     this.roundRect(x + 24 * u, y - 16 * u, pillW, 32 * u, 16 * u);
-    ctx.fillStyle = grad;
+    ctx.fillStyle = PAPER;
     ctx.fill();
-    ctx.fillStyle = '#08051a';
+    ctx.fillStyle = INK;
     ctx.textBaseline = 'middle';
     ctx.fillText(name, x + 38 * u, y);
 
     let ty = y + pad + 6 * u;
     if (topicLine) {
       ctx.font = `500 ${Math.round(20 * u)}px Inter, system-ui, sans-serif`;
-      ctx.fillStyle = '#a69ccb';
+      ctx.fillStyle = '#a1a1aa';
       ctx.fillText(`↳ ${topicLine}`, x + 28 * u, ty + 8 * u);
       ty += topicH;
     }
     ctx.font = `600 ${fontPx}px Inter, system-ui, sans-serif`;
-    ctx.fillStyle = '#f1edff';
+    ctx.fillStyle = PAPER;
     ctx.textBaseline = 'top';
     lines.forEach((line, i) => ctx.fillText(line, x + 28 * u, ty + i * lineH));
     ctx.restore();
@@ -143,16 +142,16 @@ export class Compositor {
       const bh = 16 * u + lineH * (lines.length + 1);
       ctx.globalAlpha = alpha * 0.9;
       this.roundRect(x, y, colW, bh, 14 * u);
-      ctx.fillStyle = 'rgba(13, 8, 30, 0.72)';
+      ctx.fillStyle = 'rgba(10, 10, 10, 0.78)';
       ctx.fill();
-      ctx.fillStyle = PLATFORM_COLORS[m.platform] ?? '#7c4dff';
+      ctx.fillStyle = PLATFORM_COLORS[m.platform] ?? PAPER;
       ctx.fillRect(x, y + 10 * u, 4 * u, bh - 20 * u);
       ctx.globalAlpha = alpha;
       ctx.font = `700 ${fontPx}px Inter, system-ui, sans-serif`;
-      ctx.fillStyle = m.color ?? '#c9b8ff';
+      ctx.fillStyle = m.color ?? PAPER;
       ctx.fillText(m.user.slice(0, 28), x + 16 * u, y + 8 * u);
       ctx.font = `500 ${fontPx}px Inter, system-ui, sans-serif`;
-      ctx.fillStyle = '#f1edff';
+      ctx.fillStyle = '#d4d4d8';
       lines.forEach((l, i) => ctx.fillText(l, x + 16 * u, y + 8 * u + lineH * (i + 1)));
       y += bh + 10 * u;
     }

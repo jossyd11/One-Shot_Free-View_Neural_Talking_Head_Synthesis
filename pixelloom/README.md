@@ -29,11 +29,11 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | **Chat** | Anonymous read-only Twitch IRC with auto-reconnect, YouTube live chat via the Data API with quota-aware polling, and a local test box. Messages appear in the studio feed and as an on-stream overlay. |
 | **AI co-host** | Streams replies from any OpenAI-compatible model and speaks sentence-by-sentence while the model is still writing. Has a persona and rules, @mention/command/all triggers, priority (host > mod > sub > viewer), stale-message dropping, cooldown, idle chatter, a blocklist on input and output, ignored bots, short memory, `[happy]`-style emotion tags that drive expressions, and a "Hush" kill switch. |
 | **Output** | Fixed 720p, 1080p or vertical 1080×1920 canvas with captions and chat baked in. Includes a chrome-free output window for OBS / virtual camera, recording with the audio mix, PNG snapshots, and WHIP go-live. Rendering continues in background tabs via a worker clock. |
-| **UX** | Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. |
+| **UX** | Monochrome white-and-black theme with a dark mode (top-bar toggle, `T`, or Output → Appearance: Light / Dark / System), applied before first paint. Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. Stream overlays stay the same in both themes. |
 
 ### Shortcuts
 
-`Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `1`–`6` tabs
+`Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `T` light/dark · `1`–`6` tabs
 
 ## Run locally
 

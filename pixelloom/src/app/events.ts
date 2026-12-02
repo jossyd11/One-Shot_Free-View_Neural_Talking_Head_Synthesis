@@ -12,6 +12,7 @@ export interface StudioEvents {
   chat: { msg: ChatMessage; queued: boolean };
   chatState: { platform: ChatPlatform; state: ConnectionState; detail?: string };
   speaking: { text: string | null };
+  speechError: { message: string };
   stats: { fps: number; trackFps: number; face: boolean; blendshapes: Record<string, number>; micLevel: number; recSeconds: number };
   loading: { text: string | null };
 }

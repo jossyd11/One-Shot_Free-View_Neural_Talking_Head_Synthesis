@@ -85,8 +85,16 @@ export class AvatarStage {
         const grad = g.createLinearGradient(0, 0, 0, 256);
         const base = new Color(bgColor);
         const hsl = { h: 0, s: 0, l: 0 };
-        base.getHSL(hsl);
-        grad.addColorStop(0, new Color().setHSL((hsl.h + 0.08) % 1, Math.min(1, hsl.s + 0.1), Math.min(0.55, hsl.l + 0.22)).getStyle());
+        base.getHSL(hsl, SRGBColorSpace); // perceptual (picker) space, not linear
+        // Neutral (grey) colours stay neutral; coloured ones get a slight hue shift for depth.
+        const neutral = hsl.s < 0.06;
+        const top = new Color().setHSL(
+          neutral ? hsl.h : (hsl.h + 0.08) % 1,
+          neutral ? hsl.s : Math.min(1, hsl.s + 0.1),
+          Math.min(0.55, hsl.l + 0.22),
+          SRGBColorSpace,
+        );
+        grad.addColorStop(0, top.getStyle());
         grad.addColorStop(1, base.getStyle());
         g.fillStyle = grad;
         g.fillRect(0, 0, 4, 256);

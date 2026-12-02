@@ -89,7 +89,8 @@ export class Studio {
         this.overlay.caption = text ? { speaker: this.store.value.personaName || 'Loomie', text, topic: this.topic } : null;
         this.events.emit('speaking', { text });
       },
-      onError: (err) => this.events.emit('brain', { state: 'error', detail: err instanceof Error ? err.message : String(err) }),
+      // Voice problems are not AI problems: report them separately so the AI chip stays accurate.
+      onError: (err) => this.events.emit('speechError', { message: err instanceof Error ? err.message : String(err) }),
     });
 
     this.brain = new StreamerBrain({
@@ -188,7 +189,7 @@ export class Studio {
   ask(text: string): void {
     void this.audio.resume();
     const msg: ChatMessage = {
-      id: `host-${Date.now()}`, platform: 'local', user: 'You', color: '#25d0ee', text,
+      id: `host-${Date.now()}`, platform: 'local', user: 'You', color: null, text,
       ts: Date.now(), isMod: true, isSub: false, isHost: true,
     };
     this.chat.push(msg);

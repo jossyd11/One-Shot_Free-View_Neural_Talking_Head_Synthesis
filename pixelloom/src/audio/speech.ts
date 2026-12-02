@@ -227,7 +227,7 @@ export class Speaker {
           // Voice is off: still show captions for a readable duration.
           this.queue.shift();
           this.events.onSentence?.(item.text);
-          await sleep(Math.min(6000, 900 + item.text.length * 55), signal);
+          await sleep(captionMs(item.text), signal);
           continue;
         }
         try {
@@ -242,6 +242,10 @@ export class Speaker {
           if (isAbort(err)) continue; // cancel() already cleared the queue
           this.queue.shift();
           this.events.onError?.(err);
+          // Voice unavailable: keep the show going with a caption-only line.
+          this.active = null;
+          this.events.onSentence?.(item.text);
+          await sleep(captionMs(item.text), signal).catch(() => undefined);
         }
       }
     } finally {
@@ -252,6 +256,9 @@ export class Speaker {
     }
   }
 }
+
+/** How long a caption-only line stays up: long enough to read, capped at 6 s. */
+export const captionMs = (text: string): number => Math.min(6000, 900 + text.length * 55);
 
 export const isAbort = (err: unknown): boolean => err instanceof DOMException && err.name === 'AbortError';
 

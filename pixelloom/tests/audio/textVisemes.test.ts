@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { charViseme, TextLipSync } from '../../src/audio/textVisemes';
 import { ZERO_VISEMES } from '../../src/tracking/types';
 
@@ -56,5 +56,26 @@ describe('TextLipSync', () => {
     l.sync(1, 0);
     expect(l.speaking).toBe(false);
     expect(l.sample(0.05)).toEqual(ZERO_VISEMES);
+  });
+});
+
+describe('Speaker fallback', () => {
+  it('shows a caption when the voice engine fails, without dropping the line', async () => {
+    const { Speaker } = await import('../../src/audio/speech');
+    const sentences: (string | null)[] = [];
+    const errors: unknown[] = [];
+    const engine = {
+      prepare: () => Promise.reject(new Error('synthesis-failed')),
+      visemes: () => ZERO_VISEMES,
+      cancel: () => undefined,
+    };
+    vi.useFakeTimers();
+    const speaker = new Speaker(() => engine, { onSentence: (t) => sentences.push(t), onError: (e) => errors.push(e) });
+    speaker.enqueue('Hello there');
+    await vi.runAllTimersAsync();
+    await speaker.whenIdle();
+    vi.useRealTimers();
+    expect(errors).toHaveLength(1);
+    expect(sentences).toEqual(['Hello there', null]);
   });
 });

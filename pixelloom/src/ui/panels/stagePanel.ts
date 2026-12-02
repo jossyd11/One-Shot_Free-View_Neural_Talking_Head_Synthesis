@@ -128,6 +128,21 @@ export function bindStage(studio: Studio): { toggleCamera: () => void; toggleMic
     else if (studio.brain.state !== 'thinking') $('#btn-ai-stop').hidden = true;
   });
 
+  // ---- voice failures (e.g. no system voices installed): tell the user once, captions continue
+  let lastSpeechToast = 0;
+  studio.events.on('speechError', ({ message }) => {
+    if (Date.now() - lastSpeechToast < 15_000) return;
+    lastSpeechToast = Date.now();
+    const browser = studio.store.value.ttsEngine === 'browser';
+    toast(
+      browser
+        ? 'This browser has no working voice, so lines are shown as captions. Try Cloud voice in the Voice tab.'
+        : `Voice failed (${message}). Showing captions instead.`,
+      'error',
+      6000,
+    );
+  });
+
   // ---- live stats
   const fmt = (s: number): string => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const vu = $('#dock-vu');

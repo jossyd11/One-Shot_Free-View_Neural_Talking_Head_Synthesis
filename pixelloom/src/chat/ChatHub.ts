@@ -64,7 +64,7 @@ export function localMessage(text: string, user = 'You', isHost = true): ChatMes
     id: `local-${Date.now()}-${localSeq++}`,
     platform: 'local',
     user,
-    color: '#25d0ee',
+    color: null,
     text,
     ts: Date.now(),
     isMod: isHost,

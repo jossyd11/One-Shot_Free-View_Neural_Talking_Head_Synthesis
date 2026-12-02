@@ -8,10 +8,12 @@ import { bindDevicePanels } from './ui/panels/devicesPanel';
 import { bindChatPanel } from './ui/panels/chatPanel';
 import { bindAiPanel } from './ui/panels/aiPanel';
 import { bindOutputPanel } from './ui/panels/outputPanel';
+import { bindTheme } from './ui/theme';
 
 const studio = new Studio($<HTMLVideoElement>('#cam'));
 
 bindSettings(studio.store, studio.secrets);
+const theme = bindTheme(studio.store, document.getElementById('btn-theme'));
 const stage = bindStage(studio);
 bindAvatarPanel(studio);
 bindDevicePanels(studio);
@@ -44,6 +46,7 @@ document.addEventListener('keydown', (e) => {
     case 'o': stage.toggleOutput(); break;
     case 'c': stage.setClean(!document.body.classList.contains('clean')); break;
     case 'x': studio.hush(); break;
+    case 't': theme.toggle(); break;
     case 'escape': stage.setClean(false); break;
     case '?': selectTab('output'); break;
   }
