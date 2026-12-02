@@ -1,0 +1,27 @@
+# Netlify deploys PIXELLOOM from the pixelloom/ sub-folder of this repository.
+# Paths below (publish, functions) are relative to `base`.
+[build]
+  base = "pixelloom"
+  command = "npm ci && npm test && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Camera/mic need a secure context (Netlify serves HTTPS) and an explicit permissions policy.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Permissions-Policy = "camera=(self), microphone=(self), display-capture=(self), fullscreen=(self)"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Content-Type-Options = "nosniff"
+    Cross-Origin-Opener-Policy = "same-origin-allow-popups"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

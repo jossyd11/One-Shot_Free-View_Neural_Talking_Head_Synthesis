@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0716" />
+    <meta name="description" content="PIXELLOOM turns your webcam into a live 3D avatar with AI co-host, lip-sync and chat for streaming." />
+    <title>PIXELLOOM · Live Avatar Studio</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v2.4l4.2-2.5a.8.8 0 0 1 1.2.7v9.8a.8.8 0 0 1-1.2.7L15 14.6V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zm-7 9h2a5 5 0 0 0 10 0h2a7 7 0 0 1-6 6.9V21h-2v-2.1A7 7 0 0 1 5 12z"/></symbol>
+      <symbol id="i-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/></symbol>
+      <symbol id="i-snap" viewBox="0 0 24 24"><path d="M9 4h6l1.5 2H20a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5zm3 4a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9z"/></symbol>
+      <symbol id="i-out" viewBox="0 0 24 24"><path d="M3 5h18v12H3zm2 2v8h14V7zM8 19h8v2H8z"/></symbol>
+      <symbol id="i-clean" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></symbol>
+      <symbol id="i-avatar" viewBox="0 0 24 24"><path d="M12 2a6 6 0 0 1 6 6c0 3.3-2.7 7-6 7s-6-3.7-6-7a6 6 0 0 1 6-6zM4 22c0-3.5 3.6-6 8-6s8 2.5 8 6z"/></symbol>
+      <symbol id="i-track" viewBox="0 0 24 24"><path d="M3 3h5v2H5v3H3zm13 0h5v5h-2V5h-3zM3 16h2v3h3v2H3zm16 0h2v5h-5v-2h3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 3a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+      <symbol id="i-voice" viewBox="0 0 24 24"><path d="M3 10h2v4H3zm4-3h2v10H7zm4-4h2v18h-2zm4 4h2v10h-2zm4 3h2v4h-2z"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></symbol>
+      <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zm7 11l.9 2.6 2.6.9-2.6.9L19 20l-.9-2.6-2.6-.9 2.6-.9zM5 15l.7 1.8L7.5 17.5l-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
+      <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
+    </svg>
+
+    <div id="app" class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span class="brand-name">PIXEL<b>LOOM</b></span>
+          <span class="badge">Studio</span>
+        </div>
+        <div class="chips" aria-live="polite">
+          <span class="chip" id="chip-cam"><i class="dot"></i>Camera off</span>
+          <span class="chip" id="chip-track"><i class="dot"></i>Idle</span>
+          <span class="chip" id="chip-mic"><i class="dot"></i>Mic off</span>
+          <span class="chip" id="chip-ai"><i class="dot"></i>AI off</span>
+          <span class="chip live" id="chip-live" hidden><i class="dot"></i>LIVE</span>
+          <span class="chip rec" id="chip-rec" hidden><i class="dot"></i><span id="rec-time">00:00</span></span>
+          <span class="chip mono" id="chip-fps" hidden>-- fps</span>
+        </div>
+        <button class="icon-btn" id="btn-help" title="Shortcuts (?)" aria-label="Help and shortcuts">?</button>
+      </header>
+
+      <main class="workspace">
+        <section class="stage-wrap">
+          <div class="stage" id="stage">
+            <div class="frame checker" id="frame"></div>
+            <div class="hero" id="hero">
+              <div class="hero-card">
+                <h1>Be anyone, <span class="grad-text">live.</span></h1>
+                <p>Your webcam drives a 3D avatar in real time. Add your voice, chat, and an AI co-host. Everything runs in your browser.</p>
+                <div class="hero-actions">
+                  <button class="btn primary xl" id="btn-hero-start"><svg><use href="#i-cam"/></svg>Start camera</button>
+                  <button class="btn xl" id="btn-hero-voice"><svg><use href="#i-mic"/></svg>Voice only</button>
+                </div>
+                <span class="hint">No camera? Voice-only mode lip-syncs from your mic. Press <kbd>?</kbd> for shortcuts.</span>
+              </div>
+            </div>
+            <div class="pip" id="pip"><video id="cam" muted playsinline></video><span class="pip-label">You</span></div>
+            <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-text">Loading…</span></div>
+          </div>
+
+          <nav class="dock" aria-label="Controls">
+            <button class="dock-btn" id="btn-cam" title="Camera (Space)"><svg><use href="#i-cam"/></svg><span>Camera</span></button>
+            <button class="dock-btn" id="btn-mic" title="Microphone (M)"><svg><use href="#i-mic"/></svg><span>Mic</span><i class="vu" id="dock-vu"></i></button>
+            <span class="dock-sep"></span>
+            <button class="dock-btn" id="btn-record" title="Record (R)"><svg><use href="#i-rec"/></svg><span>Record</span></button>
+            <button class="dock-btn" id="btn-snap" title="Snapshot (S)"><svg><use href="#i-snap"/></svg><span>Snapshot</span></button>
+            <button class="dock-btn" id="btn-output" title="Virtual camera window (O)"><svg><use href="#i-out"/></svg><span>Output</span></button>
+            <button class="dock-btn" id="btn-clean" title="Clean view (C)"><svg><use href="#i-clean"/></svg><span>Clean</span></button>
+            <span class="dock-sep"></span>
+            <button class="dock-btn danger" id="btn-ai-stop" title="Stop AI talking (X)" hidden><svg><use href="#i-stop"/></svg><span>Hush</span></button>
+          </nav>
+        </section>
+
+        <aside class="panel" id="panel">
+          <div class="tabs" role="tablist" aria-label="Studio sections">
+            <button role="tab" class="tab active" data-tab="avatar" aria-selected="true"><svg><use href="#i-avatar"/></svg>Avatar</button>
+            <button role="tab" class="tab" data-tab="tracking"><svg><use href="#i-track"/></svg>Track</button>
+            <button role="tab" class="tab" data-tab="voice"><svg><use href="#i-voice"/></svg>Voice</button>
+            <button role="tab" class="tab" data-tab="chat"><svg><use href="#i-chat"/></svg>Chat<i class="tab-badge" id="chat-badge" hidden></i></button>
+            <button role="tab" class="tab" data-tab="ai"><svg><use href="#i-ai"/></svg>AI</button>
+            <button role="tab" class="tab" data-tab="output"><svg><use href="#i-out"/></svg>Output</button>
+          </div>
+
+          <!-- AVATAR ---------------------------------------------------------->
+          <div class="tab-body active" id="tab-avatar" role="tabpanel">
+            <h2>Character</h2>
+            <div class="cards">
+              <button class="card active" id="card-builtin"><span class="thumb builtin"></span><b>Loomie</b><small>Built-in · instant</small></button>
+              <button class="card" id="card-sample"><span class="thumb sample"></span><b>VRM sample</b><small>Downloads ~10 MB</small></button>
+            </div>
+            <label class="drop" id="drop" tabindex="0">
+              <input type="file" id="vrm-file" accept=".vrm" hidden />
+              <svg><use href="#i-avatar"/></svg>
+              <b>Drop your .vrm</b><small>or click to browse. Make one free in VRoid Studio.</small>
+            </label>
+            <div class="group" id="builtin-colors">
+              <h2>Loomie style</h2>
+              <label class="row"><span>Skin</span><input type="color" data-setting="skinColor" /></label>
+              <label class="row"><span>Hair &amp; brows</span><input type="color" data-setting="hairColor" /></label>
+            </div>
+            <h2>Background</h2>
+            <div class="seg cols-5" data-seg="background">
+              <button data-value="transparent">Clear</button>
+              <button data-value="green">Green</button>
+              <button data-value="blue">Blue</button>
+              <button data-value="color">Solid</button>
+              <button data-value="gradient">Glow</button>
+            </div>
+            <label class="row"><span>Colour</span><input type="color" data-setting="bgColor" /></label>
+            <h2>Framing</h2>
+            <label class="row stack"><span>Zoom <output data-out="zoom"></output></span><input type="range" min="0.6" max="2.2" step="0.01" data-setting="zoom" /></label>
+            <label class="row stack"><span>Height <output data-out="height"></output></span><input type="range" min="-1" max="1" step="0.01" data-setting="height" /></label>
+          </div>
+
+          <!-- TRACKING -------------------------------------------------------->
+          <div class="tab-body" id="tab-tracking" role="tabpanel">
+            <h2>Camera</h2>
+            <label class="row stack"><span>Device</span><select id="camera-select" data-setting="cameraId"><option value="">Default camera</option></select></label>
+            <h2>Feel</h2>
+            <label class="row stack"><span>Smoothing <output data-out="smoothing"></output></span><input type="range" min="0" max="1" step="0.01" data-setting="smoothing" /></label>
+            <label class="row stack"><span>Expression strength <output data-out="expressionGain"></output></span><input type="range" min="0.5" max="2" step="0.01" data-setting="expressionGain" /></label>
+            <label class="row stack"><span>Head movement <output data-out="headGain"></output></span><input type="range" min="0.2" max="2" step="0.01" data-setting="headGain" /></label>
+            <label class="row"><span>Mirror view</span><span class="switch"><input type="checkbox" data-setting="mirror" /><i></i></span></label>
+            <label class="row"><span>Eye tracking</span><span class="switch"><input type="checkbox" data-setting="eyeTracking" /><i></i></span></label>
+            <h2>Live signals</h2>
+            <div class="meters" id="meters"></div>
+          </div>
+
+          <!-- VOICE ----------------------------------------------------------->
+          <div class="tab-body" id="tab-voice" role="tabpanel">
+            <h2>Lip-sync source</h2>
+            <div class="seg cols-3" data-seg="lipSyncMode">
+              <button data-value="face">Face</button>
+              <button data-value="hybrid">Hybrid</button>
+              <button data-value="voice">Voice</button>
+            </div>
+            <p class="note">Hybrid uses whichever is stronger: your camera or your microphone. Voice works with no camera at all.</p>
+            <h2>Microphone</h2>
+            <label class="row stack"><span>Device</span><select id="mic-select" data-setting="micId"><option value="">Default microphone</option></select></label>
+            <div class="level"><i id="mic-level"></i><b id="mic-gate-mark"></b></div>
+            <label class="row stack"><span>Sensitivity <output data-out="micGain"></output></span><input type="range" min="0.5" max="4" step="0.05" data-setting="micGain" /></label>
+            <label class="row stack"><span>Noise gate <output data-out="micGate"></output></span><input type="range" min="0" max="0.15" step="0.005" data-setting="micGate" /></label>
+            <label class="row"><span>Include mic in recordings &amp; broadcast</span><span class="switch"><input type="checkbox" data-setting="micToOutput" /><i></i></span></label>
+            <h2>AI voice</h2>
+            <div class="seg cols-3" data-seg="ttsEngine">
+              <button data-value="browser">Browser</button>
+              <button data-value="cloud">Cloud</button>
+              <button data-value="off">Captions only</button>
+            </div>
+            <div data-show="ttsEngine=browser">
+              <label class="row stack"><span>Voice</span><select id="voice-select" data-setting="ttsVoice"><option value="">System default</option></select></label>
+              <label class="row stack"><span>Rate <output data-out="ttsRate"></output></span><input type="range" min="0.6" max="1.6" step="0.01" data-setting="ttsRate" /></label>
+              <label class="row stack"><span>Pitch <output data-out="ttsPitch"></output></span><input type="range" min="0.5" max="2" step="0.01" data-setting="ttsPitch" /></label>
+              <p class="note">Browser voices are free but play through your speakers only. To get them into a stream, capture desktop audio in OBS.</p>
+            </div>
+            <div data-show="ttsEngine=cloud">
+              <label class="row stack"><span>Cloud voice</span>
+                <select data-setting="cloudVoice">
+                  <option>alloy</option><option>ash</option><option>coral</option><option>echo</option><option>fable</option>
+                  <option>nova</option><option>onyx</option><option>sage</option><option>shimmer</option>
+                </select>
+              </label>
+              <p class="note">Uses the AI connection from the AI tab (OpenAI-compatible <code>/audio/speech</code>). Audio is analysed for lip-sync and included in recordings and broadcasts.</p>
+            </div>
+            <h2>Make the avatar say</h2>
+            <form class="composer" id="say-form">
+              <textarea id="say-text" rows="2" maxlength="600" placeholder="Type a line and press Enter…"></textarea>
+              <button class="btn primary" type="submit">Speak</button>
+            </form>
+          </div>
+
+          <!-- CHAT ------------------------------------------------------------>
+          <div class="tab-body" id="tab-chat" role="tabpanel">
+            <h2>Twitch <span class="status" id="st-twitch">offline</span></h2>
+            <form class="inline" id="twitch-form">
+              <input type="text" data-setting="twitchChannel" placeholder="channel name or URL" autocomplete="off" spellcheck="false" />
+              <button class="btn" type="submit" id="btn-twitch">Connect</button>
+            </form>
+            <p class="note">Read-only and anonymous. No login needed.</p>
+            <h2>YouTube <span class="status" id="st-youtube">offline</span></h2>
+            <form class="inline-stack" id="youtube-form">
+              <input type="text" data-setting="youtubeVideoId" placeholder="live video URL or ID" autocomplete="off" spellcheck="false" />
+              <div class="inline">
+                <input type="password" data-secret="youtubeKey" placeholder="YouTube Data API key" autocomplete="off" />
+                <button class="btn" type="submit" id="btn-youtube">Connect</button>
+              </div>
+            </form>
+            <p class="note">Each poll uses API quota. The key stays in this tab only.</p>
+            <h2>Live feed</h2>
+            <div class="feed" id="feed" aria-live="polite"><p class="empty">Messages appear here. Try the test box below.</p></div>
+            <form class="inline" id="test-chat-form">
+              <input type="text" id="test-chat" placeholder="Test as a viewer, e.g. hi @Loomie!" maxlength="300" autocomplete="off" />
+              <button class="btn" type="submit">Send</button>
+            </form>
+          </div>
+
+          <!-- AI -------------------------------------------------------------->
+          <div class="tab-body" id="tab-ai" role="tabpanel">
+            <div class="ai-hero">
+              <div>
+                <b>AI co-host</b>
+                <small id="ai-status-text">Answers chat in character, with voice, lip-sync and emotions.</small>
+              </div>
+              <span class="switch big"><input type="checkbox" id="ai-enabled" aria-label="Enable AI co-host" /><i></i></span>
+            </div>
+            <h2>Ask on stream</h2>
+            <form class="composer" id="ask-form">
+              <textarea id="ask-text" rows="2" maxlength="300" placeholder="Ask your co-host something…"></textarea>
+              <button class="btn primary" type="submit">Ask</button>
+            </form>
+            <h2>Connection</h2>
+            <div class="seg cols-2" data-seg="aiMode">
+              <button data-value="proxy">Netlify proxy</button>
+              <button data-value="direct">Direct</button>
+            </div>
+            <div data-show="aiMode=proxy">
+              <p class="note" id="proxy-status">Checking server…</p>
+              <label class="row stack"><span>Access token (if the site owner set one)</span><input type="password" data-secret="proxyToken" autocomplete="off" /></label>
+            </div>
+            <div data-show="aiMode=direct">
+              <label class="row stack"><span>Base URL (OpenAI-compatible)</span><input type="url" data-setting="aiBaseUrl" spellcheck="false" placeholder="https://api.openai.com/v1" /></label>
+              <label class="row stack"><span>API key (blank for local Ollama / LM Studio)</span><input type="password" data-secret="aiKey" autocomplete="off" /></label>
+              <p class="note warn">Direct keys stay in this tab's session storage, but anyone using this browser can read them. Use the proxy for shared machines.</p>
+            </div>
+            <label class="row stack"><span>Model <small class="muted">(blank = server default)</small></span><input type="text" data-setting="aiModel" spellcheck="false" placeholder="gpt-4o-mini · llama3.2 · …" /></label>
+            <h2>Persona</h2>
+            <label class="row stack"><span>Name</span><input type="text" data-setting="personaName" maxlength="40" /></label>
+            <label class="row stack"><span>Personality &amp; rules <button type="button" class="link" id="btn-reset-prompt">reset</button></span><textarea data-setting="systemPrompt" rows="7" maxlength="4000"></textarea></label>
+            <h2>When to reply</h2>
+            <div class="seg cols-3" data-seg="triggerMode">
+              <button data-value="mention">@Mention</button>
+              <button data-value="command">Command</button>
+              <button data-value="all">Everything</button>
+            </div>
+            <label class="row" data-show="triggerMode=command"><span>Command</span><input type="text" class="short" data-setting="commandPrefix" maxlength="20" /></label>
+            <label class="row stack"><span>Cooldown <output data-out="cooldownSec" data-unit="s"></output></span><input type="range" min="0" max="60" step="1" data-setting="cooldownSec" /></label>
+            <label class="row"><span>Fill silence when chat is quiet</span><span class="switch"><input type="checkbox" data-setting="idleChatter" /><i></i></span></label>
+            <label class="row stack" data-show="idleChatter=true"><span>After <output data-out="idleChatterSec" data-unit="s"></output> of quiet</span><input type="range" min="30" max="600" step="10" data-setting="idleChatterSec" /></label>
+            <h2>Safety</h2>
+            <label class="row stack"><span>Blocked words <small class="muted">(comma separated)</small></span><textarea data-setting="blocklist" rows="2"></textarea></label>
+            <label class="row stack"><span>Ignore users <small class="muted">(bots)</small></span><textarea data-setting="ignoreUsers" rows="2"></textarea></label>
+            <button class="btn ghost" id="btn-clear-memory">Clear conversation memory</button>
+          </div>
+
+          <!-- OUTPUT ---------------------------------------------------------->
+          <div class="tab-body" id="tab-output" role="tabpanel">
+            <h2>Format</h2>
+            <div class="seg cols-3" data-seg="resolution">
+              <button data-value="720p">720p</button>
+              <button data-value="1080p">1080p</button>
+              <button data-value="vertical">Vertical</button>
+            </div>
+            <h2>On-stream overlays</h2>
+            <label class="row"><span>AI captions</span><span class="switch"><input type="checkbox" data-setting="showCaptions" /><i></i></span></label>
+            <label class="row"><span>Chat messages</span><span class="switch"><input type="checkbox" data-setting="showChatOverlay" /><i></i></span></label>
+            <h2>Studio only</h2>
+            <label class="row"><span>Camera preview</span><span class="switch"><input type="checkbox" data-setting="showPip" /><i></i></span></label>
+            <label class="row"><span>Performance stats</span><span class="switch"><input type="checkbox" data-setting="showStats" /><i></i></span></label>
+
+            <h2>Virtual camera</h2>
+            <button class="btn wide" id="btn-output-2"><svg><use href="#i-out"/></svg><span>Open output window</span></button>
+            <ol class="steps">
+              <li>Open the output window. It shows only your avatar, with no UI.</li>
+              <li>In OBS, add <i>Window Capture</i> and choose <i>PIXELLOOM Output</i>. Pick Green or Clear background and add a <i>Chroma Key</i> filter if needed.</li>
+              <li>Click <i>Start Virtual Camera</i> in OBS. Your avatar is now a webcam in Zoom, Meet, Discord, and Teams.</li>
+            </ol>
+
+            <h2>Go live directly (WHIP) <span class="status" id="st-whip">offline</span></h2>
+            <label class="row stack"><span>WHIP endpoint</span><input type="url" data-setting="whipUrl" placeholder="https://…/whip" spellcheck="false" /></label>
+            <label class="row stack"><span>Bearer token / stream key</span><input type="password" data-secret="whipToken" autocomplete="off" /></label>
+            <button class="btn primary wide" id="btn-whip">Go live</button>
+            <p class="note">Works with Cloudflare Stream, LiveKit, Dolby.io, Twitch WHIP, and MediaMTX. Sends video plus your mic and AI voice mix.</p>
+
+            <h2>Shortcuts</h2>
+            <ul class="keys">
+              <li><kbd>Space</kbd> Camera</li><li><kbd>M</kbd> Mic</li>
+              <li><kbd>R</kbd> Record</li><li><kbd>S</kbd> Snapshot</li>
+              <li><kbd>O</kbd> Output window</li><li><kbd>C</kbd> Clean view</li>
+              <li><kbd>X</kbd> Hush AI</li><li><kbd>1</kbd>–<kbd>6</kbd> Tabs</li>
+            </ul>
+            <button class="btn ghost" id="btn-reset">Reset all settings</button>
+          </div>
+        </aside>
+      </main>
+      <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

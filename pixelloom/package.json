@@ -1,0 +1,31 @@
+{
+  "name": "pixelloom",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "PIXELLOOM - real-time face tracking to 3D avatar studio with lip-sync, chat and an AI co-host",
+  "scripts": {
+    "dev": "vite",
+    "build": "npm run typecheck && vite build",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.functions.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@mediapipe/tasks-vision": "0.10.21",
+    "@pixiv/three-vrm": "^3.3.3",
+    "three": "^0.170.0"
+  },
+  "devDependencies": {
+    "@netlify/functions": "^6.1.2",
+    "@types/node": "^22.20.7",
+    "@types/three": "^0.170.0",
+    "typescript": "^5.6.3",
+    "vite": "^6.0.0",
+    "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

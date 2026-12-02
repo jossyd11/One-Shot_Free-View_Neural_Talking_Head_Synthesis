@@ -1,0 +1,345 @@
+import { RESOLUTIONS, SecretStore, SettingsStore, parseList } from './settings';
+import { Emitter, type StudioEvents } from './events';
+import { FrameClock } from './FrameClock';
+import { FaceTracker } from '../tracking/FaceTracker';
+import { FrameProcessor } from '../tracking/FrameProcessor';
+import { mixFrame } from '../tracking/mixFrame';
+import { EMPTY_FRAME, type TrackingFrame } from '../tracking/types';
+import { AvatarStage } from '../avatar/AvatarStage';
+import { ProceduralAvatar } from '../avatar/ProceduralAvatar';
+import { VrmAvatar } from '../avatar/VrmAvatar';
+import { EmotionTimeline } from '../avatar/EmotionTimeline';
+import { AudioEngine } from '../audio/AudioEngine';
+import { BrowserSpeech, CloudSpeech, Speaker, type SpeechEngine } from '../audio/speech';
+import { ChatHub } from '../chat/ChatHub';
+import { TwitchChat } from '../chat/TwitchChat';
+import { YouTubeChat } from '../chat/YouTubeChat';
+import type { ChatMessage } from '../chat/types';
+import { StreamerBrain, type BrainConfig } from '../llm/StreamerBrain';
+import type { LlmEndpoint } from '../llm/LlmClient';
+import { Compositor, type OverlayState } from '../output/Compositor';
+import { Recorder, download, fileStamp } from '../output/Recorder';
+import { OutputWindow } from '../output/OutputWindow';
+import { WhipPublisher } from '../output/WhipPublisher';
+
+export interface ProxyInfo {
+  available: boolean;
+  llm: boolean;
+  tts: boolean;
+  tokenRequired: boolean;
+  model: string;
+}
+
+const joinUrl = (base: string, path: string): string => `${base.replace(/\/+$/, '')}/${path}`;
+
+/**
+ * Composition root. Owns every service and the frame loop; UI panels talk to it through its
+ * public methods and the typed event bus.
+ */
+export class Studio {
+  readonly events = new Emitter<StudioEvents>();
+  readonly store = new SettingsStore();
+  readonly secrets = new SecretStore();
+
+  readonly video: HTMLVideoElement;
+  readonly tracker: FaceTracker;
+  private readonly processor = new FrameProcessor();
+  readonly stage: AvatarStage;
+  readonly compositor: Compositor;
+  readonly audio = new AudioEngine();
+  private readonly browserSpeech: BrowserSpeech;
+  private readonly cloudSpeech: CloudSpeech;
+  readonly speaker: Speaker;
+  readonly chat = new ChatHub();
+  readonly brain: StreamerBrain;
+  private readonly emotions = new EmotionTimeline();
+  readonly recorder: Recorder;
+  readonly outputWindow: OutputWindow;
+  readonly whip: WhipPublisher;
+  private readonly clock: FrameClock;
+
+  private overlay: OverlayState = { caption: null, chat: [], showCaptions: true, showChat: true };
+  private topic: ChatMessage | null = null;
+  private face: TrackingFrame = EMPTY_FRAME;
+  private lastFaceAt = 0;
+  private last = performance.now();
+  private statAt = this.last;
+  private brainAt = 0;
+  private frames = 0;
+  private trackFrames = 0;
+  proxy: ProxyInfo = { available: false, llm: false, tts: false, tokenRequired: false, model: '' };
+
+  constructor(video: HTMLVideoElement) {
+    this.video = video;
+    const s = this.store.value;
+    const res = RESOLUTIONS[s.resolution];
+    this.tracker = new FaceTracker(video);
+    this.stage = new AvatarStage(s, res.width, res.height);
+    this.stage.setAvatar(new ProceduralAvatar());
+    this.compositor = new Compositor(res.width, res.height);
+
+    this.browserSpeech = new BrowserSpeech(() => ({
+      voiceURI: this.store.value.ttsVoice,
+      rate: this.store.value.ttsRate,
+      pitch: this.store.value.ttsPitch,
+    }));
+    this.cloudSpeech = new CloudSpeech(this.audio, (text) => this.ttsRequest(text));
+    this.speaker = new Speaker(() => this.speechEngine(), {
+      onSentence: (text) => {
+        this.overlay.caption = text ? { speaker: this.store.value.personaName || 'Loomie', text, topic: this.topic } : null;
+        this.events.emit('speaking', { text });
+      },
+      onError: (err) => this.events.emit('brain', { state: 'error', detail: err instanceof Error ? err.message : String(err) }),
+    });
+
+    this.brain = new StreamerBrain({
+      config: () => this.brainConfig(),
+      endpoint: () => this.llmEndpoint(),
+      speaker: this.speaker,
+      onState: (state, detail) => this.events.emit('brain', { state, detail }),
+      onEmotion: (e) => this.emotions.trigger(e, performance.now() / 1000),
+      onTopic: (msg) => (this.topic = msg),
+    });
+
+    const audioTracks = (): MediaStreamTrack[] => this.audio.outputAudioTracks();
+    this.recorder = new Recorder(this.compositor.canvas, audioTracks);
+    this.outputWindow = new OutputWindow(this.compositor.canvas, (open) => this.events.emit('outputWindow', { open }));
+    this.whip = new WhipPublisher(this.compositor.canvas, audioTracks, (state, detail) => this.events.emit('whip', { state, detail }));
+
+    this.chat.onMessage((msg) => {
+      const queued = this.brain.offer(msg);
+      this.overlay.chat = this.chat.recent(6);
+      this.events.emit('chat', { msg, queued });
+    });
+    this.chat.onState((platform, state, detail) => this.events.emit('chatState', { platform, state, detail }));
+
+    this.store.subscribe((st, key) => {
+      this.stage.applySettings(st);
+      if (key === 'resolution') this.applyResolution();
+      if (key === 'micToOutput') this.audio.setMicToOutput(st.micToOutput);
+      if (key === 'micId' && this.audio.micActive) void this.startMic();
+      if (key === 'cameraId' && this.tracker.running) void this.startCamera();
+    });
+    this.audio.setMicToOutput(s.micToOutput);
+    this.clock = new FrameClock((now) => this.tick(now));
+  }
+
+  start(): void {
+    this.clock.start(); // the AI panel runs checkProxy() once on load
+  }
+
+  // ---------------------------------------------------------------- camera / mic
+  async startCamera(): Promise<void> {
+    this.events.emit('loading', { text: 'Loading face model… first run downloads ~4 MB' });
+    try {
+      await this.tracker.start(this.store.value.cameraId || undefined);
+      this.processor.reset();
+      this.events.emit('camera', { running: true });
+    } finally {
+      this.events.emit('loading', { text: null });
+    }
+  }
+
+  stopCamera(): void {
+    this.tracker.stop();
+    this.processor.reset();
+    this.face = EMPTY_FRAME;
+    this.events.emit('camera', { running: false });
+  }
+
+  async startMic(): Promise<void> {
+    await this.audio.startMic(this.store.value.micId || undefined);
+    this.events.emit('mic', { running: true });
+  }
+
+  stopMic(): void {
+    this.audio.stopMic();
+    this.events.emit('mic', { running: false });
+  }
+
+  // ---------------------------------------------------------------- avatars
+  useBuiltinAvatar(): void {
+    this.stage.setAvatar(new ProceduralAvatar());
+  }
+
+  async loadVrm(source: string | File): Promise<void> {
+    this.events.emit('loading', { text: 'Loading avatar…' });
+    try {
+      this.stage.setAvatar(await VrmAvatar.load(source));
+    } finally {
+      this.events.emit('loading', { text: null });
+    }
+  }
+
+  // ---------------------------------------------------------------- speech / AI
+  private speechEngine(): SpeechEngine | null {
+    const e = this.store.value.ttsEngine;
+    return e === 'off' ? null : e === 'cloud' ? this.cloudSpeech : this.browserSpeech;
+  }
+
+  /** Make the avatar say a line (no LLM). */
+  say(text: string): void {
+    void this.audio.resume();
+    this.topic = null;
+    this.speaker.enqueue(text);
+  }
+
+  /** Host asks the co-host something on stream. */
+  ask(text: string): void {
+    void this.audio.resume();
+    const msg: ChatMessage = {
+      id: `host-${Date.now()}`, platform: 'local', user: 'You', color: '#25d0ee', text,
+      ts: Date.now(), isMod: true, isSub: false, isHost: true,
+    };
+    this.chat.push(msg);
+  }
+
+  hush(): void {
+    this.brain.stop();
+    this.speaker.cancel();
+  }
+
+  private brainConfig(): BrainConfig {
+    const s = this.store.value;
+    return {
+      trigger: s.triggerMode,
+      commandPrefix: s.commandPrefix,
+      personaName: s.personaName,
+      blocklist: parseList(s.blocklist),
+      ignoreUsers: parseList(s.ignoreUsers),
+      systemPrompt: s.systemPrompt,
+      cooldownMs: s.cooldownSec * 1000,
+      idleChatter: s.idleChatter,
+      idleChatterMs: s.idleChatterSec * 1000,
+    };
+  }
+
+  llmEndpoint(): LlmEndpoint {
+    const s = this.store.value;
+    if (s.aiMode === 'proxy') {
+      const token = this.secrets.get('proxyToken');
+      return { url: '/api/llm', headers: token ? { 'x-pixelloom-token': token } : {}, model: s.aiModel.trim() };
+    }
+    const key = this.secrets.get('aiKey');
+    return {
+      url: joinUrl(s.aiBaseUrl.trim() || 'https://api.openai.com/v1', 'chat/completions'),
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+      model: s.aiModel.trim(),
+    };
+  }
+
+  private ttsRequest(text: string): { url: string; headers: Record<string, string>; body: Record<string, unknown> } {
+    const s = this.store.value;
+    if (s.aiMode === 'proxy') {
+      const token = this.secrets.get('proxyToken');
+      return { url: '/api/tts', headers: token ? { 'x-pixelloom-token': token } : {}, body: { input: text, voice: s.cloudVoice } };
+    }
+    const key = this.secrets.get('aiKey');
+    return {
+      url: joinUrl(s.aiBaseUrl.trim() || 'https://api.openai.com/v1', 'audio/speech'),
+      headers: key ? { authorization: `Bearer ${key}` } : {},
+      body: { model: 'tts-1', input: text, voice: s.cloudVoice, response_format: 'mp3' },
+    };
+  }
+
+  async checkProxy(): Promise<ProxyInfo> {
+    try {
+      const res = await fetch('/api/config', { headers: { accept: 'application/json' } });
+      const type = res.headers.get('content-type') ?? '';
+      if (!res.ok || !type.includes('json')) throw new Error('no proxy');
+      const j = (await res.json()) as Partial<ProxyInfo>;
+      this.proxy = { available: true, llm: !!j.llm, tts: !!j.tts, tokenRequired: !!j.tokenRequired, model: j.model ?? '' };
+    } catch {
+      this.proxy = { available: false, llm: false, tts: false, tokenRequired: false, model: '' };
+    }
+    return this.proxy;
+  }
+
+  // ---------------------------------------------------------------- chat
+  connectTwitch(): void {
+    this.chat.attach(new TwitchChat(this.store.value.twitchChannel, this.chat.eventsFor('twitch')));
+  }
+
+  connectYouTube(): void {
+    this.chat.attach(new YouTubeChat(this.store.value.youtubeVideoId, this.secrets.get('youtubeKey'), this.chat.eventsFor('youtube')));
+  }
+
+  // ---------------------------------------------------------------- output
+  private applyResolution(): void {
+    const { width, height } = RESOLUTIONS[this.store.value.resolution];
+    this.stage.setResolution(width, height);
+    this.compositor.resize(width, height);
+  }
+
+  toggleRecording(): void {
+    if (this.recorder.recording) this.recorder.stop();
+    else {
+      void this.audio.resume();
+      this.recorder.start();
+    }
+    this.events.emit('recording', { on: this.recorder.recording });
+  }
+
+  async snapshot(): Promise<void> {
+    const blob = await new Promise<Blob | null>((r) => this.compositor.canvas.toBlob(r, 'image/png'));
+    if (!blob) throw new Error('Could not capture the frame');
+    download(blob, `pixelloom-${fileStamp()}.png`);
+  }
+
+  async goLive(): Promise<void> {
+    await this.audio.resume();
+    await this.whip.start(this.store.value.whipUrl, this.secrets.get('whipToken'));
+  }
+
+  // ---------------------------------------------------------------- frame loop
+  private tick(nowMs: number): void {
+    const dt = Math.min(0.1, Math.max(0, (nowMs - this.last) / 1000));
+    this.last = nowMs;
+    const t = nowMs / 1000;
+    const s = this.store.value;
+
+    if (this.tracker.running) {
+      const res = this.tracker.detect(nowMs);
+      if (res) {
+        this.trackFrames++;
+        this.face = this.processor.process(res.raw, s, t);
+        if (this.face.hasFace) this.lastFaceAt = nowMs;
+      }
+    }
+
+    const mic = this.audio.micVisemes({ gain: s.micGain, gate: s.micGate }, dt);
+    const frame = mixFrame({
+      face: this.face,
+      mic,
+      speech: this.speaker.visemes(dt),
+      aiSpeaking: this.speaker.speaking,
+      mode: s.lipSyncMode,
+      emotion: this.emotions.sample(t),
+      eyeTracking: s.eyeTracking,
+    });
+
+    this.stage.render(frame, dt, t);
+    this.overlay.showCaptions = s.showCaptions;
+    this.overlay.showChat = s.showChatOverlay;
+    this.compositor.draw(this.stage.canvas, this.overlay, dt);
+    this.frames++;
+
+    if (nowMs - this.brainAt > 250) {
+      this.brainAt = nowMs;
+      this.brain.tick();
+    }
+    if (nowMs - this.statAt >= 250) {
+      const span = (nowMs - this.statAt) / 1000;
+      this.events.emit('stats', {
+        fps: this.frames / span,
+        trackFps: this.trackFrames / span,
+        face: this.face.hasFace && nowMs - this.lastFaceAt < 400,
+        blendshapes: this.face.blendshapes,
+        micLevel: this.audio.micAnalyser.level,
+        recSeconds: this.recorder.elapsedSeconds,
+      });
+      this.frames = this.trackFrames = 0;
+      this.statAt = nowMs;
+    }
+  }
+}

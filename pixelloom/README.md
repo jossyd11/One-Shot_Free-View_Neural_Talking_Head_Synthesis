@@ -1,0 +1,113 @@
+# PIXELLOOM
+
+A browser-based live avatar studio for streamers. Your webcam drives a 3D character, your voice drives its mouth, chat shows up on screen, and an optional AI co-host answers viewers in character with its own voice, lip-sync, and emotions.
+
+Everything except the optional AI calls runs locally in the browser. No video or audio leaves the machine unless you broadcast it.
+
+```
+Webcam ─► MediaPipe FaceLandmarker ─► FrameProcessor (mirror, One Euro smoothing, gains) ─┐
+Mic ─────► AudioEngine ─► band-energy visemes ────────────────────────────────────────────┤
+Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (stream) ─► Speaker ────┤ (TTS visemes)
+                                                                                          ▼
+                                       mixFrame ─► Avatar (Loomie / VRM) ─► AvatarStage (three.js, offscreen)
+                                                                                          ▼
+                                       Compositor (captions + chat overlay, fixed resolution)
+                                          ├─► studio preview
+                                          ├─► output window  ─► OBS Window Capture ─► OBS Virtual Camera
+                                          ├─► Recorder (WebM/MP4 with audio mix)
+                                          └─► WHIP publisher (WebRTC straight to an ingest server)
+```
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
+| **Avatars** | Built-in "Loomie" (no download, colour-customisable) or any VRM 0.x/1.0 by drag-and-drop. Idle breathing and blinking keep the avatar alive when no face is visible. |
+| **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
+| **AI voice** | Browser voices (free, text-timed lip-sync re-anchored on word boundaries), or cloud TTS through any OpenAI-compatible `/audio/speech`. Cloud audio is analysed for lip-sync and included in recordings and broadcasts. |
+| **Chat** | Anonymous read-only Twitch IRC with auto-reconnect, YouTube live chat via the Data API with quota-aware polling, and a local test box. Messages appear in the studio feed and as an on-stream overlay. |
+| **AI co-host** | Streams replies from any OpenAI-compatible model and speaks sentence-by-sentence while the model is still writing. Has a persona and rules, @mention/command/all triggers, priority (host > mod > sub > viewer), stale-message dropping, cooldown, idle chatter, a blocklist on input and output, ignored bots, short memory, `[happy]`-style emotion tags that drive expressions, and a "Hush" kill switch. |
+| **Output** | Fixed 720p, 1080p or vertical 1080×1920 canvas with captions and chat baked in. Includes a chrome-free output window for OBS / virtual camera, recording with the audio mix, PNG snapshots, and WHIP go-live. Rendering continues in background tabs via a worker clock. |
+| **UX** | Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. |
+
+### Shortcuts
+
+`Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `1`–`6` tabs
+
+## Run locally
+
+```bash
+cd pixelloom
+npm install
+npm run dev        # http://localhost:5173 (camera and mic need localhost or HTTPS)
+npm test           # Vitest suite
+npm run build      # typecheck (app + functions) and production bundle in dist/
+```
+
+The AI proxy only exists on Netlify. Locally, either run `npx netlify dev` from the repo root, or pick **AI → Connection → Direct** and point it at a local model, for example Ollama at `http://localhost:11434/v1` with no key.
+
+## Deploy to Netlify
+
+`netlify.toml` lives at the **repository root** and builds from `pixelloom/`.
+
+1. In Netlify choose **Add new site → Import an existing project** and pick this repo.
+2. Set the branch to deploy to `pixelloom`. Netlify reads base, command, publish, and functions from `netlify.toml`, so leave those fields empty.
+3. Under **Site configuration → Environment variables**, add the variables below. They are only needed for the AI co-host and cloud voice. Tracking, lip-sync, chat, and output work without them.
+4. Deploy. The build runs `npm ci && npm test && npm run build`, so a failing test stops the deploy.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `LLM_API_KEY` | for AI | Key for your OpenAI-compatible provider. Never sent to the browser. |
+| `LLM_BASE_URL` | no | Defaults to `https://api.openai.com/v1`. Works with OpenRouter, Groq, Together, and similar providers. |
+| `LLM_MODEL` | no | Default model. Defaults to `gpt-4o-mini`. |
+| `LLM_ALLOWED_MODELS` | no | Comma-separated models the studio may request. Anything else falls back to `LLM_MODEL`. |
+| `TTS_API_KEY` / `TTS_BASE_URL` / `TTS_MODEL` / `TTS_VOICE` | no | Cloud voice. Falls back to the LLM key and URL, with model `gpt-4o-mini-tts` and voice `nova`. |
+| `PIXELLOOM_ACCESS_TOKEN` | **recommended** | Shared secret that users enter in the AI tab. Without it, anyone with your URL can spend your AI credits. |
+| `PIXELLOOM_ALLOWED_ORIGINS` | no | Extra origins allowed to call the API, comma-separated. The site's own origin is always allowed. |
+
+See `.env.example` for a copy-paste template.
+
+### Server-side protections
+
+- Keys stay in Netlify env vars. `/api/config` reports only booleans and the default model name.
+- Every function checks the origin (cross-site browser calls are rejected), an optional constant-time token, the HTTP method, body size, message schema, and roles. Content length, `max_tokens` (≤ 400), and temperature are clamped. Model overrides are allow-listed.
+- Code-based Netlify rate limits apply per IP: 30 req/min on `/api/llm` and 60 req/min on `/api/tts`.
+- Upstream error bodies are logged server-side and not returned to the browser.
+
+## Going live
+
+**OBS / virtual camera.** Press **Output** (`O`) to open the output window, add it as **Window Capture** in OBS (use Green or Clear background with a Chroma Key if you want to composite), then click **Start Virtual Camera**. The avatar now works as a webcam in Zoom, Meet, Discord, and Teams. Browsers can't register an OS camera directly, so OBS handles that step.
+
+**WHIP (no OBS).** Paste a WHIP endpoint and bearer token in **Output → Go live directly**. This works with Cloudflare Stream, LiveKit, Dolby.io, Twitch WHIP, and MediaMTX. The endpoint must allow CORS from your site.
+
+**Audio.** The mic (optional) and cloud TTS go into recordings and WHIP. Browser TTS plays through your speakers only, so capture desktop audio in OBS if you use it.
+
+## Project layout
+
+```
+pixelloom/
+├── index.html                 Studio markup (six tabs, dock, stage)
+├── netlify/
+│   ├── functions/             llm.ts (streaming proxy), tts.ts, config.ts
+│   └── lib/http.ts            Shared validation / auth helpers (not deployed as a function)
+├── public/favicon.svg
+├── src/
+│   ├── main.ts                Bootstraps Studio, panels, shortcuts
+│   ├── app/                   Studio (composition root), settings, typed events, FrameClock
+│   ├── tracking/              FaceTracker, FrameProcessor, OneEuroFilter, mixFrame, types
+│   ├── avatar/                AvatarStage, ProceduralAvatar, VrmAvatar, IdleDriver, EmotionTimeline
+│   ├── audio/                 AudioEngine, visemes (DSP), textVisemes, speech (engines + Speaker)
+│   ├── chat/                  ChatHub, TwitchChat, irc parser, YouTubeChat
+│   ├── llm/                   LlmClient, sse, sentences, policy, emotion, StreamerBrain
+│   ├── output/                Compositor, text wrap, Recorder, OutputWindow, WhipPublisher
+│   └── ui/                    Declarative settings binding, DOM helpers, panels/
+└── tests/                     Vitest: tracking, audio, chat, llm, output, app, functions
+```
+
+## Notes and limits
+
+- The MediaPipe model (~4 MB), its WASM runtime, the Google fonts, and the sample VRM load from public CDNs. Vendor them into `public/` for offline or locked-down deployments, and add a Content-Security-Policy once you have.
+- YouTube live chat polling uses Data API quota (~5 units per poll). Long streams on the default 10k/day quota need a quota increase.
+- Some platforms require disclosure of AI-generated or synthetic content. Check Twitch and YouTube policies before streaming with the AI co-host.
+- The pretrained VoxCeleb research code in the repository root is unrelated to PIXELLOOM and keeps its own license.
