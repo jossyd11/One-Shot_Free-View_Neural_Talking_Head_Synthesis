@@ -30,9 +30,12 @@ export function bindStage(studio: Studio): { toggleCamera: () => void; toggleMic
   };
   studio.store.subscribe((_s, key) => (key === 'showPip' || key === 'mirror') && refreshPip());
 
-  studio.events.on('loading', ({ text }) => {
+  const bar = $('#loading-progress');
+  studio.events.on('loading', ({ text, progress }) => {
     $('#loading').hidden = text === null;
     if (text) $('#loading-text').textContent = text;
+    bar.hidden = progress === undefined || progress === null;
+    if (typeof progress === 'number') (bar.firstElementChild as HTMLElement).style.transform = `scaleX(${Math.min(1, progress)})`;
   });
 
   // ---- camera

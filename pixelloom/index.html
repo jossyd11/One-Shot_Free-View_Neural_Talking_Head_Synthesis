@@ -76,7 +76,7 @@
               </div>
             </div>
             <div class="pip" id="pip"><video id="cam" muted playsinline></video><span class="pip-label">You</span></div>
-            <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-text">Loading…</span></div>
+            <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-text">Loading…</span><div class="progress" id="loading-progress" hidden><i></i></div></div>
           </div>
 
           <nav class="dock" aria-label="Controls">
@@ -105,15 +105,30 @@
           <!-- AVATAR ---------------------------------------------------------->
           <div class="tab-body active" id="tab-avatar" role="tabpanel">
             <h2>Character</h2>
-            <div class="cards">
-              <button class="card active" id="card-builtin"><span class="thumb builtin"></span><b>Loomie</b><small>Built-in · instant</small></button>
-              <button class="card" id="card-sample"><span class="thumb sample"></span><b>VRM sample</b><small>Downloads ~10 MB</small></button>
+            <div class="cards" id="avatar-cards" role="list"></div>
+            <div class="caps" id="avatar-caps" aria-live="polite"></div>
+            <div id="avatar-gestures" hidden>
+              <h2>Gestures</h2>
+              <div class="gesture-row" id="gesture-row"></div>
+              <p class="note">The AI waves when it greets someone and cheers or claps when it's happy.</p>
             </div>
+            <h2>Add from IPFS or URL</h2>
+            <form class="inline" id="ipfs-form">
+              <input type="text" id="ipfs-input" placeholder="ipfs://CID, a CID, or https://….glb" autocomplete="off" spellcheck="false" />
+              <button class="btn" type="submit">Load</button>
+            </form>
+            <p class="note">Paste one or several CIDs (comma separated) or gateway links. IPFS files are cached after the first download.</p>
             <label class="drop" id="drop" tabindex="0">
-              <input type="file" id="vrm-file" accept=".vrm" hidden />
+              <input type="file" id="vrm-file" accept=".glb,.vrm" hidden />
               <svg><use href="#i-avatar"/></svg>
-              <b>Drop your .vrm</b><small>or click to browse. Make one free in VRoid Studio.</small>
+              <b>Drop a .glb or .vrm</b><small>or click to browse. Mouth shapes are detected automatically.</small>
             </label>
+            <details class="adv">
+              <summary>IPFS gateway</summary>
+              <label class="row stack"><span>Preferred gateway</span><input type="url" data-setting="ipfsGateway" spellcheck="false" placeholder="https://yourname.mypinata.cloud" /></label>
+              <p class="note">Your Pinata dedicated gateway is used first, then gateway.pinata.cloud, ipfs.io and dweb.link as fallbacks.</p>
+              <button type="button" class="btn ghost" id="btn-clear-avatar-cache">Clear downloaded avatars</button>
+            </details>
             <div class="group" id="builtin-colors">
               <h2>Loomie style</h2>
               <label class="row"><span>Skin</span><input type="color" data-setting="skinColor" /></label>

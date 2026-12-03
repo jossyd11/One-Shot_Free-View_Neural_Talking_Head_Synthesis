@@ -174,6 +174,9 @@ interface QueueItem {
 /** Sequential speech queue with one-ahead prefetching. */
 export class Speaker {
   private queue: QueueItem[] = [];
+  private readonly captionSync = new TextLipSync();
+  private readonly captionSmoother = new VisemeSmoother(30, 16);
+  private captioning = false;
   private controller = new AbortController();
   private running = false;
   private active: SpeechEngine | null = null;
@@ -208,7 +211,24 @@ export class Speaker {
   }
 
   visemes(dt: number): Readonly<Visemes> {
+    if (this.captioning) return this.captionSmoother.update(this.captionSync.sample(nowSec()), dt);
     return this.active?.visemes(dt) ?? ZERO_VISEMES;
+  }
+
+  /** No voice available: show the line as a caption and mouth it in time with the text. */
+  private async captionOnly(text: string, signal: AbortSignal): Promise<void> {
+    this.events.onSentence?.(text);
+    const ms = captionMs(text);
+    // Finish mouthing at ~85% of the caption time so the line ends on a closed mouth.
+    this.captionSync.start(text, nowSec(), text.length / ((ms / 1000) * 0.85) / 14);
+    this.captioning = true;
+    try {
+      await sleep(ms, signal);
+    } finally {
+      this.captioning = false;
+      this.captionSync.stop();
+      this.captionSmoother.reset();
+    }
   }
 
   private prepare(item: QueueItem, engine: SpeechEngine, signal: AbortSignal): Promise<PreparedSpeech> {
@@ -226,8 +246,7 @@ export class Speaker {
         if (!engine) {
           // Voice is off: still show captions for a readable duration.
           this.queue.shift();
-          this.events.onSentence?.(item.text);
-          await sleep(captionMs(item.text), signal);
+          await this.captionOnly(item.text, signal);
           continue;
         }
         try {
@@ -244,8 +263,7 @@ export class Speaker {
           this.events.onError?.(err);
           // Voice unavailable: keep the show going with a caption-only line.
           this.active = null;
-          this.events.onSentence?.(item.text);
-          await sleep(captionMs(item.text), signal).catch(() => undefined);
+          await this.captionOnly(item.text, signal).catch(() => undefined);
         }
       }
     } finally {

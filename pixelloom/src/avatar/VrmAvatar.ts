@@ -1,12 +1,14 @@
-import { Group, Euler, Quaternion, type Object3D } from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { VRM, VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
-import { clamp01, damp, type Avatar } from './Avatar';
+import { Group, Euler, Quaternion, Vector3, type Object3D } from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { clamp01, damp, type Avatar, type AvatarCapabilities } from './Avatar';
+import type { Framing } from './framing';
 import type { TrackingFrame } from '../tracking/types';
-
 
 export class VrmAvatar implements Avatar {
   readonly root = new Group();
+  readonly framing: Framing;
+  readonly capabilities: AvatarCapabilities;
   private pitch = 0;
   private yaw = 0;
   private roll = 0;
@@ -15,24 +17,37 @@ export class VrmAvatar implements Avatar {
 
   private constructor(private readonly vrm: VRM) {
     this.root.add(vrm.scene);
+    vrm.scene.updateMatrixWorld(true);
+    // Frame head to mid-thigh around the head bone (VRMs are ~1.6 m tall, feet at the origin).
+    const head = vrm.humanoid.getRawBoneNode('head')?.getWorldPosition(new Vector3()) ?? new Vector3(0, 1.45, 0);
+    this.framing = { cx: head.x, cy: head.y - 0.42, cz: head.z, width: 1.0, height: 1.5 };
+    // VRM normalised bones are a T-pose with identity rotations: lower the arms to a relaxed stance.
+    const arm = (name: 'leftUpperArm' | 'rightUpperArm', z: number): void => {
+      const bone = vrm.humanoid.getNormalizedBoneNode(name);
+      if (bone) bone.rotation.z = z;
+    };
+    arm('leftUpperArm', -1.2);
+    arm('rightUpperArm', 1.2);
+    this.capabilities = {
+      kind: 'vrm',
+      lipSync: 'vowels',
+      faceShapes: Object.keys(vrm.expressionManager?.expressionMap ?? {}).length,
+      blink: !!vrm.expressionManager?.getExpression('blink'),
+      head: !!vrm.humanoid.getNormalizedBoneNode('head'),
+      talkClips: 0,
+      gestures: [],
+    };
   }
 
-  static async load(source: string | File): Promise<VrmAvatar> {
-    const loader = new GLTFLoader();
-    loader.register((parser) => new VRMLoaderPlugin(parser));
-    const url = typeof source === 'string' ? source : URL.createObjectURL(source);
-    try {
-      const gltf = await loader.loadAsync(url);
-      const vrm = gltf.userData.vrm as VRM | undefined;
-      if (!vrm) throw new Error('This file is not a valid VRM model.');
-      VRMUtils.removeUnnecessaryVertices(gltf.scene);
-      VRMUtils.combineSkeletons(gltf.scene);
-      VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; normalise to +Z
-      vrm.scene.traverse((o: Object3D) => (o.frustumCulled = false));
-      return new VrmAvatar(vrm);
-    } finally {
-      if (typeof source !== 'string') URL.revokeObjectURL(url);
-    }
+  /** Builds from a glTF parsed with VRMLoaderPlugin registered. */
+  static fromGltf(gltf: GLTF): VrmAvatar {
+    const vrm = gltf.userData.vrm as VRM | undefined;
+    if (!vrm) throw new Error('This file is not a valid VRM model.');
+    VRMUtils.removeUnnecessaryVertices(gltf.scene);
+    VRMUtils.combineSkeletons(gltf.scene);
+    VRMUtils.rotateVRM0(vrm); // VRM 0.x faces -Z; normalise to +Z
+    vrm.scene.traverse((o: Object3D) => (o.frustumCulled = false));
+    return new VrmAvatar(vrm);
   }
 
   apply(frame: TrackingFrame, dt: number, _t: number): void {

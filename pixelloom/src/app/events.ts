@@ -14,7 +14,10 @@ export interface StudioEvents {
   speaking: { text: string | null };
   speechError: { message: string };
   stats: { fps: number; trackFps: number; face: boolean; blendshapes: Record<string, number>; micLevel: number; recSeconds: number };
-  loading: { text: string | null };
+  /** progress: 0..1, or null when unknown. */
+  loading: { text: string | null; progress?: number | null };
+  avatar: { id: string; label: string; capabilities: import('../avatar/Avatar').AvatarCapabilities | null };
+  avatarError: { id: string; message: string };
 }
 
 type Handler<T> = (payload: T) => void;

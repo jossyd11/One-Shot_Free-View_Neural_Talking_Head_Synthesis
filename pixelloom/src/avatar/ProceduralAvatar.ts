@@ -10,7 +10,8 @@ import {
   type BufferGeometry,
   type Material,
 } from 'three';
-import { clamp01, damp, type Avatar } from './Avatar';
+import { clamp01, damp, type Avatar, type AvatarCapabilities } from './Avatar';
+import { LOOMIE_FRAMING } from './framing';
 import type { TrackingFrame } from '../tracking/types';
 
 interface Eye {
@@ -22,6 +23,10 @@ interface Eye {
 /** Built-in stylised character so PIXELLOOM works with zero external assets. */
 export class ProceduralAvatar implements Avatar {
   readonly root = new Group();
+  readonly framing = LOOMIE_FRAMING;
+  readonly capabilities: AvatarCapabilities = {
+    kind: 'builtin', lipSync: 'visemes', faceShapes: 20, blink: true, head: true, talkClips: 0, gestures: [],
+  };
   private readonly head = new Group();
   private readonly skinMat = new MeshToonMaterial({ color: '#ffcfa8' });
   private readonly hairMat = new MeshToonMaterial({ color: '#5b3cc4' });

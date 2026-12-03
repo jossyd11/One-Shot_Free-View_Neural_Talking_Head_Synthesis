@@ -7,7 +7,11 @@ import { mixFrame } from '../tracking/mixFrame';
 import { EMPTY_FRAME, type TrackingFrame } from '../tracking/types';
 import { AvatarStage } from '../avatar/AvatarStage';
 import { ProceduralAvatar } from '../avatar/ProceduralAvatar';
-import { VrmAvatar } from '../avatar/VrmAvatar';
+import { createAvatar, fetchAvatarBytes } from '../avatar/AvatarLoader';
+import { AvatarLibrary } from '../avatar/library';
+import { parseAvatarSource } from '../avatar/assetSource';
+import { isGreeting } from '../avatar/rig';
+import type { GestureName } from '../avatar/Avatar';
 import { EmotionTimeline } from '../avatar/EmotionTimeline';
 import { AudioEngine } from '../audio/AudioEngine';
 import { BrowserSpeech, CloudSpeech, Speaker, type SpeechEngine } from '../audio/speech';
@@ -51,6 +55,9 @@ export class Studio {
   private readonly cloudSpeech: CloudSpeech;
   readonly speaker: Speaker;
   readonly chat = new ChatHub();
+  readonly library = new AvatarLibrary(safeLocalStorage());
+  private avatarLoad: AbortController | null = null;
+  private lastGestureAt = -Infinity;
   readonly brain: StreamerBrain;
   private readonly emotions = new EmotionTimeline();
   readonly recorder: Recorder;
@@ -87,6 +94,7 @@ export class Studio {
     this.speaker = new Speaker(() => this.speechEngine(), {
       onSentence: (text) => {
         this.overlay.caption = text ? { speaker: this.store.value.personaName || 'Loomie', text, topic: this.topic } : null;
+        if (text && isGreeting(text)) this.gesture('wave');
         this.events.emit('speaking', { text });
       },
       // Voice problems are not AI problems: report them separately so the AI chip stays accurate.
@@ -98,7 +106,10 @@ export class Studio {
       endpoint: () => this.llmEndpoint(),
       speaker: this.speaker,
       onState: (state, detail) => this.events.emit('brain', { state, detail }),
-      onEmotion: (e) => this.emotions.trigger(e, performance.now() / 1000),
+      onEmotion: (e) => {
+        this.emotions.trigger(e, performance.now() / 1000);
+        if (e === 'happy') this.gesture(Math.random() < 0.5 ? 'cheer' : 'clap');
+      },
       onTopic: (msg) => (this.topic = msg),
     });
 
@@ -127,6 +138,13 @@ export class Studio {
 
   start(): void {
     this.clock.start(); // the AI panel runs checkProxy() once on load
+    const saved = this.store.value.avatarSource;
+    if (saved !== 'builtin') {
+      this.selectAvatar(saved).catch((err) => {
+        this.events.emit('avatarError', { id: saved, message: err instanceof Error ? err.message : String(err) });
+        this.selectAvatar('builtin').catch(() => undefined);
+      });
+    }
   }
 
   // ---------------------------------------------------------------- camera / mic
@@ -159,17 +177,82 @@ export class Studio {
   }
 
   // ---------------------------------------------------------------- avatars
-  useBuiltinAvatar(): void {
-    this.stage.setAvatar(new ProceduralAvatar());
+  /**
+   * Switches to a library avatar (built-in, VRM sample, IPFS CID or URL). The download is
+   * cancelled if another avatar is picked meanwhile; the choice is remembered for next time.
+   */
+  async selectAvatar(id: string): Promise<void> {
+    this.avatarLoad?.abort();
+    if (id === 'builtin') {
+      this.avatarLoad = null;
+      this.stage.setAvatar(new ProceduralAvatar());
+      this.store.set('avatarSource', 'builtin');
+      this.adoptPersona('Loomie');
+      this.events.emit('avatar', { id, label: 'Loomie', capabilities: this.stage.current?.capabilities ?? null });
+      return;
+    }
+    const entry = this.library.get(id);
+    const src = entry?.source ? parseAvatarSource(entry.source) : null;
+    if (!entry || !src) throw new Error('Unknown avatar.');
+    const ctrl = new AbortController();
+    this.avatarLoad = ctrl;
+    const what = src.kind === 'ipfs' ? 'from IPFS' : '';
+    this.events.emit('loading', { text: `Downloading ${entry.label} ${what}…`, progress: 0 });
+    try {
+      const { bytes } = await fetchAvatarBytes(src, {
+        gateway: this.store.value.ipfsGateway,
+        signal: ctrl.signal,
+        onProgress: (p) => {
+          const mb = (n: number): string => (n / 1e6).toFixed(1);
+          const text = p.cached
+            ? `Loading ${entry.label} from cache…`
+            : `Downloading ${entry.label} · ${mb(p.loaded)}${p.total ? ` / ${mb(p.total)}` : ''} MB · ${p.host}`;
+          this.events.emit('loading', { text, progress: p.total ? p.loaded / p.total : null });
+        },
+      });
+      this.events.emit('loading', { text: `Preparing ${entry.label}…`, progress: null });
+      const avatar = await createAvatar(bytes);
+      if (ctrl.signal.aborted) return avatar.dispose();
+      this.stage.setAvatar(avatar);
+      this.store.set('avatarSource', id);
+      if (entry.persona) this.adoptPersona(entry.persona);
+      this.events.emit('avatar', { id, label: entry.label, capabilities: avatar.capabilities ?? null });
+    } finally {
+      if (this.avatarLoad === ctrl) {
+        this.avatarLoad = null;
+        this.events.emit('loading', { text: null });
+      }
+    }
   }
 
-  async loadVrm(source: string | File): Promise<void> {
-    this.events.emit('loading', { text: 'Loading avatar…' });
+  /** Renames the AI co-host to match the character, unless the user picked their own name. */
+  private adoptPersona(name: string): void {
+    const current = this.store.value.personaName.trim();
+    const defaults = this.library.entries().map((e) => e.persona).filter(Boolean);
+    if (!current || defaults.includes(current)) this.store.set('personaName', name);
+  }
+
+  /** Loads a dropped .glb/.vrm file (not remembered across reloads). */
+  async loadFile(file: File): Promise<void> {
+    this.avatarLoad?.abort();
+    this.avatarLoad = null;
+    this.events.emit('loading', { text: `Loading ${file.name}…`, progress: null });
     try {
-      this.stage.setAvatar(await VrmAvatar.load(source));
+      const avatar = await createAvatar(await file.arrayBuffer());
+      this.stage.setAvatar(avatar);
+      this.events.emit('avatar', { id: 'file', label: file.name, capabilities: avatar.capabilities ?? null });
     } finally {
       this.events.emit('loading', { text: null });
     }
+  }
+
+  /** Plays a body gesture if the avatar has one; rate-limited so the AI doesn't flail. */
+  gesture(name: GestureName, force = false): boolean {
+    const now = performance.now();
+    if (!force && now - this.lastGestureAt < 8000) return false;
+    const ok = this.stage.gesture(name);
+    if (ok) this.lastGestureAt = now;
+    return ok;
   }
 
   // ---------------------------------------------------------------- speech / AI
@@ -342,5 +425,13 @@ export class Studio {
       this.frames = this.trackFrames = 0;
       this.statAt = nowMs;
     }
+  }
+}
+
+function safeLocalStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
   }
 }

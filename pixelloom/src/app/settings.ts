@@ -19,6 +19,9 @@ export interface Settings {
   eyeTracking: boolean;
   cameraId: string;
   // Avatar
+  /** Selected avatar id: 'builtin', 'vrm-sample', or a library id such as 'ipfs:<cid>'. */
+  avatarSource: string;
+  ipfsGateway: string;
   skinColor: string;
   hairColor: string;
   // Scene
@@ -75,6 +78,8 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   mirror: true,
   eyeTracking: true,
   cameraId: '',
+  avatarSource: 'builtin',
+  ipfsGateway: 'https://amber-above-tern-129.mypinata.cloud',
   skinColor: '#ffcfa8',
   hairColor: '#5b3cc4',
   background: 'gradient',

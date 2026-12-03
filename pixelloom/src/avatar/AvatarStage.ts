@@ -8,7 +8,8 @@ import {
   SRGBColorSpace,
   WebGLRenderer,
 } from 'three';
-import type { Avatar } from './Avatar';
+import type { Avatar, GestureName } from './Avatar';
+import { fitCamera, LOOMIE_FRAMING } from './framing';
 import { IdleDriver } from './IdleDriver';
 import type { Settings } from '../app/settings';
 import type { TrackingFrame } from '../tracking/types';
@@ -52,6 +53,15 @@ export class AvatarStage {
     this.avatar = avatar;
     avatar.setColors?.(this.settings.skinColor, this.settings.hairColor);
     this.scene.add(avatar.root);
+    this.updateCamera();
+  }
+
+  get current(): Avatar | null {
+    return this.avatar;
+  }
+
+  gesture(name: GestureName): boolean {
+    return this.avatar?.playGesture?.(name) ?? false;
   }
 
   applySettings(settings: Readonly<Settings>): void {
@@ -110,17 +120,21 @@ export class AvatarStage {
 
   private updateCamera(): void {
     const { zoom, height } = this.settings;
-    const dist = 8.4 / zoom;
-    this.camera.position.set(0, 0.1 + height, dist);
-    this.camera.lookAt(0, -0.35 + height, 0);
+    const pose = fitCamera(this.avatar?.framing ?? LOOMIE_FRAMING, this.camera.aspect, this.camera.fov, zoom, height);
+    this.camera.position.set(...pose.position);
+    this.camera.lookAt(...pose.target);
+    // Keep near/far sensible for both 1 m and 4 m tall models.
+    const dist = this.camera.position.distanceTo(this.camera.position.clone().set(...pose.target));
+    this.camera.near = Math.max(0.01, dist / 100);
+    this.camera.far = dist * 20;
+    this.camera.updateProjectionMatrix();
   }
 
   setResolution(width: number, height: number): void {
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    // Portrait output: widen the vertical FOV so the avatar isn't cropped.
-    this.camera.fov = width >= height ? 30 : 48;
     this.camera.updateProjectionMatrix();
+    this.updateCamera(); // fitCamera fits width too, so portrait output needs no special FOV
   }
 
   render(frame: TrackingFrame, dt: number, t: number): void {

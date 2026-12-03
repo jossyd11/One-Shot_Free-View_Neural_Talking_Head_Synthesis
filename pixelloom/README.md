@@ -23,7 +23,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | Area | What it does |
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
-| **Avatars** | Built-in "Loomie" (no download, colour-customisable) or any VRM 0.x/1.0 by drag-and-drop. Idle breathing and blinking keep the avatar alive when no face is visible. |
+| **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with the Pizzarophuges character on IPFS. |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
 | **AI voice** | Browser voices (free, text-timed lip-sync re-anchored on word boundaries), or cloud TTS through any OpenAI-compatible `/audio/speech`. Cloud audio is analysed for lip-sync and included in recordings and broadcasts. |
 | **Chat** | Anonymous read-only Twitch IRC with auto-reconnect, YouTube live chat via the Data API with quota-aware polling, and a local test box. Messages appear in the studio feed and as an on-stream overlay. |
@@ -34,6 +34,27 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 ### Shortcuts
 
 `Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `T` light/dark · `1`–`6` tabs
+
+## Custom 3D characters (GLB on IPFS)
+
+Pick **Pizzarophuges** in the Avatar tab, or paste one or more CIDs, `ipfs://` links, gateway URLs, or HTTPS `.glb` links into **Add from IPFS or URL**.
+
+- **Gateways:** downloads try the preferred gateway first (default `https://amber-above-tern-129.mypinata.cloud`, changeable under **IPFS gateway**), then gateway.pinata.cloud, ipfs.io and dweb.link.
+- **Caching and checks:** IPFS files are cached in the browser after the first download (CIDs are immutable). The header is checked before anything is parsed, and files are capped at 150 MB. The selected avatar is remembered and restored on reload.
+- **What the app detects:**
+
+| Model contains | PIXELLOOM uses it for |
+| --- | --- |
+| ARKit shapes (`jawOpen`, `mouthFunnel`, `mouthSmileLeft`…) | AI and mic lip-sync, camera face tracking, AI emotions |
+| `viseme_aa`… (Ready Player Me / Oculus) or `A I U E O` | Lip-sync |
+| Head / neck bone | Head tracking and idle sway |
+| Jaw bone only | Basic open/close lip-sync |
+| `Idle`, `Talk*`, `*Wave*`, `*Cheer*`, `*Applau*` clips | Rest pose, talking body language, gestures |
+
+Extra handling:
+- T-pose arms are lowered automatically.
+- Clips that start or end in the bind pose are trimmed so loops don't flash a T-pose.
+- With no voice available (or **Captions only**), the mouth follows the caption text.
 
 ## Run locally
 
@@ -107,6 +128,7 @@ pixelloom/
 
 ## Notes and limits
 
+- The Pizzarophuges files are about 26 MB each, and about 22 MB of that is morph-target data. Running them through `gltf-transform` (quantize + meshopt) should cut them to roughly a third; the loader already supports meshopt.
 - The MediaPipe model (~4 MB), its WASM runtime, the Google fonts, and the sample VRM load from public CDNs. Vendor them into `public/` for offline or locked-down deployments, and add a Content-Security-Policy once you have.
 - YouTube live chat polling uses Data API quota (~5 units per poll). Long streams on the default 10k/day quota need a quota increase.
 - Some platforms require disclosure of AI-generated or synthetic content. Check Twitch and YouTube policies before streaming with the AI co-host.

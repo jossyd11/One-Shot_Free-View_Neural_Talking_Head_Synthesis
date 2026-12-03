@@ -282,6 +282,28 @@ output { color: var(--text); font: 600 12px ui-monospace, monospace; }
 .toast.error { background: var(--danger); color: #fff; }
 .toast.ok::before { content: '✓  '; color: var(--ok); font-weight: 700; }
 
+/* ---------- Avatar library ---------- */
+.card-wrap { position: relative; }
+.card-wrap .card { width: 100%; height: 100%; }
+.card-x { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1px solid var(--line-strong); background: var(--bg); color: var(--muted); font-size: 13px; line-height: 1; opacity: 0; transition: opacity 0.15s; }
+.card-wrap:hover .card-x, .card-x:focus-visible { opacity: 1; }
+.card.loading-card { opacity: 0.6; }
+.thumb { position: relative; display: grid; place-items: center; overflow: hidden; background-size: cover; background-position: center; }
+.thumb.glb { background: linear-gradient(135deg, var(--surface-3), var(--surface)); }
+.thumb .thumb-tag { position: absolute; left: 6px; bottom: 6px; font: 700 9px Inter, sans-serif; letter-spacing: 0.1em; padding: 2px 6px; border-radius: 6px; background: var(--accent); color: var(--on-accent); }
+.thumb .initials { font: 700 22px 'Space Grotesk', Inter, sans-serif; color: var(--muted); }
+.thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.caps { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.cap { font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 99px; border: 1px solid var(--line-strong); color: var(--text); }
+.cap.no { color: var(--muted); border-style: dashed; }
+.gesture-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.gesture-row .btn { flex: 1; }
+details.adv { margin-top: 16px; border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px; }
+details.adv summary { cursor: pointer; padding: 8px 0; font-size: 12px; font-weight: 600; color: var(--muted); }
+details.adv[open] summary { color: var(--text); }
+.progress { width: 220px; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 0.15s linear; }
+
 /* Clean view: only the output remains (for window capture without the popout) */
 body.clean .topbar, body.clean .panel, body.clean .dock, body.clean .pip, body.clean .hero, body.clean .toasts { display: none !important; }
 body.clean .app { grid-template-rows: 1fr; }
