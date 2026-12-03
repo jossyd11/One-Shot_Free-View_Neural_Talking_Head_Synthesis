@@ -19,6 +19,8 @@ export interface AvatarCapabilities {
   gestures: GestureName[];
   /** Has arms the dance rig can drive (otherwise only bounce / sway / nod). */
   dance: boolean;
+  /** Body parts webcam body tracking can drive. */
+  body?: { arms: boolean; hands: boolean; fingers: boolean; legs: boolean };
 }
 
 export interface Avatar {

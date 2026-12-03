@@ -1,4 +1,12 @@
 import type { DanceState } from '../dance/choreographer';
+import type { BodyPose } from '../body/types';
+
+/** Tracked body for avatars: pose, overall weight, and how much the arms may override a dance. */
+export interface BodyFrame {
+  pose: BodyPose;
+  weight: number;
+  armWeight: number;
+}
 
 /** ARKit-style blendshape weights keyed by MediaPipe category name (0..1). */
 export type Blendshapes = Record<string, number>;
@@ -41,6 +49,8 @@ export interface TrackingFrame {
   emotion: Emotion | null;
   /** Beat-synced dance from the music player (null when not dancing). */
   dance: DanceState | null;
+  /** Webcam body tracking (null when off). */
+  body: BodyFrame | null;
 }
 
 export interface RawTracking {
@@ -57,4 +67,5 @@ export const EMPTY_FRAME: TrackingFrame = Object.freeze({
   visemes: ZERO_VISEMES,
   emotion: null,
   dance: null,
+  body: null,
 }) as TrackingFrame;

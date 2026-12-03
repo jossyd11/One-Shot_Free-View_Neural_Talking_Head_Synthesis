@@ -23,6 +23,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | Area | What it does |
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
+| **Body tracking** | Arms, torso, hands and fingers from the webcam with MediaPipe Pose and Hands (upper-body mode for desk streaming, full-body mode with legs and root motion after a one-click calibration). One Euro smoothing, Fast / Accurate models, a skeleton overlay on the camera preview, and a choice of whether your arms or the dance lead while music plays. |
 | **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
 | **AI voice** | Browser voices (free, text-timed lip-sync re-anchored on word boundaries), or cloud TTS through any OpenAI-compatible `/audio/speech`. Cloud audio is analysed for lip-sync and included in recordings and broadcasts. |
@@ -94,6 +95,18 @@ Based on the mechanic of [MJ-Cat-Core](https://github.com/Zane-dev16/MJ-Cat-Core
 4. **Accuracy shown in the UI:** "% right on songs it hasn't seen" is leave-one-*song*-out cross-validation, never split by clip, because overlapping clips from one song would leak.
 5. **Detection:** with **Follow the song** the vibe can change at the drop; with **One per song** each song gets a single vibe. Detection uses hysteresis (enter at 60%, leave below 40%) so reactions don't flicker.
 
+## Body tracking (webcam)
+
+Inspired by [MachineLearningBodyTrackingUnity](https://github.com/camiloNemocon/MachineLearningBodyTrackingUnity) (ThreeDPose in Unity/Barracuda). That project's model is licensed for non-commercial use only and needs Unity, so PIXELLOOM re-implements the same idea in the browser:
+
+1. **Models:** MediaPipe PoseLandmarker (Fast = lite, 5.8 MB; Accurate = full, 9.4 MB) gives 33 world-space 3D points. HandLandmarker (7.8 MB) adds 21 points per hand when **Hands & fingers** is on. Models download on first use; nothing runs until body tracking is switched on and the camera is live.
+2. **Smoothing:** a One Euro filter per point (the Unity project uses a fixed Kalman filter). The **Smoothing** slider trades lag for jitter. Parts that leave the frame or lose visibility fade out instead of snapping.
+3. **Retargeting:** each bone is aimed along the tracked limb direction in the avatar's rest pose, so it works on VRM, Mixamo, Ready Player Me and most humanoid GLBs without per-rig tuning. Hands aim at the middle-finger knuckle, then twist to match the palm. Finger curls need named finger bones (VRM, Mixamo, RPM).
+4. **Modes:** **Upper body** (default) moves the spine, chest, shoulders, arms and hands; legs stay put. **Full body** adds hips, legs and root motion; press **Calibrate** while standing where you'll stream to set the baseline.
+5. **With Dance Studio:** **Your moves lead** lets your arms override the dance; **The dance leads** blends your arms in at the strength the dance leaves free.
+
+Limits: Chagy's rig uses generic `bone_*` names, so it gets arms and torso but no fingers. The built-in Loomie has no arms and only follows your torso twist and lean. Expect the best results with good light and your elbows in frame.
+
 ## Run locally
 
 ```bash
@@ -155,7 +168,8 @@ pixelloom/
 │   ├── main.ts                Bootstraps Studio, panels, shortcuts
 │   ├── app/                   Studio (composition root), settings, typed events, FrameClock
 │   ├── tracking/              FaceTracker, FrameProcessor, OneEuroFilter, mixFrame, types
-│   ├── avatar/                AvatarStage, ProceduralAvatar, VrmAvatar, IdleDriver, EmotionTimeline
+│   ├── body/                  BodyTracker (Pose + Hands), solver, BodyFilter, BodyController
+│   ├── avatar/                AvatarStage, ProceduralAvatar, VrmAvatar, GlbAvatar, BodyRig, IdleDriver, EmotionTimeline
 │   ├── audio/                 AudioEngine, visemes (DSP), textVisemes, speech (engines + Speaker)
 │   ├── chat/                  ChatHub, TwitchChat, irc parser, YouTubeChat
 │   ├── llm/                   LlmClient, sse, sentences, policy, emotion, StreamerBrain

@@ -18,11 +18,13 @@ import {
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clamp01, damp, type Avatar, type AvatarCapabilities, type GestureName } from './Avatar';
 import { IDLE_POSE as IDLE_DANCE } from '../dance/choreographer';
+import { EMPTY_BODY } from '../body/types';
 import { framingFromBox, type Framing } from './framing';
 import { computeWeights, detectMorphs, drivenNames, lipSyncKind, type MorphPlan } from './morphMap';
 import { classifyClips, findBone, type ClipSet } from './rig';
 import { visemeOpenness } from '../audio/visemes';
 import { DanceRig, findArmChains } from './DanceRig';
+import { BodyRig, findFingers, findLegChains } from './BodyRig';
 import type { TrackingFrame } from '../tracking/types';
 
 interface MorphSlot {
@@ -56,6 +58,9 @@ export class GlbAvatar implements Avatar {
   private readonly animated = new Set<string>();
 
   private readonly dance: DanceRig | null = null;
+  private readonly body: BodyRig | null = null;
+  private readonly animatedObjs = new Set<Object3D>();
+  private readonly danceBones = new Set<Object3D>();
   private readonly height: number;
   private readonly mixer: AnimationMixer | null = null;
   private readonly actions = new Map<string, AnimationAction>();
@@ -151,9 +156,23 @@ export class GlbAvatar implements Avatar {
     if (chest) {
       const spine = chest.parent && chest.parent !== scene ? chest.parent : null;
       const arms = findArmChains(chest, this.neck, this.root);
-      const animated = new Set<Object3D>();
+      const animated = this.animatedObjs;
       scene.traverse((o) => void (this.animated.has(o.name) && animated.add(o)));
       if (arms.pos || arms.neg) this.dance = new DanceRig({ root: this.root, ...arms, spine, chest, animated });
+      for (const o of [arms.pos?.upper, arms.pos?.fore, arms.neg?.upper, arms.neg?.fore, spine, chest]) if (o) this.danceBones.add(o);
+      // Body tracking rig: same arms/torso, plus hands, fingers (by name) and legs (structural).
+      const hips = spine?.parent && spine.parent !== scene ? spine.parent : null;
+      const legs = hips ? findLegChains(hips, spine, this.root) : { pos: null, neg: null };
+      this.body = new BodyRig({
+        root: this.root,
+        ...arms,
+        fingersPos: arms.pos ? findFingers(arms.pos.hand) : null,
+        fingersNeg: arms.neg ? findFingers(arms.neg.hand) : null,
+        legPos: legs.pos,
+        legNeg: legs.neg,
+        spine,
+        chest,
+      });
     }
 
     const gestures = Object.keys(this.clips.gestures) as GestureName[];
@@ -166,6 +185,7 @@ export class GlbAvatar implements Avatar {
       talkClips: this.clips.talk.length,
       gestures,
       dance: !!this.dance,
+      body: this.body?.capabilities,
     };
   }
 
@@ -229,6 +249,20 @@ export class GlbAvatar implements Avatar {
     const dance = frame.dance;
     if (this.dance) this.dance.apply(dance?.pose ?? IDLE_DANCE, dance?.weight ?? 0);
     this.root.position.y = dance ? dance.pose.bounce * dance.weight * this.height * 0.012 : 0;
+    const body = frame.body;
+    if (this.body) {
+      const dw = dance?.weight ?? 0;
+      this.body.apply(body?.pose ?? EMPTY_BODY, {
+        weight: body?.weight ?? 0,
+        armWeight: body?.armWeight ?? 1,
+        fresh: (o) => this.animatedObjs.has(o) || (dw > 1e-3 && this.danceBones.has(o)),
+      });
+    }
+    const root = body?.pose.root;
+    const rw = root ? (body?.weight ?? 0) * root.confidence : 0;
+    this.root.rotation.y = root ? root.value.yaw * rw : 0;
+    this.root.position.x = root ? root.value.x * rw * this.height * 1.4 : 0;
+    if (root) this.root.position.y += root.value.y * rw * this.height;
 
     // Face
     const weights = computeWeights(this.plan, frame);

@@ -80,7 +80,7 @@
                 <span class="hint">No camera? Voice-only mode lip-syncs from your mic. Press <kbd>?</kbd> for shortcuts.</span>
               </div>
             </div>
-            <div class="pip" id="pip"><video id="cam" muted playsinline></video><span class="pip-label">You</span></div>
+            <div class="pip" id="pip"><video id="cam" muted playsinline></video><canvas id="pip-skeleton" width="320" height="240"></canvas><span class="pip-label">You</span></div>
             <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-text">Loading…</span><div class="progress" id="loading-progress" hidden><i></i></div></div>
           </div>
 
@@ -165,6 +165,33 @@
             <label class="row stack"><span>Head movement <output data-out="headGain"></output></span><input type="range" min="0.2" max="2" step="0.01" data-setting="headGain" /></label>
             <label class="row"><span>Mirror view</span><span class="switch"><input type="checkbox" data-setting="mirror" /><i></i></span></label>
             <label class="row"><span>Eye tracking</span><span class="switch"><input type="checkbox" data-setting="eyeTracking" /><i></i></span></label>
+            <h2>Body <span class="status" id="st-body">off</span></h2>
+            <label class="row"><span>Body tracking <small class="muted">(arms, hands, torso)</small></span><span class="switch"><input type="checkbox" data-setting="bodyTracking" /><i></i></span></label>
+            <div data-show="bodyTracking=true">
+              <div class="seg cols-2" data-seg="bodyMode" aria-label="Body tracking mode">
+                <button data-value="upper">Upper body</button>
+                <button data-value="full">Full body</button>
+              </div>
+              <p class="note" data-show="bodyMode=upper">For sitting at a desk: arms, hands and torso follow you; legs stay still.</p>
+              <div data-show="bodyMode=full">
+                <p class="note">Stand back so the camera sees you from head to feet. Legs, turning and stepping side to side are tracked.</p>
+                <button class="btn wide" type="button" id="btn-body-calibrate">Calibrate: stand where you'll stream, then press</button>
+              </div>
+              <label class="row"><span>Hands &amp; fingers</span><span class="switch"><input type="checkbox" data-setting="bodyHands" /><i></i></span></label>
+              <div class="seg cols-2" data-seg="bodyQuality" aria-label="Body model">
+                <button data-value="fast">Fast</button>
+                <button data-value="accurate">Accurate</button>
+              </div>
+              <label class="row stack"><span>Smoothing <output data-out="bodySmoothing"></output></span><input type="range" min="0" max="1" step="0.01" data-setting="bodySmoothing" /></label>
+              <label class="row stack"><span>While dancing</span></label>
+              <div class="seg cols-2" data-seg="bodyDuringDance" aria-label="Body tracking during dance">
+                <button data-value="body">Your moves lead</button>
+                <button data-value="dance">The dance leads</button>
+              </div>
+              <label class="row"><span>Show skeleton on the camera preview</span><span class="switch"><input type="checkbox" data-setting="bodySkeleton" /><i></i></span></label>
+              <div class="caps" id="body-parts"></div>
+              <p class="note" id="body-note"></p>
+            </div>
             <h2>Live signals</h2>
             <div class="meters" id="meters"></div>
           </div>

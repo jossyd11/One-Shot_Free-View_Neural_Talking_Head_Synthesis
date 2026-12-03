@@ -20,6 +20,15 @@ export interface Settings {
   mirror: boolean;
   eyeTracking: boolean;
   cameraId: string;
+  // Body tracking
+  bodyTracking: boolean;
+  bodyMode: 'upper' | 'full';
+  bodyHands: boolean;
+  bodySmoothing: number;
+  bodyQuality: 'fast' | 'accurate';
+  /** While dancing: 'body' = your arms win, 'dance' = the dance wins. */
+  bodyDuringDance: 'body' | 'dance';
+  bodySkeleton: boolean;
   // Avatar
   /** Selected avatar id: 'builtin', 'vrm-sample', or a library id such as 'ipfs:<cid>'. */
   avatarSource: string;
@@ -97,6 +106,13 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   mirror: true,
   eyeTracking: true,
   cameraId: '',
+  bodyTracking: false,
+  bodyMode: 'upper',
+  bodyHands: true,
+  bodySmoothing: 0.5,
+  bodyQuality: 'fast',
+  bodyDuringDance: 'body',
+  bodySkeleton: true,
   avatarSource: 'builtin',
   ipfsGateway: 'https://amber-above-tern-129.mypinata.cloud',
   skinColor: '#ffcfa8',

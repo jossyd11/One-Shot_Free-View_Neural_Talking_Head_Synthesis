@@ -4,6 +4,8 @@ import { VRMUtils, type VRM } from '@pixiv/three-vrm';
 import { clamp01, damp, type Avatar, type AvatarCapabilities } from './Avatar';
 import type { Framing } from './framing';
 import { DanceRig, type ArmChain } from './DanceRig';
+import { BodyRig, type FingerChains, type LegChain } from './BodyRig';
+import { EMPTY_BODY } from '../body/types';
 import { IDLE_POSE } from '../dance/choreographer';
 import type { TrackingFrame } from '../tracking/types';
 
@@ -17,6 +19,9 @@ export class VrmAvatar implements Avatar {
   private readonly q = new Quaternion();
   private readonly e = new Euler();
   private readonly dance: DanceRig | null;
+  private readonly body: BodyRig | null;
+  private readonly fresh = new Set<Object3D>();
+  private readonly danceBones = new Set<Object3D>();
 
   private constructor(private readonly vrm: VRM) {
     this.root.add(vrm.scene);
@@ -49,6 +54,42 @@ export class VrmAvatar implements Avatar {
     // Head tracking writes spine/chest every frame, so the dance blends on top of that.
     const animated = new Set([spine, chest].filter((o): o is Object3D => !!o));
     this.dance = pos || neg ? new DanceRig({ root: this.root, pos, neg, spine, chest, animated }) : null;
+    for (const o of animated) this.fresh.add(o);
+    for (const o of [pos?.upper, pos?.fore, neg?.upper, neg?.fore]) if (o) this.danceBones.add(o);
+    const B = (n: string): Object3D | null => h.getNormalizedBoneNode(n as Parameters<typeof h.getNormalizedBoneNode>[0]);
+    const fingers = (s: 'left' | 'right'): FingerChains | null => {
+      const segs = (names: string[]): Object3D[] | null => {
+        const list = names.map((n) => B(`${s}${n}`)).filter((o): o is Object3D => !!o);
+        return list.length ? list : null;
+      };
+      const out: FingerChains = [
+        segs(['ThumbMetacarpal', 'ThumbProximal', 'ThumbDistal']),
+        segs(['IndexProximal', 'IndexIntermediate', 'IndexDistal']),
+        segs(['MiddleProximal', 'MiddleIntermediate', 'MiddleDistal']),
+        segs(['RingProximal', 'RingIntermediate', 'RingDistal']),
+        segs(['LittleProximal', 'LittleIntermediate', 'LittleDistal']),
+      ];
+      return out.filter(Boolean).length >= 3 ? out : null;
+    };
+    const leg = (s: 'left' | 'right'): LegChain | null => {
+      const upper = B(`${s}UpperLeg`);
+      const lower = B(`${s}LowerLeg`);
+      const foot = B(`${s}Foot`);
+      return upper && lower && foot ? { upper, lower, foot, toe: B(`${s}Toes`) } : null;
+    };
+    const posSide = pos === l ? 'left' : 'right';
+    const negSide = posSide === 'left' ? 'right' : 'left';
+    this.body = new BodyRig({
+      root: this.root,
+      pos,
+      neg,
+      fingersPos: fingers(posSide),
+      fingersNeg: fingers(negSide),
+      legPos: leg(posSide),
+      legNeg: leg(negSide),
+      spine,
+      chest,
+    });
     this.capabilities = {
       kind: 'vrm',
       lipSync: 'vowels',
@@ -58,6 +99,7 @@ export class VrmAvatar implements Avatar {
       talkClips: 0,
       gestures: [],
       dance: !!this.dance,
+      body: this.body?.capabilities,
     };
   }
 
@@ -126,6 +168,18 @@ export class VrmAvatar implements Avatar {
     rot('spine', 0.03);
     this.dance?.apply(d?.pose ?? IDLE_POSE, d?.weight ?? 0);
     this.root.position.y = d ? d.pose.bounce * d.weight * 0.018 : 0;
+    const body = frame.body;
+    const dw = d?.weight ?? 0;
+    this.body?.apply(body?.pose ?? EMPTY_BODY, {
+      weight: body?.weight ?? 0,
+      armWeight: body?.armWeight ?? 1,
+      fresh: (o) => this.fresh.has(o) || (dw > 1e-3 && this.danceBones.has(o)),
+    });
+    const root = body?.pose.root;
+    const rw = root ? (body?.weight ?? 0) * root.confidence : 0;
+    this.root.rotation.y = root ? root.value.yaw * rw : 0;
+    this.root.position.x = root ? root.value.x * rw * 2.2 : 0;
+    if (root) this.root.position.y += root.value.y * rw * 1.6;
 
     this.vrm.update(dt);
   }

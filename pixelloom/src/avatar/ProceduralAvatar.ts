@@ -151,6 +151,13 @@ export class ProceduralAvatar implements Avatar {
     this.root.position.y = Math.sin(t * 1.6) * 0.012 + (d ? d.pose.bounce * dw * 0.09 : 0);
     this.root.rotation.y = this.yaw * 0.25 + (d ? d.pose.twist * dw * 0.6 : 0);
     this.root.rotation.z = d ? -d.pose.lean * dw * 1.5 : 0;
+    // Body tracking (no arms on Loomie): follow your torso twist and lean.
+    const bt = frame.body?.pose.torso;
+    if (bt && frame.body) {
+      const bw = frame.body.weight * bt.confidence;
+      this.root.rotation.y += bt.value.twist * bw * 0.7;
+      this.root.rotation.z += bt.value.lean * bw;
+    }
 
     // Emotion overlay (from AI replies) on top of tracked expression
     const emo = frame.emotion;

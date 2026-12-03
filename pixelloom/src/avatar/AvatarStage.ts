@@ -144,7 +144,7 @@ export class AvatarStage {
     // No face: keep the avatar alive with idle motion, but keep lip-sync and emotion.
     const f = frame.hasFace
       ? frame
-      : { ...this.idle.frame(t), visemes: frame.visemes, emotion: frame.emotion, dance: frame.dance };
+      : { ...this.idle.frame(t), visemes: frame.visemes, emotion: frame.emotion, dance: frame.dance, body: frame.body };
     // While dancing, ease the camera out and up so raised arms stay in frame, plus an optional
     // small punch-in on accents (beat zoom).
     const d = frame.dance;

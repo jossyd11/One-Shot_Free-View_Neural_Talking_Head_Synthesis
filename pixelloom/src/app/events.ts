@@ -5,6 +5,8 @@ import type { TrackMeta } from '../music/MusicStore';
 import type { Tier } from '../music/analysis';
 import type { VibesSnapshot } from '../vibes/VibeController';
 import type { Vibe } from '../vibes/library';
+import type { BodyStatus } from '../body/BodyController';
+import type { Landmark } from '../body/types';
 
 export interface StudioEvents {
   camera: { running: boolean };
@@ -31,6 +33,8 @@ export interface StudioEvents {
   vibes: VibesSnapshot;
   vibeJob: { text: string | null; progress?: number };
   vibeActive: { vibe: Vibe | null };
+  bodyStatus: { status: BodyStatus; parts: { arms: number; hands: number; legs: number; torso: boolean } };
+  bodyFrame: { image: Landmark[]; hands: Landmark[][]; mirror: boolean };
 }
 
 type Handler<T> = (payload: T) => void;

@@ -27,6 +27,7 @@ import { OutputWindow } from '../output/OutputWindow';
 import { WhipPublisher } from '../output/WhipPublisher';
 import { MusicController } from '../music/MusicController';
 import { VibeController } from '../vibes/VibeController';
+import { BodyController } from '../body/BodyController';
 
 export interface ProxyInfo {
   available: boolean;
@@ -67,6 +68,7 @@ export class Studio {
   readonly whip: WhipPublisher;
   readonly music: MusicController;
   readonly vibes: VibeController;
+  readonly body: BodyController;
   private readonly clock: FrameClock;
 
   private overlay: OverlayState = { caption: null, chat: [], showCaptions: true, showChat: true };
@@ -85,6 +87,7 @@ export class Studio {
     const s = this.store.value;
     const res = RESOLUTIONS[s.resolution];
     this.tracker = new FaceTracker(video);
+    this.body = new BodyController(video, this.store, this.events, () => this.tracker.running);
     this.stage = new AvatarStage(s, res.width, res.height);
     this.stage.setAvatar(new ProceduralAvatar());
     this.compositor = new Compositor(res.width, res.height);
@@ -182,6 +185,7 @@ export class Studio {
       await this.tracker.start(this.store.value.cameraId || undefined);
       this.processor.reset();
       this.events.emit('camera', { running: true });
+      void this.body.sync();
     } finally {
       this.events.emit('loading', { text: null });
     }
@@ -192,6 +196,7 @@ export class Studio {
     this.processor.reset();
     this.face = EMPTY_FRAME;
     this.events.emit('camera', { running: false });
+    void this.body.sync();
   }
 
   async startMic(): Promise<void> {
@@ -426,6 +431,10 @@ export class Studio {
     const cur = this.music.current;
     this.vibes.frame(cur?.id ?? null, this.music.player.audiblePosition, this.music.player.playing);
     const dance = this.music.frame(dt, this.speaker.speaking);
+    const bodyState = this.body.frame(nowMs, dt);
+    const body = bodyState
+      ? { ...bodyState, armWeight: s.bodyDuringDance === 'dance' ? 1 - (dance?.weight ?? 0) : 1 }
+      : null;
     const frame = mixFrame({
       face: this.face,
       mic,
@@ -435,6 +444,7 @@ export class Studio {
       emotion: this.emotions.sample(t),
       eyeTracking: s.eyeTracking,
       dance,
+      body,
     });
 
     this.stage.render(frame, dt, t);
