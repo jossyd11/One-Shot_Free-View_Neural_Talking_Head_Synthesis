@@ -17,10 +17,12 @@ import {
 } from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clamp01, damp, type Avatar, type AvatarCapabilities, type GestureName } from './Avatar';
+import { IDLE_POSE as IDLE_DANCE } from '../dance/choreographer';
 import { framingFromBox, type Framing } from './framing';
 import { computeWeights, detectMorphs, drivenNames, lipSyncKind, type MorphPlan } from './morphMap';
 import { classifyClips, findBone, type ClipSet } from './rig';
 import { visemeOpenness } from '../audio/visemes';
+import { DanceRig, findArmChains } from './DanceRig';
 import type { TrackingFrame } from '../tracking/types';
 
 interface MorphSlot {
@@ -53,6 +55,8 @@ export class GlbAvatar implements Avatar {
   private readonly rest = new Map<Object3D, Quaternion>();
   private readonly animated = new Set<string>();
 
+  private readonly dance: DanceRig | null = null;
+  private readonly height: number;
   private readonly mixer: AnimationMixer | null = null;
   private readonly actions = new Map<string, AnimationAction>();
   private readonly clips: ClipSet;
@@ -139,6 +143,18 @@ export class GlbAvatar implements Avatar {
     scene.updateMatrixWorld(true);
     const box = new Box3().setFromObject(scene);
     this.framing = framingFromBox(box.min.toArray(), box.max.toArray());
+    this.height = box.max.y - box.min.y;
+
+    // Dance rig: chest = the neck's parent, spine = the chest's parent. Bones that the model's
+    // clips animate blend from their animated value; the rest from the relaxed rest pose.
+    const chest = this.neck?.parent ?? null;
+    if (chest) {
+      const spine = chest.parent && chest.parent !== scene ? chest.parent : null;
+      const arms = findArmChains(chest, this.neck, this.root);
+      const animated = new Set<Object3D>();
+      scene.traverse((o) => void (this.animated.has(o.name) && animated.add(o)));
+      if (arms.pos || arms.neg) this.dance = new DanceRig({ root: this.root, ...arms, spine, chest, animated });
+    }
 
     const gestures = Object.keys(this.clips.gestures) as GestureName[];
     this.capabilities = {
@@ -149,6 +165,7 @@ export class GlbAvatar implements Avatar {
       head: !!(this.head || this.neck),
       talkClips: this.clips.talk.length,
       gestures,
+      dance: !!this.dance,
     };
   }
 
@@ -200,7 +217,7 @@ export class GlbAvatar implements Avatar {
 
   apply(frame: TrackingFrame, dt: number): void {
     // Body language follows speech (AI voice, captions, or the streamer's mic).
-    const speaking = visemeOpenness(frame.visemes) > 0.06;
+    const speaking = visemeOpenness(frame.visemes) > 0.06 && (frame.dance?.weight ?? 0) < 0.5;
     this.talkHold = speaking ? TALK_HOLD : Math.max(0, this.talkHold - dt);
     const talking = this.talkHold > 0 && this.clips.talk.length > 0;
     if (talking !== this.talking) {
@@ -209,6 +226,9 @@ export class GlbAvatar implements Avatar {
       this.fadeTo(talking ? this.pickTalk() : idle);
     }
     this.mixer?.update(dt);
+    const dance = frame.dance;
+    if (this.dance) this.dance.apply(dance?.pose ?? IDLE_DANCE, dance?.weight ?? 0);
+    this.root.position.y = dance ? dance.pose.bounce * dance.weight * this.height * 0.012 : 0;
 
     // Face
     const weights = computeWeights(this.plan, frame);
@@ -218,7 +238,8 @@ export class GlbAvatar implements Avatar {
     }
 
     // Head & neck, rotated in avatar space on top of whatever the animation does.
-    this.pitch = damp(this.pitch, frame.head.pitch, 30, dt);
+    const nod = dance ? dance.pose.nod * dance.weight : 0;
+    this.pitch = damp(this.pitch, frame.head.pitch + nod, 30, dt);
     this.yaw = damp(this.yaw, frame.head.yaw, 30, dt);
     this.roll = damp(this.roll, frame.head.roll, 30, dt);
     if (this.neck || this.head) {

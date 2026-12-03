@@ -9,6 +9,7 @@ import { bindChatPanel } from './ui/panels/chatPanel';
 import { bindAiPanel } from './ui/panels/aiPanel';
 import { bindOutputPanel } from './ui/panels/outputPanel';
 import { bindTheme } from './ui/theme';
+import { bindMusicPanel } from './ui/panels/musicPanel';
 
 const studio = new Studio($<HTMLVideoElement>('#cam'));
 
@@ -21,12 +22,13 @@ const chat = bindChatPanel(studio);
 bindAiPanel(studio);
 bindOutputPanel(studio);
 
-const TABS = ['avatar', 'tracking', 'voice', 'chat', 'ai', 'output'];
+const TABS = ['avatar', 'tracking', 'voice', 'chat', 'ai', 'music', 'output'];
 const selectTab = bindTabs((tab) => {
   chat.isOpen(tab === 'chat');
   document.dispatchEvent(new CustomEvent('pixelloom:tab', { detail: tab }));
 });
 selectTab('avatar');
+const musicUi = bindMusicPanel(studio, selectTab);
 $('#btn-help').addEventListener('click', () => selectTab('output'));
 
 // Keyboard shortcuts (ignored while typing).
@@ -34,7 +36,7 @@ document.addEventListener('keydown', (e) => {
   const t = e.target as HTMLElement;
   if (t.matches('input, select, textarea, [contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k >= '1' && k <= '6') return selectTab(TABS[Number(k) - 1]!);
+  if (k >= '1' && k <= '7') return selectTab(TABS[Number(k) - 1]!);
   switch (k) {
     case ' ':
       e.preventDefault();
@@ -47,6 +49,8 @@ document.addEventListener('keydown', (e) => {
     case 'c': stage.setClean(!document.body.classList.contains('clean')); break;
     case 'x': studio.hush(); break;
     case 't': theme.toggle(); break;
+    case 'd': musicUi.toggleDance(); break;
+    case 'p': void studio.music.toggle(); break;
     case 'escape': stage.setClean(false); break;
     case '?': selectTab('output'); break;
   }

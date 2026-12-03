@@ -27,6 +27,8 @@ export class AvatarStage {
   private avatar: Avatar | null = null;
   private bgTexture: CanvasTexture | null = null;
   private settings: Readonly<Settings>;
+  private punch = 1;
+  private danceW = 0;
 
   constructor(settings: Readonly<Settings>, width: number, height: number) {
     this.settings = settings;
@@ -120,7 +122,8 @@ export class AvatarStage {
 
   private updateCamera(): void {
     const { zoom, height } = this.settings;
-    const pose = fitCamera(this.avatar?.framing ?? LOOMIE_FRAMING, this.camera.aspect, this.camera.fov, zoom, height);
+    const w = this.danceW;
+    const pose = fitCamera(this.avatar?.framing ?? LOOMIE_FRAMING, this.camera.aspect, this.camera.fov, zoom * this.punch * (1 - 0.16 * w), height + 0.35 * w);
     this.camera.position.set(...pose.position);
     this.camera.lookAt(...pose.target);
     // Keep near/far sensible for both 1 m and 4 m tall models.
@@ -139,7 +142,19 @@ export class AvatarStage {
 
   render(frame: TrackingFrame, dt: number, t: number): void {
     // No face: keep the avatar alive with idle motion, but keep lip-sync and emotion.
-    const f = frame.hasFace ? frame : { ...this.idle.frame(t), visemes: frame.visemes, emotion: frame.emotion };
+    const f = frame.hasFace
+      ? frame
+      : { ...this.idle.frame(t), visemes: frame.visemes, emotion: frame.emotion, dance: frame.dance };
+    // While dancing, ease the camera out and up so raised arms stay in frame, plus an optional
+    // small punch-in on accents (beat zoom).
+    const d = frame.dance;
+    const w = d?.weight ?? 0;
+    const punch = this.settings.beatZoom && d ? 1 + 0.035 * d.pose.accent * w : 1;
+    if (Math.abs(punch - this.punch) > 1e-4 || Math.abs(w - this.danceW) > 1e-3) {
+      this.punch = punch;
+      this.danceW = w;
+      this.updateCamera();
+    }
     this.avatar?.apply(f, dt, t);
     this.renderer.render(this.scene, this.camera);
   }

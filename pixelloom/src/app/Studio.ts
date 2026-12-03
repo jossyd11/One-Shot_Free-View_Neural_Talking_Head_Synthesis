@@ -25,6 +25,7 @@ import { Compositor, type OverlayState } from '../output/Compositor';
 import { Recorder, download, fileStamp } from '../output/Recorder';
 import { OutputWindow } from '../output/OutputWindow';
 import { WhipPublisher } from '../output/WhipPublisher';
+import { MusicController } from '../music/MusicController';
 
 export interface ProxyInfo {
   available: boolean;
@@ -63,6 +64,7 @@ export class Studio {
   readonly recorder: Recorder;
   readonly outputWindow: OutputWindow;
   readonly whip: WhipPublisher;
+  readonly music: MusicController;
   private readonly clock: FrameClock;
 
   private overlay: OverlayState = { caption: null, chat: [], showCaptions: true, showChat: true };
@@ -118,7 +120,13 @@ export class Studio {
     this.outputWindow = new OutputWindow(this.compositor.canvas, (open) => this.events.emit('outputWindow', { open }));
     this.whip = new WhipPublisher(this.compositor.canvas, audioTracks, (state, detail) => this.events.emit('whip', { state, detail }));
 
+    this.music = new MusicController(this.audio, this.store, this.events);
+
     this.chat.onMessage((msg) => {
+      // Viewers can start/stop the dance with !dance when the streamer allows it.
+      if (this.store.value.chatDance && !msg.isHost && /^!dance\b/i.test(msg.text.trim()) && this.music.player.playing) {
+        this.music.setDanceOverride(!this.music.dancing);
+      }
       const queued = this.brain.offer(msg);
       this.overlay.chat = this.chat.recent(6);
       this.events.emit('chat', { msg, queued });
@@ -138,6 +146,7 @@ export class Studio {
 
   start(): void {
     this.clock.start(); // the AI panel runs checkProxy() once on load
+    void this.music.init();
     const saved = this.store.value.avatarSource;
     if (saved !== 'builtin') {
       this.selectAvatar(saved).catch((err) => {
@@ -249,6 +258,7 @@ export class Studio {
   /** Plays a body gesture if the avatar has one; rate-limited so the AI doesn't flail. */
   gesture(name: GestureName, force = false): boolean {
     const now = performance.now();
+    if (this.music.dancing) return false; // the dance owns the arms
     if (!force && now - this.lastGestureAt < 8000) return false;
     const ok = this.stage.gesture(name);
     if (ok) this.lastGestureAt = now;
@@ -291,7 +301,7 @@ export class Studio {
       personaName: s.personaName,
       blocklist: parseList(s.blocklist),
       ignoreUsers: parseList(s.ignoreUsers),
-      systemPrompt: s.systemPrompt,
+      systemPrompt: [s.systemPrompt, s.aiKnowsMusic ? this.music.nowPlayingContext() : null].filter(Boolean).join('\n'),
       cooldownMs: s.cooldownSec * 1000,
       idleChatter: s.idleChatter,
       idleChatterMs: s.idleChatterSec * 1000,
@@ -392,6 +402,7 @@ export class Studio {
     }
 
     const mic = this.audio.micVisemes({ gain: s.micGain, gate: s.micGate }, dt);
+    const dance = this.music.frame(dt, this.speaker.speaking);
     const frame = mixFrame({
       face: this.face,
       mic,
@@ -400,6 +411,7 @@ export class Studio {
       mode: s.lipSyncMode,
       emotion: this.emotions.sample(t),
       eyeTracking: s.eyeTracking,
+      dance,
     });
 
     this.stage.render(frame, dt, t);

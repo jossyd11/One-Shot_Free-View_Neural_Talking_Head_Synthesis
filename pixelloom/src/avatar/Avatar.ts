@@ -17,6 +17,8 @@ export interface AvatarCapabilities {
   head: boolean;
   talkClips: number;
   gestures: GestureName[];
+  /** Has arms the dance rig can drive (otherwise only bounce / sway / nod). */
+  dance: boolean;
 }
 
 export interface Avatar {

@@ -1,4 +1,5 @@
 import { ZERO_VISEMES, type Emotion, type TrackingFrame, type Visemes } from './types';
+import type { DanceState } from '../dance/choreographer';
 
 export type LipSyncMode = 'face' | 'voice' | 'hybrid';
 
@@ -25,6 +26,7 @@ export interface MixInput {
   mode: LipSyncMode;
   emotion: Emotion | null;
   eyeTracking: boolean;
+  dance?: DanceState | null;
 }
 
 /**
@@ -62,5 +64,6 @@ export function mixFrame(input: MixInput): TrackingFrame {
     gaze: input.eyeTracking ? face.gaze : { x: 0, y: 0 },
     visemes,
     emotion: input.emotion,
+    dance: input.dance ?? null,
   };
 }

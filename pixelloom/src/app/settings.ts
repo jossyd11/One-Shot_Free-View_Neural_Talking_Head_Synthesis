@@ -7,6 +7,8 @@ export type TtsEngineName = 'browser' | 'cloud' | 'off';
 export type AiMode = 'proxy' | 'direct';
 export type TriggerMode = 'all' | 'mention' | 'command';
 export type ThemePref = 'light' | 'dark' | 'system';
+export type DanceMode = 'auto' | 'on' | 'off';
+export type MusicSort = 'added' | 'danceability' | 'ramp' | 'bpm' | 'name';
 
 export interface Settings {
   // Appearance
@@ -47,6 +49,19 @@ export interface Settings {
   ttsRate: number;
   ttsPitch: number;
   cloudVoice: string;
+  // Music & dance
+  musicVolume: number;
+  musicAutoNext: boolean;
+  musicSort: MusicSort;
+  danceMode: DanceMode;
+  /** Auto mode dances when the song's danceability is at least this. */
+  danceThreshold: number;
+  danceIntensity: number;
+  beatZoom: boolean;
+  duckMusic: boolean;
+  duckLevel: number;
+  chatDance: boolean;
+  aiKnowsMusic: boolean;
   // Chat
   twitchChannel: string;
   youtubeVideoId: string;
@@ -102,6 +117,17 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   ttsRate: 1.05,
   ttsPitch: 1.1,
   cloudVoice: 'nova',
+  musicVolume: 0.8,
+  musicAutoNext: true,
+  musicSort: 'added',
+  danceMode: 'auto',
+  danceThreshold: 0.45,
+  danceIntensity: 1,
+  beatZoom: true,
+  duckMusic: true,
+  duckLevel: 0.35,
+  chatDance: false,
+  aiKnowsMusic: true,
   twitchChannel: '',
   youtubeVideoId: '',
   aiMode: 'proxy',

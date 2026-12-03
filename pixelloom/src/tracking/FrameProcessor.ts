@@ -92,7 +92,7 @@ export class FrameProcessor {
       y: this.gazeFilters[1]!.filter(gy, tSeconds),
     };
 
-    this.lastFrame = { hasFace: true, blendshapes, head, gaze, visemes: ZERO_VISEMES, emotion: null };
+    this.lastFrame = { hasFace: true, blendshapes, head, gaze, visemes: ZERO_VISEMES, emotion: null, dance: null };
     return this.lastFrame;
   }
 }

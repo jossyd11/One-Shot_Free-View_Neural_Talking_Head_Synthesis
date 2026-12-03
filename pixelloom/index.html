@@ -35,6 +35,10 @@
       <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8zm7 11l.9 2.6 2.6.9-2.6.9L19 20l-.9-2.6-2.6-.9 2.6-.9zM5 15l.7 1.8L7.5 17.5l-1.8.7L5 20l-.7-1.8-1.8-.7 1.8-.7z"/></symbol>
       <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-1-6h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1zm14.9 14.9 2.1 2.1-1.4 1.4-2.1-2.1zM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1zM17.7 4.9l2.1-2.1 1.4 1.4-2.1 2.1z"/></symbol>
       <symbol id="i-moon" viewBox="0 0 24 24"><path d="M14.5 2.5A9.5 9.5 0 1 0 21.5 15 7.5 7.5 0 0 1 14.5 2.5z"/></symbol>
+      <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 3l12-2v14.5a3.5 3.5 0 1 1-2-3.16V5.3l-8 1.33V18.5A3.5 3.5 0 1 1 9 15.34z"/></symbol>
+      <symbol id="i-dance" viewBox="0 0 24 24"><path d="M13 2a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM9.5 7.5l3-.5 2.4 2.6 3.3-1.2.7 1.9-4.6 1.7-1.5-1.6-.6 3.2 2.8 2.5V22h-2v-4.9l-2.2-2-1.1 3.8L6.4 22l-1.7-1.1 2.6-3.3 1.5-6-1.6.8-.6 3.3-2-.4.9-4.7z"/></symbol>
+      <symbol id="i-prev" viewBox="0 0 24 24"><path d="M6 5h2v14H6zm3.5 7L18 5v14z"/></symbol>
+      <symbol id="i-next" viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM6 5l8.5 7L6 19z"/></symbol>
       <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></symbol>
     </svg>
 
@@ -50,6 +54,7 @@
           <span class="chip" id="chip-track"><i class="dot"></i>Idle</span>
           <span class="chip" id="chip-mic"><i class="dot"></i>Mic off</span>
           <span class="chip" id="chip-ai"><i class="dot"></i>AI off</span>
+          <span class="chip music" id="chip-music" hidden><i class="dot"></i><span id="chip-music-text">♪</span></span>
           <span class="chip live" id="chip-live" hidden><i class="dot"></i>LIVE</span>
           <span class="chip rec" id="chip-rec" hidden><i class="dot"></i><span id="rec-time">00:00</span></span>
           <span class="chip mono" id="chip-fps" hidden>-- fps</span>
@@ -82,6 +87,7 @@
           <nav class="dock" aria-label="Controls">
             <button class="dock-btn" id="btn-cam" title="Camera (Space)"><svg><use href="#i-cam"/></svg><span>Camera</span></button>
             <button class="dock-btn" id="btn-mic" title="Microphone (M)"><svg><use href="#i-mic"/></svg><span>Mic</span><i class="vu" id="dock-vu"></i></button>
+            <button class="dock-btn" id="btn-dance" title="Dance to the music (D)"><svg><use href="#i-dance"/></svg><span>Dance</span></button>
             <span class="dock-sep"></span>
             <button class="dock-btn" id="btn-record" title="Record (R)"><svg><use href="#i-rec"/></svg><span>Record</span></button>
             <button class="dock-btn" id="btn-snap" title="Snapshot (S)"><svg><use href="#i-snap"/></svg><span>Snapshot</span></button>
@@ -99,6 +105,7 @@
             <button role="tab" class="tab" data-tab="voice"><svg><use href="#i-voice"/></svg>Voice</button>
             <button role="tab" class="tab" data-tab="chat"><svg><use href="#i-chat"/></svg>Chat<i class="tab-badge" id="chat-badge" hidden></i></button>
             <button role="tab" class="tab" data-tab="ai"><svg><use href="#i-ai"/></svg>AI</button>
+            <button role="tab" class="tab" data-tab="music"><svg><use href="#i-music"/></svg>Music</button>
             <button role="tab" class="tab" data-tab="output"><svg><use href="#i-out"/></svg>Output</button>
           </div>
 
@@ -278,6 +285,60 @@
             <button class="btn ghost" id="btn-clear-memory">Clear conversation memory</button>
           </div>
 
+          <!-- MUSIC ----------------------------------------------------------->
+          <div class="tab-body" id="tab-music" role="tabpanel">
+            <div class="np" id="np">
+              <div class="np-top">
+                <div class="np-title"><b id="np-title">Nothing playing</b><small id="np-sub">Add songs below to start Dance Studio.</small></div>
+                <div class="beat-dots" id="beat-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+              </div>
+              <div class="np-stats" id="np-stats"></div>
+              <div class="np-bar" id="np-bar" role="slider" tabindex="0" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="np-fill"></i></div>
+              <div class="np-time"><span id="np-pos">0:00</span><span id="np-dur">0:00</span></div>
+              <div class="np-ctrl">
+                <button class="icon-btn" id="mu-prev" type="button" aria-label="Previous song"><svg><use href="#i-prev"/></svg></button>
+                <button class="btn primary" id="mu-play" type="button">Play</button>
+                <button class="icon-btn" id="mu-next" type="button" aria-label="Next song"><svg><use href="#i-next"/></svg></button>
+              </div>
+              <label class="row stack"><span>Volume <output data-out="musicVolume"></output></span><input type="range" min="0" max="1.5" step="0.01" data-setting="musicVolume" /></label>
+            </div>
+
+            <h2>Dance</h2>
+            <div class="seg cols-3" data-seg="danceMode" aria-label="Dance mode">
+              <button data-value="auto">Auto</button>
+              <button data-value="on">Always</button>
+              <button data-value="off">Off</button>
+            </div>
+            <label class="row stack" data-show="danceMode=auto"><span>Dance when danceability is at least <output data-out="danceThreshold"></output></span><input type="range" min="0" max="1" step="0.05" data-setting="danceThreshold" /></label>
+            <label class="row stack"><span>Intensity <output data-out="danceIntensity"></output></span><input type="range" min="0" max="1.5" step="0.05" data-setting="danceIntensity" /></label>
+            <label class="row"><span>Beat zoom on the stream</span><span class="switch"><input type="checkbox" data-setting="beatZoom" /><i></i></span></label>
+            <p class="note" id="dance-note"></p>
+
+            <h2>Playlist <span class="status busy" id="mu-job" hidden>analysing</span></h2>
+            <label class="drop" id="music-drop" tabindex="0">
+              <input type="file" id="music-file" accept="audio/*,.mp3,.wav,.ogg,.oga,.opus,.flac,.m4a,.aac" multiple hidden />
+              <svg><use href="#i-music"/></svg>
+              <b>Drop songs here</b><small>or click to browse. MP3, WAV, OGG, FLAC or M4A, up to 80 MB. Songs stay in this browser.</small>
+            </label>
+            <div class="seg cols-4" data-seg="musicSort" aria-label="Sort playlist">
+              <button data-value="added">Added</button>
+              <button data-value="danceability">Danceable</button>
+              <button data-value="ramp">Warm-up</button>
+              <button data-value="bpm">BPM</button>
+            </div>
+            <div class="tracks" id="tracks" role="list"></div>
+            <p class="note warn">Only play music you have the rights to stream. Copyrighted songs can get DMCA strikes on Twitch and YouTube.</p>
+
+            <h2>Mix</h2>
+            <label class="row"><span>Lower the music while the AI talks</span><span class="switch"><input type="checkbox" data-setting="duckMusic" /><i></i></span></label>
+            <label class="row stack" data-show="duckMusic=true"><span>Music level while talking <output data-out="duckLevel"></output></span><input type="range" min="0" max="1" step="0.05" data-setting="duckLevel" /></label>
+            <label class="row"><span>Play the next song automatically</span><span class="switch"><input type="checkbox" data-setting="musicAutoNext" /><i></i></span></label>
+
+            <h2>Chat &amp; AI</h2>
+            <label class="row"><span>Let chat toggle the dance with <code>!dance</code></span><span class="switch"><input type="checkbox" data-setting="chatDance" /><i></i></span></label>
+            <label class="row"><span>Tell the AI co-host what's playing</span><span class="switch"><input type="checkbox" data-setting="aiKnowsMusic" /><i></i></span></label>
+          </div>
+
           <!-- OUTPUT ---------------------------------------------------------->
           <div class="tab-body" id="tab-output" role="tabpanel">
             <h2>Format</h2>
@@ -320,7 +381,8 @@
               <li><kbd>R</kbd> Record</li><li><kbd>S</kbd> Snapshot</li>
               <li><kbd>O</kbd> Output window</li><li><kbd>C</kbd> Clean view</li>
               <li><kbd>X</kbd> Hush AI</li><li><kbd>T</kbd> Light / dark</li>
-              <li><kbd>1</kbd>–<kbd>6</kbd> Tabs</li>
+              <li><kbd>D</kbd> Dance</li><li><kbd>P</kbd> Play / pause music</li>
+              <li><kbd>1</kbd>–<kbd>7</kbd> Tabs</li>
             </ul>
             <button class="btn ghost" id="btn-reset">Reset all settings</button>
           </div>

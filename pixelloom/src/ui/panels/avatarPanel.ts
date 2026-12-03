@@ -4,6 +4,7 @@ import { clearAvatarCache, MAX_AVATAR_BYTES } from '../../avatar/AvatarLoader';
 import { splitSources, sourceToString } from '../../avatar/assetSource';
 import type { AvatarEntry } from '../../avatar/library';
 import { $, friendlyError, toast } from '../dom';
+import { isAudioFile } from '../../music/playlist';
 
 const GESTURE_LABEL: Record<GestureName, string> = { wave: 'Wave', cheer: 'Cheer', clap: 'Clap' };
 const LIPSYNC_LABEL: Record<AvatarCapabilities['lipSync'], string> = {
@@ -177,6 +178,11 @@ export function bindAvatarPanel(studio: Studio): void {
   const fileInput = $<HTMLInputElement>('#vrm-file');
   const handle = (f: File | undefined): void => {
     if (!f) return;
+    if (isAudioFile(f)) {
+      // Songs dropped anywhere go to the Dance Studio playlist.
+      void studio.music.addFiles([f]).then((n) => n && toast('Song added to the Music tab. Analysing…', 'ok'));
+      return;
+    }
     if (!/\.(glb|vrm)$/i.test(f.name)) return toast('Please choose a .glb or .vrm file', 'error');
     if (f.size > MAX_AVATAR_BYTES) return toast('That file is over 150 MB. Try a lighter model.', 'error');
     pending = null;
@@ -205,9 +211,15 @@ export function bindAvatarPanel(studio: Studio): void {
   document.addEventListener('dragleave', (e) => !e.relatedTarget && drop.classList.remove('over'));
   document.addEventListener('drop', (e) => {
     drop.classList.remove('over');
-    if (!e.dataTransfer?.files.length) return;
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (!files.length) return;
     e.preventDefault();
-    handle(e.dataTransfer.files[0]);
+    const songs = files.filter(isAudioFile);
+    if (songs.length > 1) {
+      void studio.music.addFiles(songs).then((n) => n && toast(`Added ${n} songs to the Music tab. Analysing…`, 'ok'));
+      return;
+    }
+    handle(files[0]);
   });
 
   $('#btn-clear-avatar-cache').addEventListener('click', async () => {

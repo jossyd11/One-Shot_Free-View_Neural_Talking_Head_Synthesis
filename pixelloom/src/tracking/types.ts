@@ -1,3 +1,5 @@
+import type { DanceState } from '../dance/choreographer';
+
 /** ARKit-style blendshape weights keyed by MediaPipe category name (0..1). */
 export type Blendshapes = Record<string, number>;
 
@@ -37,6 +39,8 @@ export interface TrackingFrame {
   gaze: { x: number; y: number };
   visemes: Visemes;
   emotion: Emotion | null;
+  /** Beat-synced dance from the music player (null when not dancing). */
+  dance: DanceState | null;
 }
 
 export interface RawTracking {
@@ -52,4 +56,5 @@ export const EMPTY_FRAME: TrackingFrame = Object.freeze({
   gaze: { x: 0, y: 0 },
   visemes: ZERO_VISEMES,
   emotion: null,
+  dance: null,
 }) as TrackingFrame;

@@ -39,6 +39,8 @@ export class VoiceAnalyser {
  *   speechBus ──► speechAnalyser
  *            ├──► speakers
  *            └──► outputMix
+ *   music ──► musicVolume ──► musicDuck ──► speakers
+ *                                     └──► outputMix
  */
 export class AudioEngine {
   readonly ctx: AudioContext;
@@ -48,6 +50,10 @@ export class AudioEngine {
   readonly speechBus: GainNode;
   private readonly outputMix: MediaStreamAudioDestinationNode;
   private readonly micSend: GainNode;
+  /** Uploaded music connects here. */
+  readonly musicInput: GainNode;
+  private readonly musicDuck: GainNode;
+  private duckTarget = 1;
   private micStream: MediaStream | null = null;
   private micSource: MediaStreamAudioSourceNode | null = null;
 
@@ -62,6 +68,24 @@ export class AudioEngine {
     this.speechBus.connect(this.speechAnalyser.node);
     this.speechBus.connect(this.ctx.destination);
     this.speechBus.connect(this.outputMix);
+    this.musicInput = this.ctx.createGain();
+    this.musicDuck = this.ctx.createGain();
+    this.musicInput.connect(this.musicDuck);
+    this.musicDuck.connect(this.ctx.destination);
+    this.musicDuck.connect(this.outputMix);
+  }
+
+  setMusicVolume(v: number): void {
+    this.musicInput.gain.setTargetAtTime(Math.max(0, Math.min(1.5, v)), this.ctx.currentTime, 0.03);
+  }
+
+  /** Lowers the music under speech: fast attack (80 ms), slow release (~0.5 s). */
+  duckMusic(level: number): void {
+    const target = Math.max(0, Math.min(1, level));
+    if (target === this.duckTarget) return;
+    const down = target < this.duckTarget;
+    this.duckTarget = target;
+    this.musicDuck.gain.setTargetAtTime(target, this.ctx.currentTime, down ? 0.08 : 0.5);
   }
 
   get micActive(): boolean {

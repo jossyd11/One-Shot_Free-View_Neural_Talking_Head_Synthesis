@@ -29,11 +29,12 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | **Chat** | Anonymous read-only Twitch IRC with auto-reconnect, YouTube live chat via the Data API with quota-aware polling, and a local test box. Messages appear in the studio feed and as an on-stream overlay. |
 | **AI co-host** | Streams replies from any OpenAI-compatible model and speaks sentence-by-sentence while the model is still writing. Has a persona and rules, @mention/command/all triggers, priority (host > mod > sub > viewer), stale-message dropping, cooldown, idle chatter, a blocklist on input and output, ignored bots, short memory, `[happy]`-style emotion tags that drive expressions, and a "Hush" kill switch. |
 | **Output** | Fixed 720p, 1080p or vertical 1080×1920 canvas with captions and chat baked in. Includes a chrome-free output window for OBS / virtual camera, recording with the audio mix, PNG snapshots, and WHIP go-live. Rendering continues in background tabs via a worker clock. |
+| **Dance Studio** | Upload songs (MP3, WAV, OGG, FLAC, M4A; kept in this browser). Each is analysed once in a worker for BPM, beats, downbeats, sections, key, energy, danceability and mood. The avatar then dances on the beat with a rig-independent move library and 8-beat phrases (calmer moves in quiet parts, bigger ones on the drop). Includes Auto / Always / Off modes, a danceability threshold, intensity, beat zoom, music ducking under the AI voice, auto-next, Danceable / Warm-up / BPM sorting, `!dance` for chat, and "now playing" context for the AI. |
 | **UX** | Monochrome white-and-black theme with a dark mode (top-bar toggle, `T`, or Output → Appearance: Light / Dark / System), applied before first paint. Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. Stream overlays stay the same in both themes. |
 
 ### Shortcuts
 
-`Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `T` light/dark · `1`–`6` tabs
+`Space` camera · `M` mic · `R` record · `S` snapshot · `O` output window · `C` clean view (`Esc` exits) · `X` hush AI · `T` light/dark · `D` dance · `P` play/pause music · `1`–`7` tabs
 
 ## Custom 3D characters (GLB on IPFS)
 
@@ -63,6 +64,22 @@ Extra handling:
 - T-pose arms are lowered automatically.
 - Clips that start or end in the bind pose are trimmed so loops don't flash a T-pose.
 - With no voice available (or **Captions only**), the mouth follows the caption text.
+
+## Dance Studio (uploaded music)
+
+1. Open the **Music** tab and drop in songs (or drop them anywhere on the page).
+2. PIXELLOOM decodes each file, resamples it to 22.05 kHz mono and analyses it in a Web Worker (`src/music/analysis.ts`):
+   - **Onsets and tempo:** a spectral-flux onset envelope, with kick drums weighted in. Tempo comes from autocorrelation with a 120 BPM prior and comb scoring, then a metrical-level check so kick-snare patterns aren't read at half speed.
+   - **Beats and downbeats:** Ellis dynamic-programming beat tracking, and downbeats from low-frequency (kick) accents.
+   - **Energy and sections:** an energy curve built from 2-second power averages, and sections cut on bar lines.
+   - **Key, scores and mood:** key and mode from Krumhansl profiles; danceability from pulse clarity, pulse salience and tempo fit; mood from energy and valence.
+3. Press play. Dancing starts automatically when the song's danceability is at or above the threshold (Auto), or always (Always / the **Dance** button / `D`).
+   - **Choreography:** `src/dance/` picks moves per beat in 8-beat phrases: a move, its mirror, a second move, then an accent on beat 8. Each move lands on its beat.
+   - **Rigging:** `src/avatar/DanceRig.ts` aims arm bones at target directions, so the same moves fit Mixamo, VRM and generic `bone_*` rigs. Characters without arms (Loomie) bounce, sway and nod.
+   - **Timing:** playback uses the AudioContext clock with output-latency compensation, so the dance stays locked to what you hear.
+4. Music goes into recordings and WHIP broadcasts, and is lowered while the AI co-host talks.
+
+Only stream music you have the rights to. Copyrighted songs can get DMCA strikes.
 
 ## Run locally
 

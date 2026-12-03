@@ -3,6 +3,8 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMUtils, type VRM } from '@pixiv/three-vrm';
 import { clamp01, damp, type Avatar, type AvatarCapabilities } from './Avatar';
 import type { Framing } from './framing';
+import { DanceRig, type ArmChain } from './DanceRig';
+import { IDLE_POSE } from '../dance/choreographer';
 import type { TrackingFrame } from '../tracking/types';
 
 export class VrmAvatar implements Avatar {
@@ -14,6 +16,7 @@ export class VrmAvatar implements Avatar {
   private roll = 0;
   private readonly q = new Quaternion();
   private readonly e = new Euler();
+  private readonly dance: DanceRig | null;
 
   private constructor(private readonly vrm: VRM) {
     this.root.add(vrm.scene);
@@ -28,6 +31,24 @@ export class VrmAvatar implements Avatar {
     };
     arm('leftUpperArm', -1.2);
     arm('rightUpperArm', 1.2);
+    // Dance rig on the normalised humanoid (rest = the relaxed pose set above).
+    const h = vrm.humanoid;
+    vrm.scene.updateMatrixWorld(true);
+    const chain = (side: 'left' | 'right'): ArmChain | null => {
+      const upper = h.getNormalizedBoneNode(`${side}UpperArm`);
+      const fore = h.getNormalizedBoneNode(`${side}LowerArm`);
+      const hand = h.getNormalizedBoneNode(`${side}Hand`);
+      return upper && fore && hand ? { upper, fore, hand } : null;
+    };
+    const l = chain('left');
+    const r = chain('right');
+    const sideX = (c: ArmChain | null): number => (c ? c.upper.getWorldPosition(new Vector3()).x : 0);
+    const [pos, neg] = sideX(l) >= sideX(r) ? [l, r] : [r, l];
+    const spine = h.getNormalizedBoneNode('spine');
+    const chest = h.getNormalizedBoneNode('chest') ?? h.getNormalizedBoneNode('upperChest');
+    // Head tracking writes spine/chest every frame, so the dance blends on top of that.
+    const animated = new Set([spine, chest].filter((o): o is Object3D => !!o));
+    this.dance = pos || neg ? new DanceRig({ root: this.root, pos, neg, spine, chest, animated }) : null;
     this.capabilities = {
       kind: 'vrm',
       lipSync: 'vowels',
@@ -36,6 +57,7 @@ export class VrmAvatar implements Avatar {
       head: !!vrm.humanoid.getNormalizedBoneNode('head'),
       talkClips: 0,
       gestures: [],
+      dance: !!this.dance,
     };
   }
 
@@ -87,7 +109,8 @@ export class VrmAvatar implements Avatar {
     }
 
     // Head: split rotation across spine/neck/head for natural motion
-    this.pitch = damp(this.pitch, frame.head.pitch, 30, dt);
+    const d = frame.dance;
+    this.pitch = damp(this.pitch, frame.head.pitch + (d ? d.pose.nod * d.weight : 0), 30, dt);
     this.yaw = damp(this.yaw, frame.head.yaw, 30, dt);
     this.roll = damp(this.roll, frame.head.roll, 30, dt);
     const h = this.vrm.humanoid;
@@ -101,6 +124,8 @@ export class VrmAvatar implements Avatar {
     rot('neck', 0.35);
     rot('chest', 0.07);
     rot('spine', 0.03);
+    this.dance?.apply(d?.pose ?? IDLE_POSE, d?.weight ?? 0);
+    this.root.position.y = d ? d.pose.bounce * d.weight * 0.018 : 0;
 
     this.vrm.update(dt);
   }

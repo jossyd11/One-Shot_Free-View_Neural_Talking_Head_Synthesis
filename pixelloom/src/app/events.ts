@@ -1,6 +1,8 @@
 import type { BrainState } from '../llm/StreamerBrain';
 import type { ChatMessage, ChatPlatform, ConnectionState } from '../chat/types';
 import type { WhipState } from '../output/WhipPublisher';
+import type { TrackMeta } from '../music/MusicStore';
+import type { Tier } from '../music/analysis';
 
 export interface StudioEvents {
   camera: { running: boolean };
@@ -18,6 +20,12 @@ export interface StudioEvents {
   loading: { text: string | null; progress?: number | null };
   avatar: { id: string; label: string; capabilities: import('../avatar/Avatar').AvatarCapabilities | null };
   avatarError: { id: string; message: string };
+  library: { tracks: TrackMeta[] };
+  music: { playing: boolean; track: TrackMeta | null; duration: number };
+  musicJob: { id: string; text: string | null };
+  musicError: { message: string };
+  beat: { index: number; beatInBar: number; bpm: number; energy: number; tier: Tier; position: number; duration: number };
+  dance: { active: boolean };
 }
 
 type Handler<T> = (payload: T) => void;

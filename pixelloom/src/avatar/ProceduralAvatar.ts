@@ -25,7 +25,7 @@ export class ProceduralAvatar implements Avatar {
   readonly root = new Group();
   readonly framing = LOOMIE_FRAMING;
   readonly capabilities: AvatarCapabilities = {
-    kind: 'builtin', lipSync: 'visemes', faceShapes: 20, blink: true, head: true, talkClips: 0, gestures: [],
+    kind: 'builtin', lipSync: 'visemes', faceShapes: 20, blink: true, head: true, talkClips: 0, gestures: [], dance: false,
   };
   private readonly head = new Group();
   private readonly skinMat = new MeshToonMaterial({ color: '#ffcfa8' });
@@ -141,12 +141,16 @@ export class ProceduralAvatar implements Avatar {
     const v = (k: string) => clamp01(b[k] ?? 0);
 
     // Head: damped follow, with a gentle neck/torso counter-sway
-    this.pitch = damp(this.pitch, frame.head.pitch, 30, dt);
+    const d = frame.dance;
+    const dw = d?.weight ?? 0;
+    this.pitch = damp(this.pitch, frame.head.pitch + (d ? d.pose.nod * dw * 1.4 : 0), 30, dt);
     this.yaw = damp(this.yaw, frame.head.yaw, 30, dt);
     this.roll = damp(this.roll, frame.head.roll, 30, dt);
     this.head.rotation.set(this.pitch, this.yaw, this.roll, 'YXZ');
-    this.root.position.y = Math.sin(t * 1.6) * 0.012;
-    this.root.rotation.y = this.yaw * 0.25;
+    // No arms: Loomie dances with a bounce, sway and twist.
+    this.root.position.y = Math.sin(t * 1.6) * 0.012 + (d ? d.pose.bounce * dw * 0.09 : 0);
+    this.root.rotation.y = this.yaw * 0.25 + (d ? d.pose.twist * dw * 0.6 : 0);
+    this.root.rotation.z = d ? -d.pose.lean * dw * 1.5 : 0;
 
     // Emotion overlay (from AI replies) on top of tracked expression
     const emo = frame.emotion;

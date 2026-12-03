@@ -190,7 +190,7 @@ input[type='range']::-moz-range-thumb { width: 14px; height: 14px; border-radius
 
 /* ---------- Panel ---------- */
 .panel { display: flex; flex-direction: column; min-height: 0; border-radius: 22px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
-.tabs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); }
+.tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; padding: 8px; border-bottom: 1px solid var(--line); }
 .tab { position: relative; display: grid; justify-items: center; gap: 4px; padding: 8px 0 7px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-weight: 600; font-size: 11px; transition: background 0.15s, color 0.15s; }
 .tab svg { width: 18px; height: 18px; }
 .tab:hover { color: var(--text); background: var(--hover); }
@@ -230,6 +230,7 @@ output { color: var(--text); font: 600 12px ui-monospace, monospace; }
 .seg { display: grid; gap: 4px; padding: 4px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); margin-bottom: 6px; }
 .seg.cols-2 { grid-template-columns: repeat(2, 1fr); }
 .seg.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.seg.cols-4 { grid-template-columns: repeat(4, 1fr); }
 .seg.cols-5 { grid-template-columns: repeat(5, 1fr); }
 .seg button { padding: 8px 0; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600; transition: background 0.15s, color 0.15s; }
 .seg button:hover { color: var(--text); }
@@ -303,6 +304,39 @@ details.adv summary { cursor: pointer; padding: 8px 0; font-size: 12px; font-wei
 details.adv[open] summary { color: var(--text); }
 .progress { width: 220px; height: 4px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
 .progress i { display: block; height: 100%; background: var(--accent); transform-origin: left; transform: scaleX(0); transition: transform 0.15s linear; }
+
+/* ---------- Music / Dance Studio ---------- */
+.np { padding: 14px; border-radius: 16px; border: 1px solid var(--line-strong); background: var(--bg); }
+.np-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.np-title { min-width: 0; }
+.np-title b { display: block; font: 700 15px 'Space Grotesk', Inter, sans-serif; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.np-title small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.beat-dots { display: flex; gap: 5px; padding-top: 4px; flex: none; }
+.beat-dots i { width: 9px; height: 9px; border-radius: 50%; background: var(--surface-3); transition: background 0.06s, transform 0.06s; }
+.beat-dots i.on { background: var(--accent); transform: scale(1.25); }
+.beat-dots i.down.on { box-shadow: 0 0 0 3px var(--hover); }
+.np-stats { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 8px; }
+.np-stats:empty { display: none; }
+.np-bar { position: relative; height: 6px; border-radius: 99px; background: var(--surface-3); cursor: pointer; overflow: hidden; }
+.np-bar i { position: absolute; inset: 0; background: var(--accent); transform-origin: left; transform: scaleX(0); }
+.np-time { display: flex; justify-content: space-between; margin-top: 4px; font: 11px ui-monospace, monospace; color: var(--muted); }
+.np-ctrl { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 8px 0 2px; }
+.np-ctrl .btn { min-width: 110px; }
+.tracks { display: grid; gap: 6px; margin-top: 8px; }
+.tracks:empty::before { content: 'No songs yet.'; display: block; padding: 14px; text-align: center; font-size: 12px; color: var(--muted); border: 1px dashed var(--line-strong); border-radius: 12px; }
+.track { position: relative; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); }
+.track.current { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.track-main { display: grid; gap: 3px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+.track-main b { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.track-main small { font-size: 11px; color: var(--muted); }
+.track-main small.err { color: var(--danger); }
+.dbar { height: 3px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.dbar i { display: block; height: 100%; background: var(--accent); }
+.track .card-x { position: static; opacity: 0.6; }
+.track:hover .card-x { opacity: 1; }
+.chip.music .dot { background: var(--accent); transition: transform 0.06s; }
+.chip.music.beat .dot { transform: scale(1.6); }
+.dock-btn#btn-dance.active { color: var(--on-accent); background: var(--accent); }
 
 /* Clean view: only the output remains (for window capture without the popout) */
 body.clean .topbar, body.clean .panel, body.clean .dock, body.clean .pip, body.clean .hero, body.clean .toasts { display: none !important; }
