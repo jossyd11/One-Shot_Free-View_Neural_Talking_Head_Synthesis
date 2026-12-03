@@ -6,6 +6,14 @@ import { analyzeBuffer, decodeAudio, MAX_MUSIC_BYTES } from './analyzeAudio';
 import { MusicPlayer } from './MusicPlayer';
 import { MusicStore, type TrackMeta } from './MusicStore';
 import { cleanName, duckLevel, isAudioFile, nextIndex, shouldDance, sortTracks } from './playlist';
+import type { DanceStyle, VibeDance } from '../vibes/library';
+
+/** What the active vibe asks of the dance (set by the Vibes controller). */
+export interface DanceReaction {
+  style: DanceStyle;
+  intensity: number;
+  dance: VibeDance;
+}
 
 const newId = (): string =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `t-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -27,6 +35,8 @@ export class MusicController {
   private lastPose: DancePose = IDLE_POSE;
   private lastBeat = Number.NaN;
   private override: boolean | null = null; // chat / dock override for the current song
+  /** Active vibe's reaction, if any. */
+  reaction: () => DanceReaction | null = () => null;
 
   constructor(
     private readonly audio: AudioEngine,
@@ -140,6 +150,11 @@ export class MusicController {
     if (meta.id === this.currentId) this.emitState();
   }
 
+  /** Decoded audio for a track (shared with the Vibes embedder). */
+  decodeTrack(id: string): Promise<AudioBuffer> {
+    return this.decode(id);
+  }
+
   private async decode(id: string): Promise<AudioBuffer> {
     const cached = this.buffers.get(id);
     if (cached) return cached;
@@ -210,6 +225,9 @@ export class MusicController {
     const a = this.current?.analysis;
     if (!a || !this.player.playing) return false;
     if (this.override !== null) return this.override;
+    const r = this.reaction();
+    if (r?.dance === 'always') return true;
+    if (r?.dance === 'never') return false;
     return shouldDance({ mode: s.danceMode, playing: true, danceability: a.danceability, threshold: s.danceThreshold });
   }
 
@@ -227,9 +245,11 @@ export class MusicController {
     if (was !== this.dancing) this.events.emit('dance', { active: this.dancing });
 
     if (a && this.player.playing) {
+      const r = this.reaction();
       const { pose, beat } = danceAt(a, this.player.audiblePosition, {
-        intensity: s.danceIntensity,
+        intensity: s.danceIntensity * (r?.intensity ?? 1),
         seed: seedOf(this.currentId ?? ''),
+        style: r?.style ?? 'auto',
       });
       this.lastPose = pose;
       if (beat.index !== this.lastBeat) {

@@ -10,7 +10,8 @@ import { Spectrum } from './fft';
  *   energy curve -> sections -> key/mode (Krumhansl profiles) -> danceability & mood scores.
  */
 
-export const ANALYSIS_VERSION = 1;
+// v2: percussiveness gate (ambient pads were rated danceable). Older analyses are redone.
+export const ANALYSIS_VERSION = 2;
 export const ANALYSIS_SAMPLE_RATE = 22050;
 const FRAME = 1024;
 const HOP = 512;
@@ -73,6 +74,11 @@ export interface FrameFeatures {
   /** Low-frequency (< 120 Hz) flux, used for downbeats (kick drums). */
   lowOnset: Float32Array;
   centroid: number;
+  /**
+   * Raw spectral flux per frame relative to the spectrum's level (scale-invariant but NOT
+   * normalised away): high for drums and plucks, near zero for sustained pads and drones.
+   */
+  percussiveness: number;
 }
 
 export function frameFeatures(samples: Float32Array, sr: number): FrameFeatures {
@@ -90,6 +96,8 @@ export function frameFeatures(samples: Float32Array, sr: number): FrameFeatures 
   let centroidNum = 0;
   let centroidDen = 0;
   let prevLow = 0;
+  let fluxSum = 0;
+  let levelSum = 0;
 
   for (let i = 0; i < n; i++) {
     const off = i * HOP;
@@ -109,6 +117,12 @@ export function frameFeatures(samples: Float32Array, sr: number): FrameFeatures 
       centroidDen += p;
     }
     flux[i] = i === 0 ? 0 : f;
+    if (i > 0) {
+      fluxSum += f;
+      let lv = 0;
+      for (let k = 1; k <= maxBin; k++) lv += cur[k]!;
+      levelSum += lv;
+    }
     // Raw (not log) low-band energy rise: kicks are loud there, noise bursts are not.
     low[i] = i === 0 ? 0 : Math.max(0, Math.sqrt(lowE) - prevLow);
     prevLow = Math.sqrt(lowE);
@@ -135,6 +149,7 @@ export function frameFeatures(samples: Float32Array, sr: number): FrameFeatures 
     lowOnset,
     rms,
     centroid: centroidDen > 0 ? centroidNum / centroidDen : 0,
+    percussiveness: levelSum > 1e-9 ? fluxSum / levelSum : 0,
   };
 }
 
@@ -477,17 +492,27 @@ export interface ScoreInput {
   clarity: number;
   beatStrength: number;
   energy: number;
+  /** FrameFeatures.percussiveness; omitted = assume percussive. */
+  percussiveness?: number;
 }
+
+/**
+ * 0 for sustained sound (pads, drones: ~0.01-0.025), 1 for drums (~0.27-0.36 on test grooves).
+ * The onset envelope is normalised to unit variance, so without this gate the tiny regular
+ * ripples of beating partials in an ambient pad looked like a perfect beat.
+ */
+export const percussiveGate = (p: number): number => clamp01((p - 0.03) / 0.09);
 
 /**
  * Danceability in the spirit of Spotify's definition (tempo, rhythm stability, beat strength,
  * regularity), measured from the audio. Tempo only counts when there is a pulse to dance to.
  */
-export function danceabilityScore({ bpm, clarity, beatStrength, energy }: ScoreInput): number {
+export function danceabilityScore({ bpm, clarity, beatStrength, energy, percussiveness = 1 }: ScoreInput): number {
   const pulse = clamp01((clarity - 0.05) / 0.45);
   const strength = clamp01((beatStrength - 1) / 2);
   const tempoFit = Math.exp(-0.5 * (Math.log2(bpm / 118) / 0.45) ** 2);
-  return clamp01(0.4 * pulse + 0.35 * strength + 0.15 * tempoFit * Math.min(1, pulse * 2) + 0.1 * energy);
+  const gate = percussiveGate(percussiveness);
+  return clamp01(gate * (0.4 * pulse + 0.35 * strength + 0.15 * tempoFit * Math.min(1, pulse * 2) + 0.1 * energy));
 }
 
 export function moodOf(energy: number, valence: number): Mood {
@@ -529,7 +554,7 @@ export function analyzeTrack(samples: Float32Array, sr: number): TrackAnalysis {
   for (let i = 1; i < ff.onset.length - 1; i++) {
     if (ff.onset[i]! > 1 && ff.onset[i]! >= ff.onset[i - 1]! && ff.onset[i]! > ff.onset[i + 1]!) peaks++;
   }
-  const density = clamp01((peaks / Math.max(1, duration) - 1) / 7);
+  const density = clamp01((peaks / Math.max(1, duration) - 1) / 7) * percussiveGate(ff.percussiveness);
   const energy = clamp01(0.6 * absolute + 0.4 * density);
 
   const k = estimateKey(chroma(samples, sr));
@@ -547,7 +572,7 @@ export function analyzeTrack(samples: Float32Array, sr: number): TrackAnalysis {
     energyHop: ENERGY_HOP,
     sections,
     energy,
-    danceability: danceabilityScore({ bpm, clarity: tempo.clarity, beatStrength, energy }),
+    danceability: danceabilityScore({ bpm, clarity: tempo.clarity, beatStrength, energy, percussiveness: ff.percussiveness }),
     valence,
     key: k.key,
     mode: k.mode,

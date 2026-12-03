@@ -3,6 +3,8 @@ import type { ChatMessage, ChatPlatform, ConnectionState } from '../chat/types';
 import type { WhipState } from '../output/WhipPublisher';
 import type { TrackMeta } from '../music/MusicStore';
 import type { Tier } from '../music/analysis';
+import type { VibesSnapshot } from '../vibes/VibeController';
+import type { Vibe } from '../vibes/library';
 
 export interface StudioEvents {
   camera: { running: boolean };
@@ -26,6 +28,9 @@ export interface StudioEvents {
   musicError: { message: string };
   beat: { index: number; beatInBar: number; bpm: number; energy: number; tier: Tier; position: number; duration: number };
   dance: { active: boolean };
+  vibes: VibesSnapshot;
+  vibeJob: { text: string | null; progress?: number };
+  vibeActive: { vibe: Vibe | null };
 }
 
 type Handler<T> = (payload: T) => void;

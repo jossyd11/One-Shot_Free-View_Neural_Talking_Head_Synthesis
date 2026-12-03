@@ -141,6 +141,17 @@ export const POOLS: Readonly<Record<Tier, readonly MoveName[]>> = {
   high: ['raiseRoof', 'point', 'handsUp', 'twist', 'clap', 'flex'],
 };
 
+/**
+ * Vibe dance styles override the energy-based pools. 'auto' keeps Dance Studio's behaviour
+ * (calm moves in quiet parts, big ones on the drop).
+ */
+export const STYLE_POOLS: Readonly<Record<'hype' | 'groove' | 'chill' | 'disco', readonly MoveName[]>> = {
+  hype: ['raiseRoof', 'handsUp', 'point', 'flex', 'clap'],
+  groove: ['groove', 'clap', 'swing', 'twist'],
+  chill: ['sway', 'groove', 'swing'],
+  disco: ['point', 'twist', 'sway', 'clap'],
+};
+
 /** End-of-phrase accent per tier. */
 export const ACCENTS: Readonly<Record<Tier, readonly MoveName[]>> = {
   low: ['groove'],

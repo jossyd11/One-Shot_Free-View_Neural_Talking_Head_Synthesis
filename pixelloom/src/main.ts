@@ -10,6 +10,7 @@ import { bindAiPanel } from './ui/panels/aiPanel';
 import { bindOutputPanel } from './ui/panels/outputPanel';
 import { bindTheme } from './ui/theme';
 import { bindMusicPanel } from './ui/panels/musicPanel';
+import { bindVibesPanel } from './ui/panels/vibesPanel';
 
 const studio = new Studio($<HTMLVideoElement>('#cam'));
 
@@ -29,6 +30,7 @@ const selectTab = bindTabs((tab) => {
 });
 selectTab('avatar');
 const musicUi = bindMusicPanel(studio, selectTab);
+bindVibesPanel(studio);
 $('#btn-help').addEventListener('click', () => selectTab('output'));
 
 // Keyboard shortcuts (ignored while typing).

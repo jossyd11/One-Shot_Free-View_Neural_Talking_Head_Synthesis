@@ -62,6 +62,10 @@ export interface Settings {
   duckLevel: number;
   chatDance: boolean;
   aiKnowsMusic: boolean;
+  // Vibes (taught song reactions)
+  vibesEnabled: boolean;
+  /** 'live' follows the vibe clip by clip (e.g. at the drop); 'song' uses one vibe per song. */
+  vibeMode: 'live' | 'song';
   // Chat
   twitchChannel: string;
   youtubeVideoId: string;
@@ -128,6 +132,8 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   duckLevel: 0.35,
   chatDance: false,
   aiKnowsMusic: true,
+  vibesEnabled: false,
+  vibeMode: 'live',
   twitchChannel: '',
   youtubeVideoId: '',
   aiMode: 'proxy',

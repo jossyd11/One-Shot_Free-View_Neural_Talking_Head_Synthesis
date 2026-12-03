@@ -1,6 +1,7 @@
 import type { Tier, TrackAnalysis } from '../music/analysis';
 import { beatAt, sectionForBeat, type BeatInfo } from '../music/beatClock';
-import { ACCENTS, MOVES, POOLS, REST_POSE, type ArmPose, type Move, type MoveName, type Vec3 } from './moves';
+import { ACCENTS, MOVES, POOLS, REST_POSE, STYLE_POOLS, type ArmPose, type Move, type MoveName, type Vec3 } from './moves';
+import type { DanceStyle } from '../vibes/library';
 
 /** Arm targets on the avatar's +x and -x sides, in avatar space (x is real, not outward). */
 export interface DancePose {
@@ -51,11 +52,14 @@ const mod = (a: number, n: number): number => ((a % n) + n) % n;
  *   low:      A A' A A' | mirror(A) …  (slower changes when the music is calm)
  * The robot repo picked random moves every beat; phrases read as choreography instead.
  */
-export function stepFor(index: number, downbeat: number, tier: Tier, seed: number): Step {
+export function stepFor(index: number, downbeat: number, tier: Tier, seed: number, style: DanceStyle = 'auto'): Step {
   const rel = index - downbeat;
   const phrase = Math.floor(rel / 8);
   const pos = mod(rel, 8);
-  const pool = POOLS[tier];
+  // A vibe style replaces the energy pools; chill stays in slow 4-beat changes.
+  const pool = style === 'auto' ? POOLS[tier] : STYLE_POOLS[style];
+  if (style === 'chill') tier = 'low';
+  else if (style === 'hype') tier = 'high';
   const m1 = pool[hash(seed, phrase, 1, tier.length) % pool.length]!;
   let m2 = pool[hash(seed, phrase, 2, tier.length) % pool.length]!;
   if (m2 === m1) m2 = pool[(pool.indexOf(m1) + 1) % pool.length]!;
@@ -103,6 +107,7 @@ export interface DanceOptions {
   /** 0..1.5 user intensity. */
   intensity: number;
   seed: number;
+  style?: DanceStyle;
 }
 
 const REST_POS = toPos(REST_POSE);
@@ -116,8 +121,9 @@ const REST_NEG = toNeg(REST_POSE);
 export function danceAt(a: TrackAnalysis, t: number, opts: DanceOptions): { pose: DancePose; beat: BeatInfo; step: Step } {
   const beat = beatAt(a, t);
   const tierAt = (i: number): Tier => sectionForBeat(a, i)?.tier ?? 'mid';
-  const cur = stepFor(beat.index, a.downbeat, tierAt(beat.index), opts.seed);
-  const next = stepFor(beat.index + 1, a.downbeat, tierAt(beat.index + 1), opts.seed);
+  const style = opts.style ?? 'auto';
+  const cur = stepFor(beat.index, a.downbeat, tierAt(beat.index), opts.seed, style);
+  const next = stepFor(beat.index + 1, a.downbeat, tierAt(beat.index + 1), opts.seed, style);
   const p0 = poseForStep(cur);
   const p1 = poseForStep(next);
   const s = smoothstep(0.5, 1, beat.phase);

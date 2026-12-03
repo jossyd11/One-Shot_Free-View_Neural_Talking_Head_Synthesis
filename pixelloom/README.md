@@ -30,6 +30,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | **AI co-host** | Streams replies from any OpenAI-compatible model and speaks sentence-by-sentence while the model is still writing. Has a persona and rules, @mention/command/all triggers, priority (host > mod > sub > viewer), stale-message dropping, cooldown, idle chatter, a blocklist on input and output, ignored bots, short memory, `[happy]`-style emotion tags that drive expressions, and a "Hush" kill switch. |
 | **Output** | Fixed 720p, 1080p or vertical 1080×1920 canvas with captions and chat baked in. Includes a chrome-free output window for OBS / virtual camera, recording with the audio mix, PNG snapshots, and WHIP go-live. Rendering continues in background tabs via a worker clock. |
 | **Dance Studio** | Upload songs (MP3, WAV, OGG, FLAC, M4A; kept in this browser). Each is analysed once in a worker for BPM, beats, downbeats, sections, key, energy, danceability and mood. The avatar then dances on the beat with a rig-independent move library and 8-beat phrases (calmer moves in quiet parts, bigger ones on the drop). Includes Auto / Always / Off modes, a danceability threshold, intensity, beat zoom, music ducking under the AI voice, auto-next, Danceable / Warm-up / BPM sorting, `!dance` for chat, and "now playing" context for the AI. |
+| **Vibes** | Teach the avatar how to react to music: mark songs yes or no for a vibe ("My jam", "Hype", "Chill"…). PIXELLOOM learns the sound with Google's YAMNet audio embeddings and a small on-device classifier, then detects the vibe in any song, including mid-song. It reacts with a dance style, intensity, dancing always or never, a gesture, an emotion and a spoken line, and also tells the AI co-host. |
 | **UX** | Monochrome white-and-black theme with a dark mode (top-bar toggle, `T`, or Output → Appearance: Light / Dark / System), applied before first paint. Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. Stream overlays stay the same in both themes. |
 
 ### Shortcuts
@@ -80,6 +81,18 @@ Extra handling:
 4. Music goes into recordings and WHIP broadcasts, and is lowered while the AI co-host talks.
 
 Only stream music you have the rights to. Copyrighted songs can get DMCA strikes.
+
+## Vibes (taught song reactions)
+
+Based on the mechanic of [MJ-Cat-Core](https://github.com/Zane-dev16/MJ-Cat-Core) (a cat that dances to Michael Jackson): clip the song, embed the clips, train a yes/no classifier, validate by song. In PIXELLOOM it's generalised to any vibe the streamer defines, and it runs entirely in the browser:
+
+1. **Clips:** each analysed song is resampled to 16 kHz and cut into 10 s clips with 50% overlap. Silent clips (below -50 dBFS) are skipped.
+2. **Embeddings:** each clip goes through MediaPipe's YAMNet audio embedder (1024-d per ~1 s, about 13 MB downloaded once), summarised as `concat(mean, std, max)` = 3072-d. They're stored in IndexedDB.
+3. **Training:** one classifier per vibe is trained in a Web Worker: a nearest-shrunken-centroid model (diagonal LDA with soft-thresholded t-statistics) with probabilities calibrated on leave-one-song-out scores.
+   - **Why not LightGBM:** MJ-Cat-Core uses it with a large dataset, but with the handful of songs a streamer labels, boosted trees or logistic regression memorise each song. That was measured during development: logistic regression got 83% on unseen songs, the centroid model 88-100%.
+   - **Minimum songs:** a vibe needs **2 "yes" and 2 "no" songs**; songs marked yes for other vibes count as no. With a single song per class, accuracy was at chance in every regime tested.
+4. **Accuracy shown in the UI:** "% right on songs it hasn't seen" is leave-one-*song*-out cross-validation, never split by clip, because overlapping clips from one song would leak.
+5. **Detection:** with **Follow the song** the vibe can change at the drop; with **One per song** each song gets a single vibe. Detection uses hysteresis (enter at 60%, leave below 40%) so reactions don't flicker.
 
 ## Run locally
 

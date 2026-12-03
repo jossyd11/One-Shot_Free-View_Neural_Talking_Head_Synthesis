@@ -26,6 +26,7 @@ import { Recorder, download, fileStamp } from '../output/Recorder';
 import { OutputWindow } from '../output/OutputWindow';
 import { WhipPublisher } from '../output/WhipPublisher';
 import { MusicController } from '../music/MusicController';
+import { VibeController } from '../vibes/VibeController';
 
 export interface ProxyInfo {
   available: boolean;
@@ -65,6 +66,7 @@ export class Studio {
   readonly outputWindow: OutputWindow;
   readonly whip: WhipPublisher;
   readonly music: MusicController;
+  readonly vibes: VibeController;
   private readonly clock: FrameClock;
 
   private overlay: OverlayState = { caption: null, chat: [], showCaptions: true, showChat: true };
@@ -121,6 +123,22 @@ export class Studio {
     this.whip = new WhipPublisher(this.compositor.canvas, audioTracks, (state, detail) => this.events.emit('whip', { state, detail }));
 
     this.music = new MusicController(this.audio, this.store, this.events);
+    this.vibes = new VibeController(
+      this.music,
+      this.store,
+      this.events,
+      (vibe) => {
+        // One reaction per song per vibe: emotion, gesture (when not dancing), and a line.
+        const r = vibe.reaction;
+        if (r.emotion !== 'none') this.emotions.trigger(r.emotion, performance.now() / 1000);
+        if (r.gesture !== 'none') this.gesture(r.gesture, true);
+        if (r.line.trim()) {
+          this.topic = null;
+          this.speaker.enqueue(r.line);
+        }
+      },
+      safeLocalStorage(),
+    );
 
     this.chat.onMessage((msg) => {
       // Viewers can start/stop the dance with !dance when the streamer allows it.
@@ -147,6 +165,7 @@ export class Studio {
   start(): void {
     this.clock.start(); // the AI panel runs checkProxy() once on load
     void this.music.init();
+    void this.vibes.init();
     const saved = this.store.value.avatarSource;
     if (saved !== 'builtin') {
       this.selectAvatar(saved).catch((err) => {
@@ -301,7 +320,9 @@ export class Studio {
       personaName: s.personaName,
       blocklist: parseList(s.blocklist),
       ignoreUsers: parseList(s.ignoreUsers),
-      systemPrompt: [s.systemPrompt, s.aiKnowsMusic ? this.music.nowPlayingContext() : null].filter(Boolean).join('\n'),
+      systemPrompt: [s.systemPrompt, s.aiKnowsMusic ? this.music.nowPlayingContext() : null, s.aiKnowsMusic ? this.vibes.context() : null]
+        .filter(Boolean)
+        .join('\n'),
       cooldownMs: s.cooldownSec * 1000,
       idleChatter: s.idleChatter,
       idleChatterMs: s.idleChatterSec * 1000,
@@ -402,6 +423,8 @@ export class Studio {
     }
 
     const mic = this.audio.micVisemes({ gain: s.micGain, gate: s.micGate }, dt);
+    const cur = this.music.current;
+    this.vibes.frame(cur?.id ?? null, this.music.player.audiblePosition, this.music.player.playing);
     const dance = this.music.frame(dt, this.speaker.speaking);
     const frame = mixFrame({
       face: this.face,

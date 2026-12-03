@@ -78,6 +78,21 @@ describe('danceability, energy, sections, mood', () => {
     expect(g.tempoConfidence).toBeGreaterThan(n.tempoConfidence);
   });
 
+  it('does not rate sustained pads as danceable (no drums, just beating partials)', () => {
+    const n = SR * 20;
+    const pad = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      const env = 0.6 + 0.4 * Math.sin(2 * Math.PI * 0.08 * t);
+      for (const f of [261.6, 329.6, 392]) pad[i]! += env * (0.2 * Math.sin(2 * Math.PI * f * t) + 0.05 * Math.sin(4 * Math.PI * f * t));
+    }
+    const a = analyzeTrack(pad, SR);
+    expect(a.danceability).toBeLessThan(0.15);
+    expect(a.mood === 'Chill' || a.mood === 'Moody').toBe(true);
+    const quietGroove = analyzeTrack(groove({ bpm: 120, seconds: 20, gain: () => 0.1 }).samples, SR);
+    expect(quietGroove.danceability).toBeGreaterThan(0.6); // percussiveness is level-independent
+  });
+
   it('tracks a quiet intro into a loud drop as two sections', () => {
     const { samples } = groove({ bpm: 120, seconds: 48, hats: true, gain: (t) => (t < 24 ? 0.12 : 1) });
     const a = analyzeTrack(samples, SR);
@@ -104,6 +119,7 @@ describe('danceability, energy, sections, mood', () => {
   it('scores and labels', () => {
     expect(danceabilityScore({ bpm: 120, clarity: 0.6, beatStrength: 3, energy: 0.8 })).toBeGreaterThan(0.85);
     expect(danceabilityScore({ bpm: 120, clarity: 0, beatStrength: 1, energy: 1 })).toBeCloseTo(0.1);
+    expect(danceabilityScore({ bpm: 120, clarity: 0.6, beatStrength: 3, energy: 0.8, percussiveness: 0.01 })).toBe(0);
     expect(moodOf(0.8, 0.7)).toBe('Upbeat');
     expect(moodOf(0.8, 0.2)).toBe('Intense');
     expect(moodOf(0.2, 0.7)).toBe('Chill');

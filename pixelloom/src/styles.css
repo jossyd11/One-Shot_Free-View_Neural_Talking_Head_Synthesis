@@ -338,6 +338,32 @@ details.adv[open] summary { color: var(--text); }
 .chip.music.beat .dot { transform: scale(1.6); }
 .dock-btn#btn-dance.active { color: var(--on-accent); background: var(--accent); }
 
+/* ---------- Vibes ---------- */
+#vibe-hero { margin-bottom: 8px; }
+.vibe-list { display: grid; gap: 10px; margin: 10px 0; }
+.vibe-list:empty::before { content: 'No vibes yet. Add one below, then mark songs yes or no.'; display: block; padding: 12px; font-size: 12px; color: var(--muted); text-align: center; border: 1px dashed var(--line-strong); border-radius: 12px; }
+.vibe-card { display: grid; gap: 8px; padding: 12px; border-radius: 14px; border: 1px solid var(--line-strong); background: var(--bg); }
+.vibe-card.teaching { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.vibe-card.active .vibe-name { text-decoration: underline; text-underline-offset: 3px; }
+.vibe-head { display: grid; grid-template-columns: 1fr auto auto; gap: 6px; align-items: center; }
+.vibe-head .vibe-name { font-weight: 700; padding: 6px 9px; }
+.vibe-head .card-x { position: static; opacity: 0.7; }
+.vibe-status { font-size: 12px; color: var(--muted); }
+.vibe-status.ok { color: var(--ok); }
+.vibe-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; }
+.vibe-grid label { display: grid; gap: 3px; font-size: 11px; color: var(--muted); }
+.vibe-grid label.wide { grid-column: 1 / -1; }
+.vibe-grid select, .vibe-grid input[type='text'] { padding: 6px 8px; font-size: 12px; }
+.vibe-add select { flex: 1; min-width: 0; }
+.np-vibe { margin: -2px 0 8px; font-size: 12px; font-weight: 600; }
+.np-vibe::before { content: 'Vibe · '; color: var(--muted); font-weight: 500; }
+.track-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.track-tags .cap { font-size: 10px; padding: 2px 7px; }
+.teach { display: inline-flex; gap: 4px; }
+.teach button { padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line-strong); background: var(--bg); font-size: 11px; font-weight: 700; }
+.teach button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.track.with-teach { grid-template-columns: 1fr auto auto; }
+
 /* Clean view: only the output remains (for window capture without the popout) */
 body.clean .topbar, body.clean .panel, body.clean .dock, body.clean .pip, body.clean .hero, body.clean .toasts { display: none !important; }
 body.clean .app { grid-template-rows: 1fr; }

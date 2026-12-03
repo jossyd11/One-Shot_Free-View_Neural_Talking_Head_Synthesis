@@ -1,5 +1,6 @@
 import type { Studio } from '../../app/Studio';
 import type { TrackMeta } from '../../music/MusicStore';
+import type { VibesSnapshot } from '../../vibes/VibeController';
 import { formatTime } from '../../music/playlist';
 import { $, $$, toast } from '../dom';
 
@@ -19,6 +20,7 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
   const job = $('#mu-job');
   let tracks: TrackMeta[] = [];
   let currentId: string | null = null;
+  let vibes: VibesSnapshot | null = null;
 
   // ---------------------------------------------------------------- playlist
   const row = (t: TrackMeta): HTMLElement => {
@@ -47,6 +49,21 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
       d.appendChild(i);
       main.appendChild(d);
     }
+    // Vibes: detected vibes on every analysed song (>= 50%), or yes/no buttons while teaching.
+    if (vibes?.enabled && !vibes.teaching) {
+      const p = vibes.predictions[t.id] ?? {};
+      const tags = document.createElement('div');
+      tags.className = 'track-tags';
+      for (const st of vibes.vibes) {
+        const prob = p[st.vibe.id];
+        if (prob === undefined || prob < 0.5) continue;
+        const tag = document.createElement('span');
+        tag.className = 'cap';
+        tag.textContent = `${st.vibe.name} ${pct(prob)}`;
+        tags.appendChild(tag);
+      }
+      if (tags.childElementCount) main.appendChild(tags);
+    }
     main.addEventListener('click', () => void music.play(t.id));
     const x = document.createElement('button');
     x.type = 'button';
@@ -56,10 +73,38 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     x.addEventListener('click', () => {
       if (confirm(`Remove "${t.name}" from the playlist?`)) void music.remove(t.id);
     });
-    el.append(main, x);
+    el.append(main);
+    const teachId = vibes?.enabled ? vibes.teaching : null;
+    if (teachId && t.analysis) {
+      const label = studio.vibes.lib.labelsFor(teachId)[t.id];
+      const vibeName = vibes!.vibes.find((v) => v.vibe.id === teachId)?.vibe.name ?? 'this vibe';
+      const box = document.createElement('div');
+      box.className = 'teach';
+      box.setAttribute('role', 'group');
+      box.setAttribute('aria-label', `Is ${t.name} ${vibeName}?`);
+      for (const [y, text] of [[1, 'Yes'], [0, 'No']] as const) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = text;
+        b.classList.toggle('on', label === y);
+        b.setAttribute('aria-pressed', String(label === y));
+        b.title = `${text}, this song is ${y ? '' : 'not '}${vibeName}`;
+        b.addEventListener('click', () => studio.vibes.label(teachId, t.id, label === y ? null : y));
+        box.appendChild(b);
+      }
+      el.classList.add('with-teach');
+      el.appendChild(box);
+      const p = vibes!.predictions[t.id]?.[teachId];
+      if (label === undefined && p !== undefined) main.title = `${vibeName}: ${pct(p)} (guess)`;
+    }
+    el.append(x);
     return el;
   };
   const renderList = (): void => list.replaceChildren(...tracks.map(row));
+  studio.events.on('vibes', (snap) => {
+    vibes = snap;
+    renderList();
+  });
   studio.events.on('library', (e) => {
     tracks = e.tracks;
     renderList();
