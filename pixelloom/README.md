@@ -23,7 +23,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | Area | What it does |
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
-| **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with the Pizzarophuges character on IPFS. |
+| **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
 | **AI voice** | Browser voices (free, text-timed lip-sync re-anchored on word boundaries), or cloud TTS through any OpenAI-compatible `/audio/speech`. Cloud audio is analysed for lip-sync and included in recordings and broadcasts. |
 | **Chat** | Anonymous read-only Twitch IRC with auto-reconnect, YouTube live chat via the Data API with quota-aware polling, and a local test box. Messages appear in the studio feed and as an on-stream overlay. |
@@ -37,7 +37,15 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 
 ## Custom 3D characters (GLB on IPFS)
 
-Pick **Pizzarophuges** in the Avatar tab, or paste one or more CIDs, `ipfs://` links, gateway URLs, or HTTPS `.glb` links into **Add from IPFS or URL**.
+Built-in characters:
+
+| Card | Where it loads from | Notes |
+| --- | --- | --- |
+| Pizzarophuges | `public/avatars/pizzarophuges-v1.glb` (served by Netlify) | 16 ARKit mouth shapes, head/neck, Idle. Textures were cut from 4096 px PNG to 2048 px WebP (37 MB → 10 MB). |
+| Chagy | IPFS `…gdfm` | Lip-sync, 3 talk clips, wave / cheer / clap |
+| Chagy (idle) | IPFS `…qoi4` | Lip-sync, idle only |
+
+To add more bundled characters, put a versioned file (for example `name-v1.glb`) in `public/avatars/` and add a preset in `src/avatar/library.ts`. Pick a character in the Avatar tab, or paste one or more CIDs, `ipfs://` links, gateway URLs, or HTTPS `.glb` links into **Add from IPFS or URL**.
 
 - **Gateways:** downloads try the preferred gateway first (default `https://amber-above-tern-129.mypinata.cloud`, changeable under **IPFS gateway**), then gateway.pinata.cloud, ipfs.io and dweb.link.
 - **Caching and checks:** IPFS files are cached in the browser after the first download (CIDs are immutable). The header is checked before anything is parsed, and files are capped at 150 MB. The selected avatar is remembered and restored on reload.

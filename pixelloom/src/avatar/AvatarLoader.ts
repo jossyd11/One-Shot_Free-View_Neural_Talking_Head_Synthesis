@@ -105,7 +105,7 @@ export async function fetchAvatarBytes(src: AvatarSource, opts: FetchOptions): P
   const errors: string[] = [];
   for (const url of candidateUrls(src, opts.gateway)) {
     if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const host = new URL(url).host;
+    const host = url.startsWith('/') ? 'this site' : new URL(url).host;
     try {
       const bytes = await download(url, opts.signal, opts.maxBytes ?? MAX_AVATAR_BYTES, (loaded, total) =>
         opts.onProgress?.({ loaded, total, host, cached: false }),

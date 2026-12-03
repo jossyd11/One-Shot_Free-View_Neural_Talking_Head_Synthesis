@@ -26,8 +26,17 @@ const ipfsPreset = (cid: string, label: string, note: string, persona?: string):
 
 export const PRESETS: readonly AvatarEntry[] = Object.freeze([
   { id: 'builtin', label: 'Loomie', note: 'Built-in · instant', removable: false, persona: 'Loomie' },
-  ipfsPreset('bafybeib2tclwf2hghd5vzxopbysajvlry4f4m4gm7xdmkud5mbseb7gdfm', 'Pizzarophuges', 'IPFS · 27 MB · talks & gestures', 'Pizzarophuges'),
-  ipfsPreset('bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4', 'Pizzarophuges Idle', 'IPFS · 26 MB · idle only', 'Pizzarophuges'),
+  {
+    id: 'bundled:pizzarophuges',
+    label: 'Pizzarophuges',
+    source: '/avatars/pizzarophuges-v1.glb',
+    note: 'Bundled · 10 MB · lip-sync',
+    removable: false,
+    persona: 'Pizzarophuges',
+  },
+  // Same file as chagy-lipsync-v3.glb from Google Drive (identical SHA-256).
+  ipfsPreset('bafybeib2tclwf2hghd5vzxopbysajvlry4f4m4gm7xdmkud5mbseb7gdfm', 'Chagy', 'IPFS · 27 MB · talks & gestures', 'Chagy'),
+  ipfsPreset('bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4', 'Chagy (idle)', 'IPFS · 26 MB · idle only', 'Chagy'),
   { id: 'vrm-sample', label: 'VRM sample', source: SAMPLE_VRM_URL, note: 'Downloads ~10 MB', removable: false },
 ]);
 
@@ -127,7 +136,7 @@ function entryFor(src: ReturnType<typeof parseAvatarSource> & object, label: str
     id: sourceKey(src),
     label,
     source: sourceToString(src),
-    note: ipfs ? `IPFS · ${src.cid.slice(0, 8)}…${src.cid.slice(-4)}` : new URL(src.url).host,
+    note: ipfs ? `IPFS · ${src.cid.slice(0, 8)}…${src.cid.slice(-4)}` : src.url.startsWith('/') ? 'This site' : new URL(src.url).host,
     removable: true,
   };
 }

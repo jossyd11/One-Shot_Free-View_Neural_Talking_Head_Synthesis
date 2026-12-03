@@ -13,10 +13,15 @@ const CID = 'bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4';
 const NEW_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 
 describe('AvatarLibrary', () => {
-  it('ships the Pizzarophuges IPFS presets', () => {
-    const ids = PRESETS.map((p) => p.id);
-    expect(ids).toContain(`ipfs:${CID}`);
-    expect(PRESETS.find((p) => p.id === `ipfs:${CID}`)!.persona).toBe('Pizzarophuges');
+  it('ships the bundled Pizzarophuges and the Chagy IPFS presets', () => {
+    expect(PRESETS.find((p) => p.id === `ipfs:${CID}`)!.persona).toBe('Chagy');
+    const pizza = PRESETS.find((p) => p.id === 'bundled:pizzarophuges')!;
+    expect(pizza).toMatchObject({ source: '/avatars/pizzarophuges-v1.glb', persona: 'Pizzarophuges', removable: false });
+  });
+
+  it('accepts same-site avatar paths', () => {
+    const lib = new AvatarLibrary(new MemoryStorage() as unknown as Storage, 'k');
+    expect(lib.add('/avatars/custom.glb')).toMatchObject({ id: '/avatars/custom.glb', note: 'This site' });
   });
 
   it('adds, de-duplicates, persists and removes user avatars', () => {

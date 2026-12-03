@@ -35,6 +35,8 @@ describe('parseAvatarSource', () => {
     [`https://${CID_A}.ipfs.dweb.link/`, { kind: 'ipfs', cid: CID_A, path: '' }],
     ['https://example.com/avatars/me.glb', { kind: 'url', url: 'https://example.com/avatars/me.glb' }],
     ['http://localhost:5173/me.vrm', { kind: 'url', url: 'http://localhost:5173/me.vrm' }],
+    ['/avatars/pizzarophuges-v1.glb', { kind: 'url', url: '/avatars/pizzarophuges-v1.glb' }],
+    ['/avatars/a.glb?v=2', { kind: 'url', url: '/avatars/a.glb' }],
   ])('%s', (input, expected) => expect(parseAvatarSource(input)).toEqual(expected));
 
   it.each([
@@ -45,6 +47,9 @@ describe('parseAvatarSource', () => {
     'https://user:pass@example.com/a.glb',
     `ipfs://${CID_B}/../secret`,
     'ipfs://notacid',
+    '//evil.example/a.glb', // protocol-relative: another origin
+    '/avatars/../secret.glb',
+    '/avatars/a b.glb',
   ])('rejects %s', (input) => expect(parseAvatarSource(input)).toBeNull());
 });
 
