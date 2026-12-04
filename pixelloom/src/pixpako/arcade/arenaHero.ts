@@ -1,5 +1,5 @@
 import type { Controls } from '../core/controls';
-import { Hero, type HeroEvent } from '../core/hero';
+import { Hero, HERO, type HeroEvent } from '../core/hero';
 import { moveBody } from '../core/physics';
 import type { Box } from '../core/types';
 import type { ActorModel, WeaponName } from './types';
@@ -61,7 +61,8 @@ export class ArenaHero {
       return ev;
     }
     this.hero.control(c, dt, ev);
-    moveBody(this.hero.body, dt, this.solids);
+    if (!this.hero.mantling) moveBody(this.hero.body, dt, this.solids, HERO.cornerNudge);
+    this.hero.ledgeAssist(this.solids);
     this.hero.afterMove(ev);
     return ev;
   }

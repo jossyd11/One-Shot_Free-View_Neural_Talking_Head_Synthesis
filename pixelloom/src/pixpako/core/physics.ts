@@ -44,7 +44,7 @@ const LAND_TOLERANCE = 0.25;
  * (x first, then y), which is stable for box platformers and never tunnels at our speeds
  * (fixed 120 Hz steps, max ~25 m/s = 0.21 m per step).
  */
-export function moveBody(b: Body, dt: number, solids: readonly Box[]): void {
+export function moveBody(b: Body, dt: number, solids: readonly Box[], nudge = 0): void {
   b.grounded = false;
   b.wall = 0;
   b.ground = -1;
@@ -77,6 +77,19 @@ export function moveBody(b: Body, dt: number, solids: readonly Box[]): void {
       b.grounded = true;
       b.ground = i;
     } else if (b.vy > 0 && prevY + b.h <= s.y + LAND_TOLERANCE) {
+      // Corner correction: a head that only clips a ledge's corner slides past it instead of
+      // stopping the jump dead (`nudge` metres at most, and only into free space).
+      if (nudge > 0) {
+        const left = b.x + b.w / 2 - s.x;
+        const right = s.x + s.w - (b.x - b.w / 2);
+        const shift = left <= nudge ? -(left + 0.001) : right <= nudge ? right + 0.001 : 0;
+        if (shift !== 0) {
+          b.x += shift;
+          const nb = bodyBox(b, scratch);
+          if (!solids.some((o) => overlaps(nb, o))) continue;
+          b.x -= shift;
+        }
+      }
       b.y = s.y - b.h;
       b.vy = 0;
     } else {

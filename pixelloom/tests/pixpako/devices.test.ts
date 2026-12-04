@@ -188,6 +188,61 @@ describe('hero feel', () => {
   });
 });
 
+describe('ledge assist and corner correction', () => {
+  type Solid = { x: number; y: number; w: number; h: number };
+  const sim = (solids: Solid[], start: [number, number], input: (t: number) => Partial<Controls>, seconds: number) => {
+    const h = new Hero(start[0], start[1]);
+    const anims = new Set<string>();
+    for (let t = 0; t < seconds; t += 1 / 120) {
+      h.control({ ...noControls(), ...input(t) }, 1 / 120, []);
+      if (!h.mantling) moveBody(h.body, 1 / 120, solids, HERO.cornerNudge);
+      h.ledgeAssist(solids);
+      h.afterMove([]);
+      anims.add(h.anim());
+    }
+    return { h, anims };
+  };
+  const floor: Solid = { x: -20, y: -1, w: 40, h: 1 };
+
+  it('a jump that ends just short of a ledge pulls PIXPAKO up onto it', () => {
+    // A 2.6 m wall: a full jump (~2.2 m) falls 0.4 m short of the top.
+    const wall: Solid = { x: 2, y: 0, w: 12, h: 2.6 };
+    const { h, anims } = sim([floor, wall], [0, 0], (t) => ({ move: 1, jump: t > 0.2 && t < 0.6 }), 2);
+    expect(h.body.y).toBeCloseTo(2.6, 2);
+    expect(h.body.x).toBeGreaterThan(2.3);
+    expect(anims.has('climb')).toBe(true);
+  });
+
+  it('does not reach ledges a power jump is meant for', () => {
+    // Icicle Steps: the 2.9 m wall at x = 57 still needs crouch-then-jump.
+    const wall: Solid = { x: 2, y: 0, w: 12, h: 2.9 };
+    const { h } = sim([floor, wall], [0, 0], (t) => ({ move: 1, jump: t > 0.2 && t < 0.6 }), 2);
+    expect(h.body.y).toBeLessThan(0.1);
+  });
+
+  it('only climbs when the player pushes towards the ledge, and steps up low lips', () => {
+    const wall: Solid = { x: 2, y: 0, w: 12, h: 2.6 };
+    // Jumps straight up next to the wall without pushing into it: no climb.
+    const still = sim([floor, wall], [1.6, 0], (t) => ({ jump: t > 0.2 && t < 0.6 }), 2);
+    expect(still.h.body.y).toBeLessThan(0.1);
+    const lip: Solid = { x: 2, y: 0, w: 4, h: 0.3 };
+    const step = sim([floor, lip], [0, 0], () => ({ move: 1 }), 1.5);
+    expect(step.h.body.y).toBeCloseTo(0.3, 2);
+    expect(step.h.body.x).toBeGreaterThan(3);
+  });
+
+  it('a head that clips a ledge corner slides past it instead of stopping the jump', () => {
+    // A ceiling block whose right edge overlaps PIXPAKO's head by 0.12 m.
+    const ceiling: Solid = { x: -3, y: 1.9, w: 3 - 0.35 + 0.12, h: 0.5 };
+    const nudged = sim([floor, ceiling], [0, 0], (t) => ({ jump: t < 0.5 }), 0.45);
+    expect(nudged.h.body.y).toBeGreaterThan(1.9);
+    // A solid hit (more than the nudge) still stops the jump.
+    const roof: Solid = { x: -3, y: 1.9, w: 3.3, h: 0.5 };
+    const bonk = sim([floor, roof], [0, 0], (t) => ({ jump: t < 0.5 }), 0.45);
+    expect(bonk.h.body.y).toBeLessThan(0.4);
+  });
+});
+
 describe('graphics quality', () => {
   it('picks a starting tier from device hints', () => {
     expect(initialTier({ coarse: false, memoryGb: 8, cores: 8 })).toBe(2);

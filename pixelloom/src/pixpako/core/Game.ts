@@ -175,8 +175,9 @@ export class Game {
     he.length = 0;
     hero.control(c, dt, he);
     const prevBottom = b.y;
-    moveBody(b, dt, this.solids);
+    if (!hero.mantling) moveBody(b, dt, this.solids, HERO.cornerNudge);
     this.inherit(b, rode, dt, hero);
+    hero.ledgeAssist(this.solids, this.staticCount);
     hero.afterMove(he);
     for (const e of he) {
       if (e.type === 'jump') this.events.push({ type: 'jump', who: HERO_ID, power: e.power, x: b.x, y: b.y });

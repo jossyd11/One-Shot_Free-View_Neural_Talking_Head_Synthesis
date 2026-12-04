@@ -1,6 +1,6 @@
 import type { Controls } from './controls';
 import { makeBody, type Body } from './physics';
-import type { Box } from './types';
+import { overlaps, type Box } from './types';
 
 /** Tuning for the player-controlled PIXPAKO, in metres and seconds. */
 export const HERO = Object.freeze({
@@ -31,6 +31,12 @@ export const HERO = Object.freeze({
   /** Near the top of a held jump gravity eases off, for a moment of air control. */
   apexSpeed: 1.2,
   apexGravity: 0.55,
+  /** Ledge assist: a jump that ends this far below a ledge's top pulls PIXPAKO up onto it. */
+  mantleReach: 0.65,
+  /** Walking into a lip this low steps up onto it. */
+  stepUp: 0.35,
+  /** A head clipping a ledge corner by this much slides past it. */
+  cornerNudge: 0.22,
   /** Seconds of crouching for a full power-10 jump. */
   chargeTime: 0.8,
   /** Less crouching than this is a normal jump. */
@@ -45,7 +51,7 @@ export const HERO = Object.freeze({
   invulnerable: 1.4,
 });
 
-export type HeroAnim = 'idle' | 'walk' | 'run' | 'jump' | 'flip' | 'fall' | 'kick' | 'block' | 'crouch' | 'dance' | 'hurt' | 'win';
+export type HeroAnim = 'idle' | 'walk' | 'run' | 'jump' | 'flip' | 'fall' | 'kick' | 'block' | 'crouch' | 'dance' | 'hurt' | 'win' | 'climb';
 
 export type HeroEvent =
   | { type: 'jump'; power: number }
@@ -86,6 +92,9 @@ export class Hero {
   private coyote = 0;
   private buffer = 0;
   private kickBuffered = 0;
+  /** An active pull-up onto a ledge (positions are eased; physics is paused meanwhile). */
+  mantle: { t: number; dur: number; x0: number; y0: number; x1: number; y1: number; dir: 1 | -1 } | null = null;
+  private lastMove = 0;
   private graceLeft = 0;
   private prevJump = false;
   private prevKick = false;
@@ -149,6 +158,11 @@ export class Hero {
     const dancePressed = danceEdge && !stunned;
     this.buffer = jumpEdge ? HERO.buffer : this.buffer - dt;
     this.kickBuffered = kickEdge ? HERO.kickBuffer : this.kickBuffered - dt;
+    this.lastMove = input.move;
+    if (this.mantle) {
+      this.stepMantle(dt, input);
+      return;
+    }
 
     // Kick (buffered: pressed just before the last one finished still counts).
     if (this.kickT >= 0) {
@@ -220,6 +234,71 @@ export class Hero {
     b.vy = Math.max(-HERO.maxFall, b.vy - g * dt);
   }
 
+  get mantling(): boolean {
+    return this.mantle !== null;
+  }
+
+  /** Eases the body up, then over the ledge; lands with a little forward momentum. */
+  private stepMantle(dt: number, input: Readonly<Controls>): void {
+    const m = this.mantle!;
+    const b = this.body;
+    m.t += dt;
+    const p = Math.min(1, m.t / m.dur);
+    // Up first (fast, easing out), then over the edge, so the body never cuts into the ledge.
+    const up = Math.min(1, p / 0.55);
+    const over = Math.max(0, (p - 0.56) / 0.44);
+    b.y = m.y0 + (m.y1 - m.y0) * (1 - (1 - up) ** 3);
+    b.x = m.x0 + (m.x1 - m.x0) * (over * over * (3 - 2 * over));
+    b.vx = 0;
+    b.vy = 0;
+    this.facing = m.dir;
+    if (p >= 1) {
+      this.mantle = null;
+      b.y = m.y1;
+      b.x = m.x1;
+      b.vy = -0.5; // touches down on the next step (a normal landing, with its event)
+      this.momentum = 0;
+      this.ownVx = Math.sign(input.move) === m.dir ? m.dir * HERO.walk * 0.8 : 0;
+      this.coyote = HERO.coyote;
+      this.jumpPower = 0;
+      this.cut = true;
+    }
+  }
+
+  /**
+   * Ledge assist, called after moveBody(): pressing into a wall whose top is just above the feet
+   * (a jump a few centimetres short, or a low lip while walking) starts a quick pull-up instead
+   * of sliding back down. Only static solids (the first `count`) qualify, so lifts stay fair.
+   */
+  ledgeAssist(solids: readonly Box[], count = solids.length): boolean {
+    const b = this.body;
+    if (this.mantle || !this.alive || this.won || this.stun > 0 || this.blocking) return false;
+    const dir = b.wall as -1 | 0 | 1;
+    if (!dir || Math.sign(this.lastMove) !== dir) return false;
+    if (!b.grounded && b.vy > 6) return false; // still rising fast: the jump itself will make it
+    const reach = b.grounded ? HERO.stepUp : HERO.mantleReach;
+    const front = b.x + (dir * b.w) / 2;
+    for (let i = 0; i < count; i++) {
+      const s = solids[i]!;
+      const edge = dir > 0 ? s.x : s.x + s.w;
+      if (Math.abs(edge - front) > 0.02 || s.y >= b.y + b.h || s.y + s.h <= b.y) continue;
+      const top = s.y + s.h;
+      const rise = top - b.y;
+      if (rise <= 0.01 || rise > reach) continue;
+      const x1 = edge + dir * (b.w / 2 + 0.12);
+      if (x1 - b.w / 2 < s.x - 0.01 || x1 + b.w / 2 > s.x + s.w + 0.01) continue; // too narrow to stand on
+      // Room to climb: the column above PIXPAKO, and the spot on the ledge.
+      const column: Box = { x: b.x - b.w / 2 + 0.002, y: b.y, w: b.w - 0.004, h: top + b.h - b.y };
+      const spot: Box = { x: x1 - b.w / 2, y: top + 0.001, w: b.w, h: b.h };
+      if (solids.some((o) => overlaps(column, o) || overlaps(spot, o))) continue;
+      this.mantle = { t: 0, dur: b.grounded ? 0.12 : 0.14 + rise * 0.14, x0: b.x - dir * 0.001, y0: b.y, x1, y1: top, dir };
+      this.kickT = -1;
+      this.dancing = this.crouching = false;
+      return true;
+    }
+    return false;
+  }
+
   /** Call after moveBody(): turns ground contact changes into events. */
   afterMove(events: HeroEvent[]): void {
     const b = this.body;
@@ -256,6 +335,7 @@ export class Hero {
 
   kill(): boolean {
     if (!this.alive || this.won) return false;
+    this.mantle = null;
     this.alive = false;
     this.deadFor = 0;
     this.deaths++;
@@ -273,6 +353,7 @@ export class Hero {
     b.grounded = false;
     b.ground = -1;
     this.alive = true;
+    this.mantle = null;
     this.invulnerable = HERO.invulnerable;
     this.charge = this.stun = 0;
     this.jumpPower = 0;
@@ -293,6 +374,7 @@ export class Hero {
     const b = this.body;
     if (!this.alive) return 'hurt';
     if (this.won) return 'win';
+    if (this.mantle) return 'climb';
     if (this.kickT >= 0) return 'kick';
     if (this.blocking) return 'block';
     if (!b.grounded) {

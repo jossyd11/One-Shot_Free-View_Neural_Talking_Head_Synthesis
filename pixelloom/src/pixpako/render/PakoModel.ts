@@ -43,18 +43,21 @@ const CLIP_RULES: Record<HeroAnim, { names: string[]; pattern: RegExp }> = {
   jump: { names: ['Back_Jump_inplace'], pattern: /jump/i },
   flip: { names: ['Backflip_Sweep_Kick_inplace'], pattern: /flip/i },
   fall: { names: ['Back_Jump_inplace'], pattern: /jump|fall/i },
-  kick: { names: ['Backflip_Sweep_Kick_inplace', 'Step_in_High_Kick'], pattern: /kick/i },
+  kick: { names: ['Step_in_High_Kick', 'Backflip_Sweep_Kick_inplace'], pattern: /kick/i },
   block: { names: ['Block5'], pattern: /block/i },
   crouch: { names: ['Block5'], pattern: /crouch|block/i },
   dance: { names: ['ymca_dance', 'Superlove_Pop_Dance'], pattern: /dance/i },
   hurt: { names: ['Stumble_Walk_inplace'], pattern: /stumble|hit|hurt/i },
   win: { names: ['Superlove_Pop_Dance', 'ymca_dance'], pattern: /dance|cheer|victory/i },
+  // Pulling up onto a ledge: the knees-up gather at the start of the jump clip.
+  climb: { names: ['Back_Jump_inplace'], pattern: /climb|jump/i },
 };
 
 /**
  * Per-state playback: which part of the clip to use (seconds), speed, and looping. Chosen by
- * rendering PIXPAKO's clips frame by frame: the file has no idle clip, its high kick and its
- * backflip both live inside "Backflip_Sweep_Kick", and "Block5" curls up (used for crouching).
+ * rendering PIXPAKO's clips frame by frame: the file has no idle clip, the backflip lives inside
+ * "Backflip_Sweep_Kick", the clean high kick is "Step_in_High_Kick", and "Block5" curls up (used
+ * for crouching).
  */
 interface ClipCut {
   from?: number;
@@ -73,7 +76,10 @@ const CUTS: Partial<Record<HeroAnim, ClipCut>> = {
   jump: { from: 0.18, to: 0.45, speed: 0.9, hold: true },
   fall: { from: 0.45, to: 0.7, speed: 0.6, hold: true },
   flip: { from: 1.95, to: 3.3, speed: 1.5, hold: true },
-  kick: { from: 0.6, to: 1.4, speed: 1.6, first: true },
+  // The high kick: chamber, full extension (0.49-0.65 s), recoil. 0.47 s at this speed, matching
+  // the kick's hit window (HERO.kickFrom..kickTo lands on the extension).
+  kick: { from: 0.25, to: 1.0, speed: 1.6, first: true },
+  climb: { from: 0.04, to: 0.2, speed: 1.3, hold: true },
   block: { from: 0.3, to: 0.7, speed: 0.8, hold: true },
   crouch: { from: 0.3, to: 0.7, speed: 0.8, hold: true },
   hurt: { from: 0, to: 0.8, speed: 1.4, hold: true },
@@ -182,6 +188,14 @@ export class PakoActor {
   private yaw = Math.PI / 2;
   private readonly materials: MeshStandardMaterial[] = [];
   private hand: Object3D | null = null;
+  /** Between root and model: squash / stretch and lean (feet stay planted at the origin). */
+  private readonly tilt = new Group();
+  private readonly lastPos = new Vector3(Number.NaN, 0, 0);
+  private prevVy = 0;
+  private squash = 0;
+  private squashV = 0;
+  private lean = 0;
+  private topDown = false;
   private prop: Object3D | null = null;
   private propName: WeaponName | null = null;
 
@@ -208,7 +222,8 @@ export class PakoActor {
         m.material = Array.isArray(m.material) ? mats : mats[0]!;
       }
     });
-    this.root.add(this.model);
+    this.tilt.add(this.model);
+    this.root.add(this.tilt);
     this.mixer = new AnimationMixer(this.model);
     this.model.traverse((o) => {
       if (!this.hand && /RightHand$/i.test(o.name)) this.hand = o;
@@ -243,6 +258,7 @@ export class PakoActor {
 
   /** Faces any direction (top-down games): radians, 0 = towards the camera. */
   faceAngle(angle: number, dt: number): void {
+    this.topDown = true;
     let d = angle - this.yaw;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     this.yaw += d * Math.min(1, dt * 12);
@@ -273,7 +289,7 @@ export class PakoActor {
       const next = this.action(state);
       if (next && next !== this.current) {
         next.reset().setEffectiveWeight(1).play();
-        const fade = state === 'kick' || state === 'jump' || state === 'flip' ? 0.08 : 0.18;
+        const fade = state === 'kick' || state === 'jump' || state === 'flip' || state === 'climb' ? 0.07 : state === 'fall' ? 0.12 : 0.18;
         if (this.current) next.crossFadeFrom(this.current, fade, false);
         this.current = next;
       } else if (next) next.reset().play();
@@ -290,7 +306,41 @@ export class PakoActor {
   }
 
   update(dt: number): void {
+    this.feel(dt);
     this.mixer.update(dt);
+  }
+
+  /** Kick of squash (negative) or stretch (positive), e.g. from a game event. */
+  impulse(amount: number): void {
+    this.squashV += amount;
+  }
+
+  /**
+   * Body language read from how the root moves (so every game gets it for free): a squash on
+   * landing, a stretch on take-off, and a lean into fast runs. Springs keep it smooth.
+   */
+  private feel(dt: number): void {
+    const p = this.root.position;
+    if (dt > 0 && Number.isFinite(this.lastPos.x)) {
+      const dx = p.x - this.lastPos.x;
+      const dy = p.y - this.lastPos.y;
+      if (Math.abs(dx) < 1.5 && Math.abs(dy) < 1.5) {
+        const vx = dx / dt;
+        const vy = dy / dt;
+        if (this.prevVy < -5 && vy > -0.5) this.squashV -= Math.min(5, 1.2 - this.prevVy * 0.22);
+        else if (this.prevVy < 2 && vy > 7) this.squashV += 3.2;
+        const want = this.topDown || this.state === 'kick' || this.state === 'climb' ? 0 : Math.max(-0.15, Math.min(0.15, -vx * 0.022));
+        this.lean += (want - this.lean) * Math.min(1, dt * 8);
+        this.prevVy = vy;
+      } else this.prevVy = 0; // teleported (respawn, new round)
+    }
+    this.lastPos.copy(p);
+    // Damped spring back to neutral (~0.25 s).
+    this.squashV += (-this.squash * 220 - this.squashV * 16) * dt;
+    this.squash = Math.max(-0.22, Math.min(0.18, this.squash + this.squashV * dt));
+    const side = 1 - this.squash * 0.55;
+    this.tilt.scale.set(side, 1 + this.squash, side);
+    this.tilt.rotation.z = this.lean;
   }
 
   setShadow(cast: boolean): void {

@@ -127,6 +127,9 @@ PIXPAKO is a 2.5D platformer at `/pixpako/`, linked from the studio's top bar. I
 - **Forgiving timing:** coyote time (0.1 s to jump after leaving a ledge), a 0.14 s jump buffer, and a 0.15 s kick buffer, so a press just before landing or just before the last kick ends still counts.
 - **Variable jumps:** let go early for a short hop. Falling is heavier than rising, and a held jump hangs briefly at the top for more air control.
 - **Snappy turns:** reversing on the ground uses acceleration plus braking.
+- **Ledge assist:** pushing into a ledge whose top is up to 0.65 m above the feet (a jump a little short) pulls PIXPAKO up onto it with a quick climb, and walking into a lip up to 0.35 m steps up. It only works on fixed platforms and never reaches ledges meant for a power jump (the 2.9 m wall in Icicle Steps still needs one).
+- **Corner correction:** a head that clips a ledge's corner by up to 0.22 m slides past it instead of stopping the jump.
+- **Body language:** PIXPAKO squashes on landing, stretches on take-off and leans into fast runs, in every game. Kicks use the character's real high-kick animation.
 - **No ghost inputs:** a button held through a knock-back, or the press that starts or resumes the game (A, Enter, a tap), never jumps or kicks by itself. It has to be let go first.
 - **Keyboard:** when left and right are both held, the last one pressed wins (no dead stop), and keys are released if the tab loses focus, so nothing sticks.
 - **Touch:** taps on the pause button and other on-screen buttons never count as kicks. On Android phones, hits, power jumps and falls give a short vibration (switch off under Touch & keyboard).
