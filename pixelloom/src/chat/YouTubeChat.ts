@@ -1,6 +1,7 @@
 import { youtubeGift, type YouTubeChatItem } from '../gifts/platforms';
 import { DEFAULT_VALUES, type ValueTable } from '../gifts/value';
 import type { ChatMessage, ChatSource, ChatSourceEvents, ConnectionState } from './types';
+import { tr } from '../i18n';
 
 const API = 'https://www.googleapis.com/youtube/v3';
 
@@ -55,8 +56,8 @@ export class YouTubeChat implements ChatSource {
 
   connect(): void {
     const videoId = parseYouTubeVideoId(this.videoInput);
-    if (!videoId) return this.setState('error', 'Enter a YouTube video ID or live URL.');
-    if (!this.apiKey) return this.setState('error', 'A YouTube Data API key is required.');
+    if (!videoId) return this.setState('error', tr('Enter a YouTube video ID or live URL.'));
+    if (!this.apiKey) return this.setState('error', tr('A YouTube Data API key is required.'));
     this.disconnect();
     this.controller = new AbortController();
     this.setState('connecting');
@@ -68,7 +69,7 @@ export class YouTubeChat implements ChatSource {
     for (const [k, v] of Object.entries({ ...params, key: this.apiKey })) url.searchParams.set(k, v);
     const res = await fetch(url, { signal });
     const json = (await res.json()) as T & { error?: { message: string } };
-    if (!res.ok) throw new Error(json.error?.message ?? `YouTube API error ${res.status}`);
+    if (!res.ok) throw new Error(json.error?.message ?? tr('YouTube API error {status}', { status: res.status }));
     return json;
   }
 

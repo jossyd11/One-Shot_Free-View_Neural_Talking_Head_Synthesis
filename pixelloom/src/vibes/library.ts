@@ -1,5 +1,6 @@
 import type { GestureName } from '../avatar/Avatar';
 import type { EmotionName } from '../tracking/types';
+import { tr } from '../i18n';
 
 export type DanceStyle = 'auto' | 'hype' | 'groove' | 'chill' | 'disco';
 export type VibeDance = 'follow' | 'always' | 'never';
@@ -30,10 +31,10 @@ const EMOTIONS: readonly (EmotionName | 'none')[] = ['none', 'happy', 'surprised
 const DANCE: readonly VibeDance[] = ['follow', 'always', 'never'];
 
 export const PRESETS: readonly { name: string; reaction: VibeReaction }[] = [
-  { name: 'My jam', reaction: { style: 'hype', intensity: 1.2, dance: 'always', gesture: 'cheer', emotion: 'happy', line: 'Oh, this is my jam!' } },
-  { name: 'Hype', reaction: { style: 'hype', intensity: 1.3, dance: 'always', gesture: 'clap', emotion: 'surprised', line: '' } },
-  { name: 'Chill', reaction: { style: 'chill', intensity: 0.6, dance: 'follow', gesture: 'none', emotion: 'relaxed', line: '' } },
-  { name: 'Not for dancing', reaction: { style: 'auto', intensity: 1, dance: 'never', gesture: 'none', emotion: 'none', line: '' } },
+  { name: tr('My jam'), reaction: { style: 'hype', intensity: 1.2, dance: 'always', gesture: 'cheer', emotion: 'happy', line: tr('Oh, this is my jam!') } },
+  { name: tr('Hype'), reaction: { style: 'hype', intensity: 1.3, dance: 'always', gesture: 'clap', emotion: 'surprised', line: '' } },
+  { name: tr('Chill'), reaction: { style: 'chill', intensity: 0.6, dance: 'follow', gesture: 'none', emotion: 'relaxed', line: '' } },
+  { name: tr('Not for dancing'), reaction: { style: 'auto', intensity: 1, dance: 'never', gesture: 'none', emotion: 'none', line: '' } },
 ];
 
 const pick = <T>(v: unknown, allowed: readonly T[], fallback: T): T => (allowed.includes(v as T) ? (v as T) : fallback);
@@ -67,7 +68,7 @@ export class VibeLibrary {
       if (Array.isArray(raw.vibes)) {
         for (const v of raw.vibes.slice(0, MAX_VIBES) as Partial<Vibe>[]) {
           if (typeof v?.id !== 'string' || typeof v.name !== 'string') continue;
-          this.vibes.push({ id: v.id.slice(0, 64), name: v.name.trim().slice(0, 32) || 'Vibe', reaction: sanitizeReaction(v.reaction) });
+          this.vibes.push({ id: v.id.slice(0, 64), name: v.name.trim().slice(0, 32) || tr('Vibe'), reaction: sanitizeReaction(v.reaction) });
         }
       }
       if (raw.labels && typeof raw.labels === 'object') {
@@ -95,7 +96,7 @@ export class VibeLibrary {
     if (this.vibes.length >= MAX_VIBES) return null;
     const v: Vibe = {
       id: `v-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-      name: name.trim().slice(0, 32) || 'Vibe',
+      name: name.trim().slice(0, 32) || tr('Vibe'),
       reaction: sanitizeReaction(reaction),
     };
     this.vibes.push(v);

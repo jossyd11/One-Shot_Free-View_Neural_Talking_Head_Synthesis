@@ -25,6 +25,7 @@ import {
 import { COMMAND_HELP } from '../core/commands';
 import type { TierSettings } from './quality';
 import type { Box, LevelDef } from '../core/types';
+import { tr } from '../../i18n';
 
 export interface Palette {
   sky: string;
@@ -290,7 +291,7 @@ export class World {
     g.stroke();
     g.fillStyle = p.label;
     g.font = '700 54px "Space Grotesk", Inter, sans-serif';
-    g.fillText('PLAY FROM CHAT', 48, 96);
+    g.fillText(tr('PLAY FROM CHAT'), 48, 96);
     g.font = '500 36px Inter, sans-serif';
     COMMAND_HELP.forEach((line, i) => g.fillText(line, 48, 170 + i * 66));
     tex.needsUpdate = true;

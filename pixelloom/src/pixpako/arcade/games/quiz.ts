@@ -2,6 +2,7 @@ import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, Scores } from '../base';
 import type { ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
 import { QUESTIONS, type Question } from './quizBank';
+import { tr } from '../../../i18n';
 
 const ASK = 16;
 const REVEAL = 4.5;
@@ -18,14 +19,14 @@ const COLORS = ['#4dabf7', '#ffd43b', '#69db7c', '#f783ac'];
 export class QuizGame extends BaseGame {
   readonly info = {
     id: 'quiz',
-    title: 'Pako Quiz',
-    genre: 'Trivia',
+    title: tr('Pako Quiz'),
+    genre: tr('Trivia'),
     icon: '❓',
     art: 'linear-gradient(135deg,#1864ab,#7048e8 55%,#e599f7)',
-    pitch: 'Streamer vs chat trivia. Stand on your answer.',
-    chat: 'Type a, b, c or d (faster = more points)',
-    gifts: '50/50 for everyone, double points, golden question',
-    controls: 'Walk PIXPAKO onto an answer platform before time runs out',
+    pitch: tr('Streamer vs chat trivia. Stand on your answer.'),
+    chat: tr('Type a, b, c or d (faster = more points)'),
+    gifts: tr('50/50 for everyone, double points, golden question'),
+    controls: tr('Walk PIXPAKO onto an answer platform before time runs out'),
     weapons: false,
   };
 
@@ -62,7 +63,7 @@ export class QuizGame extends BaseGame {
     this.time = 0;
     this.running = true;
     this.next();
-    this.emit({ type: 'banner', title: 'Pako Quiz!', sub: 'Chat: type a, b, c or d', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Pako Quiz!'), sub: tr('Chat: type a, b, c or d'), tone: 'info' });
   }
 
   private next(): void {
@@ -71,7 +72,7 @@ export class QuizGame extends BaseGame {
       const top = this.scores.top(3);
       const chatBest = top[0]?.value ?? 0;
       const win = this.streamerScore >= chatBest;
-      this.finish(win ? 'PIXPAKO wins the quiz!' : `${top[0]?.name ?? 'Chat'} wins the quiz!`, [`PIXPAKO: ${this.streamerRight}/${ROUND_QUESTIONS} right, ${this.streamerScore} points`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value}`)], win);
+      this.finish(win ? tr('PIXPAKO wins the quiz!') : tr("{v} wins the quiz!", { v: top[0]?.name ?? tr('Chat') }), [tr("PIXPAKO: {streamerRight}/{ROUND_QUESTIONS} right, {streamerScore} points", { streamerRight: this.streamerRight, ROUND_QUESTIONS, streamerScore: this.streamerScore }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value}`)], win);
       return;
     }
     this.question = this.order[this.index % this.order.length]!;
@@ -119,12 +120,12 @@ export class QuizGame extends BaseGame {
     if (hp === right) {
       this.streamerRight++;
       this.streamerScore += 150 * mult;
-      this.popup(PLATFORM_X[right]!, 3, `PIXPAKO +${150 * mult}`, 'gold');
+      this.popup(PLATFORM_X[right]!, 3, tr("PIXPAKO +{v}", { v: 150 * mult }), 'gold');
       this.sfx('perfect');
     } else this.sfx('miss');
     this.emit({ type: 'burst', x: PLATFORM_X[right]!, y: 1, kind: 'sparkle', color: COLORS[right] });
     const total = this.answers.size;
-    this.feed(`${LETTERS[right]}: ${this.question.options[right]} · ${correct}/${total} chat got it`);
+    this.feed(tr("{v}: {v2} · {correct}/{total} chat got it", { v: LETTERS[right], v2: this.question.options[right], correct, total }));
   }
 
   private readonly nameOf = new Map<string, string>();
@@ -147,7 +148,7 @@ export class QuizGame extends BaseGame {
     const name = cleanName(r.gift.user);
     const t = r.tierIndex;
     if (this.phase !== 'ask') {
-      this.feed(`${name}'s gift powers the next question`, true);
+      this.feed(tr("{name}'s gift powers the next question", { name }), true);
     }
     if (t >= 1) this.double.add(name.toLowerCase());
     if (t >= 2 && this.removed.size === 0) {
@@ -155,13 +156,13 @@ export class QuizGame extends BaseGame {
       const wrong = [0, 1, 2, 3].filter((i) => i !== this.question.a);
       for (let k = 0; k < 2; k++) this.removed.add(wrong.splice(Math.floor(this.rand() * wrong.length), 1)[0]!);
       for (const [key, a] of this.answers) if (this.removed.has(a.pick)) this.answers.delete(key);
-      this.emit({ type: 'banner', title: `${name}: 50/50!`, sub: 'Two wrong answers removed', tone: 'gold' });
+      this.emit({ type: 'banner', title: `${name}: 50/50!`, sub: tr('Two wrong answers removed'), tone: 'gold' });
     }
     if (t >= 3) {
       this.golden = true;
-      this.emit({ type: 'banner', title: `${name}: GOLDEN QUESTION`, sub: 'Triple points for everyone', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}: GOLDEN QUESTION", { name }), sub: tr('Triple points for everyone'), tone: 'gold' });
     }
-    if (t === 1) this.popup(0, 4, `${name}: double points`, 'gold');
+    if (t === 1) this.popup(0, 4, tr("{name}: double points", { name }), 'gold');
     if (t >= 4 && this.phase === 'ask') this.phaseT = Math.min(this.phaseT, 2);
     this.sfx('coin');
   }
@@ -197,23 +198,23 @@ export class QuizGame extends BaseGame {
     const q = this.question;
     return {
       stats: [
-        { label: 'Question', value: `${Math.min(this.index + 1, ROUND_QUESTIONS)}/${ROUND_QUESTIONS}` },
-        { label: 'Time', value: this.phase === 'ask' ? `${Math.ceil(ASK - this.phaseT)}s` : '-' },
+        { label: tr('Question'), value: `${Math.min(this.index + 1, ROUND_QUESTIONS)}/${ROUND_QUESTIONS}` },
+        { label: tr('Time'), value: this.phase === 'ask' ? `${Math.ceil(ASK - this.phaseT)}s` : '-' },
         { label: 'PIXPAKO', value: String(this.streamerScore) },
-        { label: 'Answers', value: String(this.answers.size) },
+        { label: tr('Answers'), value: String(this.answers.size) },
       ],
       bars: [{ label: q.topic, value: this.phase === 'ask' ? 1 - this.phaseT / ASK : 0, color: 'linear-gradient(90deg,#7048e8,#e599f7)' }],
-      board: { title: 'Quiz leaders', rows: this.scores.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      board: { title: tr('Quiz leaders'), rows: this.scores.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
       center: {
         title: q.q,
-        sub: this.golden ? 'Golden question: triple points' : undefined,
+        sub: this.golden ? tr('Golden question: triple points') : undefined,
         options: q.options.map((text, i) => ({
           key: LETTERS[i]!,
           text,
           state: this.phase === 'reveal' ? (i === q.a ? 'right' : 'wrong') : this.removed.has(i) ? 'wrong' : this.heroPick === i ? 'picked' : '',
         })),
       },
-      chatHint: 'Chat: type a, b, c or d · first answer counts, faster scores more',
+      chatHint: tr('Chat: type a, b, c or d · first answer counts, faster scores more'),
     };
   }
 }

@@ -1,3 +1,5 @@
+// First import: picks the language and translates the page before any other module runs.
+import { bindLanguagePicker } from './i18n';
 import './styles.css';
 import { Studio } from './app/Studio';
 import { bindSettings, bindTabs } from './ui/Controls';
@@ -17,6 +19,7 @@ import { setupPwa } from './ui/pwa';
 import { toast } from './ui/dom';
 
 reportUnexpectedErrors(toast);
+bindLanguagePicker(document.getElementById('lang-select') as HTMLSelectElement | null);
 setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const studio = new Studio($<HTMLVideoElement>('#cam'));
 guardGpu(studio.stage.canvas);

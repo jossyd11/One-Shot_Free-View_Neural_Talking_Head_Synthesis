@@ -1,4 +1,5 @@
 import type { LevelDef } from './types';
+import { tr } from '../../i18n';
 
 /*
  * Level design budget (see HERO in hero.ts):
@@ -10,8 +11,8 @@ import type { LevelDef } from './types';
 export const LEVELS: readonly LevelDef[] = Object.freeze([
   {
     id: 'first-snow',
-    name: 'First Snow',
-    tagline: 'Walk, jump, and hop the icicles.',
+    name: tr('First Snow'),
+    tagline: tr('Walk, jump, and hop the icicles.'),
     start: { x: 0, y: 0 },
     goal: { x: 66, y: 0, w: 2, h: 3 },
     solids: [
@@ -31,8 +32,8 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
   },
   {
     id: 'icicle-steps',
-    name: 'Icicle Steps',
-    tagline: 'Climb the stairs. Crouch, then jump, for a power jump.',
+    name: tr('Icicle Steps'),
+    tagline: tr('Climb the stairs. Crouch, then jump, for a power jump.'),
     start: { x: 0, y: 0 },
     goal: { x: 80, y: 0, w: 2, h: 3 },
     solids: [
@@ -72,8 +73,8 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
   },
   {
     id: 'clockwork-lifts',
-    name: 'Clockwork Lifts',
-    tagline: 'Ride the lifts. They all keep time with the clock.',
+    name: tr('Clockwork Lifts'),
+    tagline: tr('Ride the lifts. They all keep time with the clock.'),
     start: { x: 0, y: 0 },
     goal: { x: 65, y: 0, w: 2, h: 3 },
     solids: [
@@ -103,8 +104,8 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
   },
   {
     id: 'frost-peak',
-    name: 'Frost Peak',
-    tagline: 'Everything at once. Kick, stomp, or block your way to the top.',
+    name: tr('Frost Peak'),
+    tagline: tr('Everything at once. Kick, stomp, or block your way to the top.'),
     start: { x: 0, y: 0 },
     goal: { x: 78, y: 0, w: 2, h: 3 },
     solids: [

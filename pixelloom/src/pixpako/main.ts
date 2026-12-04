@@ -1,3 +1,5 @@
+// First import: picks the language and translates the page before any other module runs.
+import { bindLanguagePicker } from '../i18n';
 import '../styles.css';
 import './pixpako.css';
 import { SecretStore, SettingsStore } from '../app/settings';
@@ -25,6 +27,7 @@ import { GameView } from './render/GameView';
 import { AdaptiveQuality, initialTier, readDeviceHints, TIERS, useLiteCharacter, type Tier } from './render/quality';
 import { bindGifts } from './ui/gifts';
 import { ADVENTURE, ArcadeMode } from './ui/arcadeMode';
+import { tr } from '../i18n';
 
 type Mode = 'keys' | 'touch' | 'camera' | 'pad';
 type Phase = 'loading' | 'menu' | 'playing' | 'paused' | 'done';
@@ -37,6 +40,7 @@ sfx.enabled = prefs.value.sound;
 
 const stage = $<HTMLElement>('#pp-stage');
 reportUnexpectedErrors(toast);
+bindLanguagePicker(document.getElementById('lang-select') as HTMLSelectElement | null);
 setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const view = new GameView($<HTMLCanvasElement>('#pp-canvas'), $('#pp-labels'));
 // A graphics reset mid-game pauses the game, so nobody dies while the screen is black.
@@ -101,23 +105,23 @@ motion.classifier.sensitivity = prefs.value.sensitivity;
 camBox.classList.toggle('mirror', prefs.value.mirror);
 
 const CAM_STATUS: Record<MotionStatus, string> = {
-  'no-person': 'Step into view',
-  'step-back': 'Step back so your hips are in view',
-  calibrating: 'Stand still… calibrating',
-  ready: 'Ready',
+  'no-person': tr('Step into view'),
+  'step-back': tr('Step back so your hips are in view'),
+  calibrating: tr('Stand still… calibrating'),
+  ready: tr('Ready'),
 };
 
 function onCamState(s: CameraState, detail?: string): void {
   const on = s === 'on';
   const chip = $('#chip-cam');
   chip.className = `chip ${on ? 'on' : s === 'error' ? 'err' : s === 'off' ? '' : 'busy'}`;
-  chip.lastChild!.textContent = on ? 'Camera on' : s === 'error' ? 'Camera error' : s === 'off' ? 'Camera off' : 'Camera…';
+  chip.lastChild!.textContent = on ? tr('Camera on') : s === 'error' ? tr('Camera error') : s === 'off' ? tr('Camera off') : tr('Camera…');
   const st = $('#st-cam');
   st.className = `status ${on ? 'on' : s === 'error' ? 'err' : s === 'off' ? '' : 'busy'}`;
   st.textContent = on ? 'on' : s === 'loading' ? 'loading' : s === 'starting' ? 'starting' : s === 'error' ? 'error' : 'off';
   camBox.hidden = s === 'off' || s === 'error';
   $<HTMLInputElement>('#cam-on').checked = s !== 'off' && s !== 'error';
-  if (s === 'loading') $('#cam-status').textContent = 'Loading pose tracking…';
+  if (s === 'loading') $('#cam-status').textContent = tr('Loading pose tracking…');
   if (s === 'error' && detail) toast(detail, 'error', 6000);
   updateInputChip();
 }
@@ -128,8 +132,8 @@ $<HTMLInputElement>('#cam-on').addEventListener('change', (e) => {
 });
 const profileNote = (): string =>
   prefs.value.profile === 'stand'
-    ? 'Stand back so your whole body shows. Step left/right to walk (further = run), jump to jump, squat then jump for a power jump, raise a knee or punch sideways to kick, hands up in front of your face to block, both hands over your head to dance.'
-    : 'Sit facing the camera. Lean to walk (further = run), raise one hand to jump, duck then raise a hand for a power jump, punch sideways to kick, hands in front of your face to block, both hands up to dance.';
+    ? tr('Stand back so your whole body shows. Step left/right to walk (further = run), jump to jump, squat then jump for a power jump, raise a knee or punch sideways to kick, hands up in front of your face to block, both hands over your head to dance.')
+    : tr('Sit facing the camera. Lean to walk (further = run), raise one hand to jump, duck then raise a hand for a power jump, punch sideways to kick, hands in front of your face to block, both hands up to dance.');
 function syncProfile(): void {
   document.querySelectorAll<HTMLButtonElement>('#seg-profile button').forEach((b) => b.classList.toggle('active', b.dataset.value === prefs.value.profile));
   $('#profile-note').textContent = profileNote();
@@ -161,7 +165,7 @@ sens.addEventListener('input', () => {
 });
 $('#btn-recal').addEventListener('click', () => {
   motion.classifier.recalibrate();
-  toast('Stand still in your spot for a second.', 'info');
+  toast(tr('Stand still in your spot for a second.'), 'info');
 });
 syncProfile();
 
@@ -177,18 +181,18 @@ channelInput.value = params.get('channel') ?? studio.value.twitchChannel;
 function setChatState(state: string, detail?: string): void {
   const on = state === 'connected';
   $('#chip-chat').className = `chip ${on ? 'on' : state === 'error' ? 'err' : state === 'connecting' ? 'busy' : ''}`;
-  $('#chip-chat').lastChild!.textContent = on ? `Chat ${detail ?? ''}`.trim() : state === 'connecting' ? 'Chat…' : state === 'error' ? 'Chat error' : 'Chat off';
+  $('#chip-chat').lastChild!.textContent = on ? (detail ? tr('Chat {channel}', { channel: detail }) : tr('Chat')) : state === 'connecting' ? tr('Chat…') : state === 'error' ? tr('Chat error') : tr('Chat off');
   const st = $('#st-chat');
   st.className = `status ${on ? 'on' : state === 'error' ? 'err' : state === 'connecting' ? 'busy' : ''}`;
   st.textContent = on ? 'live' : state === 'connecting' ? '…' : state === 'error' ? 'error' : 'off';
-  $('#btn-twitch').textContent = on || state === 'connecting' ? 'Disconnect' : 'Connect';
+  $('#btn-twitch').textContent = on || state === 'connecting' ? tr('Disconnect') : tr('Connect');
   if (state === 'error' && detail) toast(detail, 'error');
 }
 hub.onState((p, s, d) => p === 'twitch' && setChatState(s, d));
 
 function connectTwitch(): void {
   const ch = normalizeTwitchChannel(channelInput.value);
-  if (!ch) return toast('Enter your Twitch channel name.', 'error');
+  if (!ch) return toast(tr('Enter your Twitch channel name.'), 'error');
   studio.set('twitchChannel', ch);
   // The same connection carries bits and subs to the Gift Engine.
   twitch = new TwitchChat(ch, hub.eventsFor('twitch'), () => giftEngine.values);
@@ -241,7 +245,7 @@ function sendTest(): void {
   const user = ($<HTMLInputElement>('#test-user').value.trim() || 'viewer1').toLowerCase().replace(/\s+/g, '_');
   const msg = $<HTMLInputElement>('#test-msg');
   const text = msg.value.trim() || 'join';
-  if (!prefs.value.chatPlay) toast('Turn on "Viewers can play" first.', 'error');
+  if (!prefs.value.chatPlay) toast(tr('Turn on "Viewers can play" first.'), 'error');
   hub.push(localMessage(text, user, false));
   msg.value = '';
   msg.focus();
@@ -274,18 +278,18 @@ function syncGuide(): void {
 }
 
 const GESTURE_TEXT: Record<GestureName, string> = {
-  'tap-kick': 'Tap · Kick',
-  'two-finger-dance': 'Two-finger tap · Dance',
-  'swipe-jump': 'Swipe ↑ · Jump',
-  'swipe-jump-left': 'Swipe ↖ · Jump left',
-  'swipe-jump-right': 'Swipe ↗ · Jump right',
-  'swipe-run-left': 'Swipe ← · Run',
-  'swipe-run-right': 'Swipe → · Run',
-  'swipe-block': 'Swipe ↓ · Block',
-  'hold-walk-left': 'Hold · Walk left',
-  'hold-walk-right': 'Hold · Walk right',
-  'hold-charge': 'Hold · Charging power…',
-  'release-power-jump': 'Release · Power jump',
+  'tap-kick': tr('Tap · Kick'),
+  'two-finger-dance': tr('Two-finger tap · Dance'),
+  'swipe-jump': tr('Swipe ↑ · Jump'),
+  'swipe-jump-left': tr('Swipe ↖ · Jump left'),
+  'swipe-jump-right': tr('Swipe ↗ · Jump right'),
+  'swipe-run-left': tr('Swipe ← · Run'),
+  'swipe-run-right': tr('Swipe → · Run'),
+  'swipe-block': tr('Swipe ↓ · Block'),
+  'hold-walk-left': tr('Hold · Walk left'),
+  'hold-walk-right': tr('Hold · Walk right'),
+  'hold-charge': tr('Hold · Charging power…'),
+  'release-power-jump': tr('Release · Power jump'),
 };
 let lastGestureT = 0;
 const flash = $('#gesture-flash');
@@ -306,46 +310,46 @@ function showGesture(): void {
 
 const HOWTO: Record<Mode, () => string[][]> = {
   keys: () => [
-    ['← → / A D', 'walk · hold Shift to run'],
-    ['Space / W / ↑', 'jump · hold for higher'],
-    ['S / ↓ then jump', 'power jump'],
-    ['J / F', 'kick · or land on monsters'],
+    ['← → / A D', tr('walk · hold Shift to run')],
+    [tr('Space / W / ↑'), tr('jump · hold for higher')],
+    [tr('S / ↓ then jump'), tr('power jump')],
+    ['J / F', tr('kick · or land on monsters')],
     ['K / G', 'block'],
     ['E', 'dance'],
   ],
   touch: () => [
-    ['Hold left / right', 'walk · drag further to run'],
-    ['Swipe ↑ (↖ ↗)', 'jump (that way)'],
-    ['Hold middle, release', 'power jump'],
-    ['Tap', 'kick · or land on monsters'],
-    ['Swipe ↓ and hold', 'block'],
-    ['Two-finger tap', 'dance'],
+    [tr('Hold left / right'), tr('walk · drag further to run')],
+    [tr('Swipe ↑ (↖ ↗)'), tr('jump (that way)')],
+    [tr('Hold middle, release'), tr('power jump')],
+    [tr('Tap'), tr('kick · or land on monsters')],
+    [tr('Swipe ↓ and hold'), 'block'],
+    [tr('Two-finger tap'), 'dance'],
   ],
   pad: () => [
-    ['Left stick / D-pad', 'walk · full tilt or X / RT to run'],
-    ['A (✕)', 'jump · hold for higher'],
-    ['Down, then A', 'power jump'],
-    ['B (○)', 'kick · or land on monsters'],
-    ['RB / LB', 'block'],
-    ['Y (△)', 'dance · Start pauses'],
+    [tr('Left stick / D-pad'), tr('walk · full tilt or X / RT to run')],
+    ['A (✕)', tr('jump · hold for higher')],
+    [tr('Down, then A'), tr('power jump')],
+    ['B (○)', tr('kick · or land on monsters')],
+    [tr('RB / LB'), 'block'],
+    ['Y (△)', tr('dance · Start pauses')],
   ],
   camera: () =>
     prefs.value.profile === 'stand'
       ? [
-          ['Step left / right', 'walk · further to run'],
-          ['Jump!', 'jump'],
-          ['Squat, then jump', 'power jump'],
-          ['Knee up / punch', 'kick'],
-          ['Hands before face', 'block'],
-          ['Both hands up', 'dance'],
+          [tr('Step left / right'), tr('walk · further to run')],
+          [tr('Jump!'), 'jump'],
+          [tr('Squat, then jump'), tr('power jump')],
+          [tr('Knee up / punch'), 'kick'],
+          [tr('Hands before face'), 'block'],
+          [tr('Both hands up'), 'dance'],
         ]
       : [
-          ['Lean left / right', 'walk · further to run'],
-          ['Raise one hand', 'jump'],
-          ['Duck, then raise', 'power jump'],
-          ['Punch sideways', 'kick'],
-          ['Hands before face', 'block'],
-          ['Both hands up', 'dance'],
+          [tr('Lean left / right'), tr('walk · further to run')],
+          [tr('Raise one hand'), 'jump'],
+          [tr('Duck, then raise'), tr('power jump')],
+          [tr('Punch sideways'), 'kick'],
+          [tr('Hands before face'), 'block'],
+          [tr('Both hands up'), 'dance'],
         ],
 };
 function renderHowTo(): void {
@@ -361,8 +365,8 @@ function setMode(m: Mode): void {
   syncGuide();
 }
 function updateInputChip(): void {
-  const base = mode === 'touch' ? 'Touch' : mode === 'pad' ? 'Controller' : 'Keyboard';
-  $('#chip-input-text').textContent = motion.running ? (mode === 'camera' ? 'Body' : `Body + ${base}`) : mode === 'camera' ? 'Keyboard' : base;
+  const base = mode === 'touch' ? tr('Touch') : mode === 'pad' ? tr('Controller') : tr('Keyboard');
+  $('#chip-input-text').textContent = motion.running ? (mode === 'camera' ? tr('Body') : tr("Body + {base}", { base })) : mode === 'camera' ? tr('Keyboard') : base;
 }
 document.querySelectorAll<HTMLButtonElement>('.pp-mode').forEach((b) =>
   b.addEventListener('click', () => {
@@ -386,7 +390,7 @@ function renderLevels(): void {
     b.className = `pp-lvl${l.id === game.level.id ? ' active' : ''}${locked ? ' locked' : ''}`;
     b.disabled = locked;
     b.setAttribute('role', 'listitem');
-    b.innerHTML = `<i>${i + 1}</i><b>${l.name}</b><span>${locked ? 'Finish the level before' : best ? `Best ${formatTime(best.time)}${best.time <= l.par ? ' ★' : ''}` : l.tagline}</span>`;
+    b.innerHTML = `<i>${i + 1}</i><b>${l.name}</b><span>${locked ? tr('Finish the level before') : best ? tr('Best {time}', { time: formatTime(best.time) }) + (best.time <= l.par ? ' ★' : '') : l.tagline}</span>`;
     b.addEventListener('click', () => {
       loadLevel(l.id);
       renderLevels();
@@ -403,7 +407,7 @@ function loadLevel(id: string): void {
   $('#hud-level').textContent = game.level.name;
   feed.length = 0;
   renderFeed();
-  if (hadRacers) toast('New level! Chat: type join to play again.', 'info');
+  if (hadRacers) toast(tr('New level! Chat: type join to play again.'), 'info');
 }
 
 // ---- Phases and overlays ------------------------------------------------------------------
@@ -473,9 +477,9 @@ function finish(time: number, deaths: number, jumps: number): void {
   $('#done-time').textContent = formatTime(time);
   $('#done-deaths').textContent = String(deaths);
   $('#done-jumps').textContent = String(jumps);
-  const star = time <= l.par ? ` ★ Under ${formatTime(l.par)}!` : ` Beat ${formatTime(l.par)} for a ★`;
-  $('#done-best').textContent = record ? (prev ? `New best! (was ${formatTime(prev.time)})` : 'First clear!') + star : `Best: ${formatTime(prev!.time)}.${star}`;
-  $('#btn-next').textContent = i + 1 < LEVELS.length ? 'Next level' : 'Back to level 1';
+  const star = time <= l.par ? tr(" ★ Under {v}!", { v: formatTime(l.par) }) : tr(" Beat {v} for a ★", { v: formatTime(l.par) });
+  $('#done-best').textContent = record ? (prev ? tr("New best! (was {v})", { v: formatTime(prev.time) }) : tr('First clear!')) + star : tr("Best: {v}.{star}", { v: formatTime(prev!.time), star });
+  $('#btn-next').textContent = i + 1 < LEVELS.length ? tr('Next level') : tr('Back to level 1');
   renderLevels();
   setPhase('done');
 }
@@ -486,12 +490,12 @@ function doneLayout(arcadeRound: boolean): void {
   $('#done-best').hidden = arcadeRound;
   $('#done-lines').hidden = !arcadeRound;
   $('#btn-replay').hidden = arcadeRound;
-  $('#btn-done-levels').textContent = arcadeRound ? 'All games' : 'Levels';
+  $('#btn-done-levels').textContent = arcadeRound ? tr('All games') : tr('Levels');
 }
 
 function arcadeOver(title: string, lines: string[], win: boolean): void {
   doneLayout(true);
-  $('.pp-small .pp-kicker', $('#ov-done')).textContent = win ? 'Round won' : 'Round over';
+  $('.pp-small .pp-kicker', $('#ov-done')).textContent = win ? tr('Round won') : tr('Round over');
   $('#done-title').textContent = title;
   const ul = $('#done-lines');
   ul.replaceChildren(
@@ -501,7 +505,7 @@ function arcadeOver(title: string, lines: string[], win: boolean): void {
       return li;
     }),
   );
-  $('#btn-next').textContent = 'Play again';
+  $('#btn-next').textContent = tr('Play again');
   // Let the final hit / fireworks land before the card.
   setTimeout(() => phase === 'playing' && setPhase('done'), 1400);
 }
@@ -510,12 +514,12 @@ function arcadeOver(title: string, lines: string[], win: boolean): void {
 
 const feed: { text: string; t: number; kind?: 'gift' }[] = [];
 const CAUSE: Record<DeathCause, string> = {
-  icicles: 'hit the icicles',
+  icicles: tr('hit the icicles'),
   fell: 'fell',
-  goblin: 'was caught by a goblin',
-  mushroom: 'bumped a mushroom',
-  skeleton: 'met a skeleton',
-  eye: 'was spotted by the eye',
+  goblin: tr('was caught by a goblin'),
+  mushroom: tr('bumped a mushroom'),
+  skeleton: tr('met a skeleton'),
+  eye: tr('was spotted by the eye'),
 };
 function pushFeed(text: string, kind?: 'gift'): void {
   feed.push({ text, t: performance.now(), kind });
@@ -580,7 +584,7 @@ function updateHud(): void {
             .slice(0, 24)
             .map((r) => `<span class="${r.won ? 'won' : ''}">${escapeHtml(r.name)}</span>`)
             .join('')
-        : '<span class="muted">Type <b>join</b> in chat</span>';
+        : `<span class="muted">${tr('Type <b>join</b> in chat')}</span>`;
       const board = game.scoreboard(8);
       hud.winnersCard.hidden = board.length === 0;
       hud.winners.innerHTML = board.map((w) => `<li><span>${escapeHtml(w.name)}</span><b class="mono">${w.jumps}</b></li>`).join('');
@@ -589,14 +593,14 @@ function updateHud(): void {
 
   const r = motion.reading;
   if (motion.running) {
-    hud.camStatus.textContent = r ? (r.status === 'ready' && r.moves.length ? r.moves.join(' · ') : CAM_STATUS[r.status]) : 'Step into view';
+    hud.camStatus.textContent = r ? (r.status === 'ready' && r.moves.length ? r.moves.map((m) => tr(m)).join(' · ') : CAM_STATUS[r.status]) : tr('Step into view');
     hud.camStatus.className = `pp-cam-status ${r?.status === 'ready' ? 'ok' : ''}`;
     if (r?.hint === 'low-light' && !r.moves.length) {
-      hud.camStatus.textContent = 'Low light: face a lamp or window';
+      hud.camStatus.textContent = tr('Low light: face a lamp or window');
       hud.camStatus.className = 'pp-cam-status warn';
     }
     const st = motion.stats;
-    hud.camStats.textContent = st.backend ? `${st.backend} · ${st.fps} fps · ${Math.round(st.latency)} ms` : '';
+    hud.camStats.textContent = st.backend ? tr("{backend} · {fps} fps · {v} ms", { backend: st.backend, fps: st.fps, v: Math.round(st.latency) }) : '';
     const o = Math.max(-1.5, Math.min(1.5, r?.offset ?? 0));
     hud.lean.style.left = `${50 + (o / 1.5) * 50}%`;
   }
@@ -628,10 +632,10 @@ function handle(events: readonly GameEvent[]): void {
       case 'monster-down':
         sfx.play('stomp');
         if (e.by === HERO_ID) rumble(0.5, 90);
-        if (e.by !== HERO_ID && e.how === 'stomp') pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
+        if (e.by !== HERO_ID && e.how === 'stomp') pushFeed(stompLine(e.by, e.kind));
         break;
       case 'support':
-        if (e.cleared) pushFeed(`${e.user}'s snowstorm cleared ${e.cleared} monster${e.cleared === 1 ? '' : 's'}!`, 'gift');
+        if (e.cleared) pushFeed(e.cleared === 1 ? tr("{user}'s snowstorm cleared 1 monster!", { user: e.user }) : tr("{user}'s snowstorm cleared {n} monsters!", { user: e.user, n: e.cleared }), 'gift');
         break;
       case 'blocked':
         sfx.play('block');
@@ -651,7 +655,7 @@ function handle(events: readonly GameEvent[]): void {
           doneTimer = 1.8;
           rumble(0.6, 400);
         }
-        else pushFeed(`${e.who} made it in ${e.jumps} jumps!`);
+        else pushFeed(tr("{who} made it in {jumps} jumps!", { who: e.who, jumps: e.jumps }));
         break;
       case 'join': {
         sfx.play('join');
@@ -662,10 +666,10 @@ function handle(events: readonly GameEvent[]): void {
         break;
       }
       case 'reject':
-        pushFeed(e.reason === 'full' ? `${e.who}: the game is full` : `${e.who}: wait a few seconds to re-join`);
+        pushFeed(e.reason === 'full' ? tr("{who}: the game is full", { who: e.who }) : tr("{who}: wait a few seconds to re-join", { who: e.who }));
         break;
       case 'leave':
-        if (e.reason === 'afk') pushFeed(`${e.who} left (idle)`);
+        if (e.reason === 'afk') pushFeed(tr("{who} left (idle)", { who: e.who }));
         break;
       default:
         break;
@@ -683,7 +687,7 @@ const toggleSound = (): void => {
 function syncSound(): void {
   const b = $('#btn-sound');
   b.setAttribute('aria-pressed', String(prefs.value.sound));
-  b.setAttribute('aria-label', prefs.value.sound ? 'Sound on' : 'Sound off');
+  b.setAttribute('aria-label', prefs.value.sound ? tr('Sound on') : tr('Sound off'));
   b.classList.toggle('off', !prefs.value.sound);
 }
 $('#btn-sound').addEventListener('click', toggleSound);
@@ -705,7 +709,7 @@ const fullBtn = $<HTMLButtonElement>('#btn-full');
 if (!document.fullscreenEnabled) fullBtn.hidden = true;
 fullBtn.addEventListener('click', () => {
   if (document.fullscreenElement) void document.exitFullscreen();
-  else void stage.requestFullscreen?.().catch(() => toast('Full screen is not available here.', 'error'));
+  else void stage.requestFullscreen?.().catch(() => toast(tr('Full screen is not available here.'), 'error'));
 });
 document.addEventListener('fullscreenchange', () => setTimeout(() => view.resize(), 50));
 
@@ -765,7 +769,7 @@ function applyQuality(t: Tier): void {
   arcade.view.setQuality(TIERS[t]);
   const auto = prefs.value.graphics === 'auto';
   $('#graphics-note').textContent = auto
-    ? `Auto: now ${TIERS[t].label.toLowerCase()}. Lowers detail by itself if the game slows down.`
+    ? tr("Auto: now {v}. Lowers detail by itself if the game slows down.", { v: TIERS[t].label.toLowerCase() })
     : `${TIERS[t].label}${t === 2 && hints.coarse ? ': may run hot on phones' : ''}.`;
 }
 function syncGraphics(): void {
@@ -794,10 +798,10 @@ function syncPads(): void {
   st.className = `status ${n ? 'on' : ''}`;
   st.textContent = n ? (n > 1 ? `${n} on` : 'on') : 'none';
   const short = (id: string): string => id.replace(/\s*\(.*$/, '').trim() || 'Controller';
-  $('#pad-name').textContent = n ? short(gamepad.connected[0]!) : 'Xbox / PS / Switch';
+  $('#pad-name').textContent = n ? short(gamepad.connected[0]!) : tr('Xbox / PS / Switch');
   $('#pad-note').textContent = n
-    ? `Connected: ${gamepad.connected.map(short).join(', ')}.`
-    : 'Connect an Xbox, PlayStation or Switch Pro controller (USB or Bluetooth) and press any button.';
+    ? tr("Connected: {v}.", { v: gamepad.connected.map(short).join(', ') })
+    : tr('Connect an Xbox, PlayStation or Switch Pro controller (USB or Bluetooth) and press any button.');
   if (added) {
     toast(`${short(gamepad.connected.at(-1)!)} connected`, 'ok');
     setMode('pad');
@@ -853,7 +857,7 @@ let checkRendered = '';
 let phaseBeforeCheck: Phase = 'menu';
 function openCheck(): void {
   if (!motion.running) {
-    toast('Turn on the camera first.', 'error');
+    toast(tr('Turn on the camera first.'), 'error');
     return;
   }
   // The game waits (and no menu covers the camera view) while the player checks their moves.
@@ -880,8 +884,8 @@ function renderCheck(): void {
   const steps = motion.check?.steps ?? (st?.results.map((r) => r.step) ?? []);
   if (motion.check && st) {
     const step = st.step;
-    $('#check-step').textContent = step ? `· ${Math.min(st.index + 1, steps.length)} of ${steps.length}` : '';
-    $('#check-prompt').textContent = step ? step.prompt : 'Done';
+    $('#check-step').textContent = step ? tr("· {v} of {n}", { v: Math.min(st.index + 1, steps.length), n: steps.length }) : '';
+    $('#check-prompt').textContent = step ? step.prompt : tr('Done');
     const total = step?.seconds ?? 1;
     $<HTMLElement>('#check-bar').style.width = `${Math.round((1 - st.left / total) * 100)}%`;
     const dots = steps.map((_, i) => (i < st.results.length ? (st.results[i]!.passed ? 'ok' : 'bad') : i === st.index ? 'now' : '')).join(',');
@@ -896,7 +900,7 @@ function renderCheck(): void {
   if (!rec || $('#check-results').hidden === false) return;
   const results = st?.results ?? [];
   const passed = results.filter((r) => r.passed).length;
-  $('#check-prompt').textContent = passed === results.length ? 'All moves work!' : `${passed} of ${results.length} moves work`;
+  $('#check-prompt').textContent = passed === results.length ? tr('All moves work!') : tr("{passed} of {n} moves work", { passed, n: results.length });
   $('#check-step').textContent = '';
   $<HTMLElement>('#check-bar').style.width = '100%';
   const tips = adviceFor(results);
@@ -945,6 +949,22 @@ const giftsUi = bindGifts({
 
 const controls = noControls();
 const scratch = noControls();
+
+/** Feed line for a viewer stomping a monster (one full sentence per monster, for translations). */
+function stompLine(by: string, kind: string): string {
+  switch (kind) {
+    case 'goblin':
+      return tr('{by} stomped a goblin!', { by });
+    case 'mushroom':
+      return tr('{by} stomped a mushroom!', { by });
+    case 'skeleton':
+      return tr('{by} stomped a skeleton!', { by });
+    case 'eye':
+      return tr('{by} stomped a flying eye!', { by });
+    default:
+      return tr('{by} stomped a monster!', { by });
+  }
+}
 
 // ---- Input gate and haptics ------------------------------------------------------------------
 
@@ -1077,7 +1097,7 @@ Promise.all([
     if (params.get('channel')) connectTwitch();
   })
   .catch((err: unknown) => {
-    $('#pp-loading-text').textContent = `Could not load PIXPAKO: ${err instanceof Error ? err.message : String(err)}`;
+    $('#pp-loading-text').textContent = tr("Could not load PIXPAKO: {v}", { v: err instanceof Error ? err.message : String(err) });
     $('#pp-loading').classList.add('err');
   });
 

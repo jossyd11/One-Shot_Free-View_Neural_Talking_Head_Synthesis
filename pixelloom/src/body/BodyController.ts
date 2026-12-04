@@ -4,6 +4,7 @@ import { BodyFilter } from './BodyFilter';
 import { BodyTracker } from './BodyTracker';
 import { solveBody } from './solver';
 import type { BodyPose, BodyState, Landmark } from './types';
+import { tr } from '../i18n';
 
 export type BodyStatus = 'off' | 'waiting' | 'loading' | 'tracking' | 'lost' | 'error';
 
@@ -57,7 +58,7 @@ export class BodyController {
     } catch (err) {
       if (token !== this.loadToken) return;
       this.setStatus('error');
-      this.events.emit('musicError', { message: `Body tracking couldn't load: ${err instanceof Error ? err.message : String(err)}` });
+      this.events.emit('musicError', { message: tr("Body tracking couldn't load: {v}", { v: err instanceof Error ? err.message : String(err) }) });
     }
   }
 

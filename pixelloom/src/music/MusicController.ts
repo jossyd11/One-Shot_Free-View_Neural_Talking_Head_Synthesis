@@ -7,6 +7,7 @@ import { MusicPlayer } from './MusicPlayer';
 import { MusicStore, type TrackMeta } from './MusicStore';
 import { cleanName, duckLevel, isAudioFile, nextIndex, shouldDance, sortTracks } from './playlist';
 import type { DanceStyle, VibeDance } from '../vibes/library';
+import { tr } from '../i18n';
 
 /** What the active vibe asks of the dance (set by the Vibes controller). */
 export interface DanceReaction {
@@ -126,7 +127,7 @@ export class MusicController {
   private async analyze(id: string): Promise<void> {
     const meta = this.tracks.find((t) => t.id === id);
     if (!meta) return; // removed meanwhile
-    this.events.emit('musicJob', { id, text: `Analysing ${meta.name}…` });
+    this.events.emit('musicJob', { id, text: tr('Analysing {name}…', { name: meta.name }) });
     try {
       const buffer = await this.decode(id);
       const analysis = await analyzeBuffer(buffer);

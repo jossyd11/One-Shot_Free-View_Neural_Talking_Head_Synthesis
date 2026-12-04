@@ -1,6 +1,7 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, command, Cooldowns, Scores, TINTS } from '../base';
 import type { ActorModel, ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 export const TRACK = 140;
 const LOBBY = 15;
@@ -41,14 +42,14 @@ interface Obstacle {
 export class DerbyGame extends BaseGame {
   readonly info = {
     id: 'derby',
-    title: 'Sled Derby',
-    genre: 'Racing',
+    title: tr('Sled Derby'),
+    genre: tr('Racing'),
     icon: '🛷',
     art: 'linear-gradient(135deg,#0b7285,#3bc9db 55%,#e3fafc)',
-    pitch: 'Viewers race sleds down the mountain against PIXPAKO.',
-    chat: '!join to race, !boost for a short boost',
-    gifts: 'Golden sled + a capped boost (no bought wins)',
-    controls: 'Hold right to push, jump over logs and rocks',
+    pitch: tr('Viewers race sleds down the mountain against PIXPAKO.'),
+    chat: tr('!join to race, !boost for a short boost'),
+    gifts: tr('Golden sled + a capped boost (no bought wins)'),
+    controls: tr('Hold right to push, jump over logs and rocks'),
     weapons: false,
   };
 
@@ -83,7 +84,7 @@ export class DerbyGame extends BaseGame {
     this.place = 0;
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: `Sled Derby · round ${this.round}`, sub: 'Chat: !join to race', tone: 'info' });
+    this.emit({ type: 'banner', title: tr("Sled Derby · round {round}", { round: this.round }), sub: tr('Chat: !join to race'), tone: 'info' });
   }
 
   private addSled(name: string, hero: boolean): Sled | null {
@@ -166,7 +167,7 @@ export class DerbyGame extends BaseGame {
         s.place = ++this.place;
         if (s.place === 1) {
           this.wins.add(s.name, 1);
-          this.emit({ type: 'banner', title: `${s.name} wins!`, sub: `${s.finishT.toFixed(2)} s`, tone: 'gold' });
+          this.emit({ type: 'banner', title: tr("{name} wins!", { name: s.name }), sub: `${s.finishT.toFixed(2)} s`, tone: 'gold' });
           this.emit({ type: 'burst', x: TRACK, y: 3, kind: 'fireworks', size: 5 });
           this.sfx('win');
         }
@@ -176,7 +177,7 @@ export class DerbyGame extends BaseGame {
     if (this.sleds.every((s) => s.finishT) || this.phaseT > 45) {
       this.go('done');
       const podium = [...this.sleds].filter((s) => s.finishT).sort((a, b) => a.place - b.place).slice(0, 3);
-      this.finish('Race over', [...podium.map((s) => `${s.place}. ${s.name} · ${s.finishT.toFixed(2)} s`), `Most wins: ${this.wins.top(1)[0]?.name ?? '-'}`], podium[0]?.hero ?? false);
+      this.finish(tr('Race over'), [...podium.map((s) => `${s.place}. ${s.name} · ${s.finishT.toFixed(2)} s`), tr("Most wins: {v}", { v: this.wins.top(1)[0]?.name ?? '-' })], podium[0]?.hero ?? false);
     }
   }
 
@@ -190,15 +191,15 @@ export class DerbyGame extends BaseGame {
     const name = cleanName(user);
     if (cmd === 'join' || cmd === 'sled' || cmd === 'race') {
       if (this.phase === 'lobby' || this.phase === 'countdown') {
-        if (this.addSled(name, false)) this.feed(`${name} joined the derby`);
-      } else this.popup(0, 4, `${name}: next round!`, 'info');
+        if (this.addSled(name, false)) this.feed(tr("{name} joined the derby", { name }));
+      } else this.popup(0, 4, tr("{name}: next round!", { name }), 'info');
       return true;
     }
     if (cmd === 'boost') {
       const s = this.sleds.find((x) => x.name.toLowerCase() === name.toLowerCase());
       if (s && this.phase === 'race' && !s.finishT && this.cd.take(name, this.time)) {
         s.boost = Math.max(s.boost, 1);
-        this.popup(s.x, 1.6, 'boost!', 'good', LANES[s.lane]);
+        this.popup(s.x, 1.6, tr('boost!'), 'good', LANES[s.lane]);
       }
       return true;
     }
@@ -214,9 +215,9 @@ export class DerbyGame extends BaseGame {
       s.color = '#fab005';
       // Capped: a longer boost, not a faster one.
       if (this.phase === 'race' && !s.finishT) s.boost = Math.max(s.boost, 1 + Math.min(4, r.tierIndex));
-      this.popup(s.x, 1.8, 'GOLDEN SLED', 'gold', LANES[s.lane]);
+      this.popup(s.x, 1.8, tr('GOLDEN SLED'), 'gold', LANES[s.lane]);
     }
-    this.emit({ type: 'banner', title: `${name}'s golden sled`, sub: this.phase === 'race' ? 'Boost!' : 'Ready to race', tone: 'gold' });
+    this.emit({ type: 'banner', title: tr("{name}'s golden sled", { name }), sub: this.phase === 'race' ? tr('Boost!') : tr('Ready to race'), tone: 'gold' });
     this.sfx('coin');
   }
 
@@ -241,7 +242,7 @@ export class DerbyGame extends BaseGame {
       if (Math.abs(o.x - camX) > 30) continue;
       boxes.push(o.kind === 'log' ? { id: `o${o.id}`, x: o.x, y: 0.25, z: LANES[o.lane], w: 0.5, h: 0.5, d: 0.75, color: '#8d6e63' } : { id: `o${o.id}`, x: o.x, y: 0.35, z: LANES[o.lane], w: 0.7, h: 0.7, d: 0.7, color: '#868e96', ry: 0.6 });
     }
-    boxes.push({ id: 'finish', x: TRACK, y: 0.04, w: 0.6, h: 0.05, d: 6, color: '#ffd43b', glow: 1, flat: true, label: 'FINISH' });
+    boxes.push({ id: 'finish', x: TRACK, y: 0.04, w: 0.6, h: 0.05, d: 6, color: '#ffd43b', glow: 1, flat: true, label: tr('FINISH') });
     boxes.push({ id: 'start', x: 0, y: 0.04, w: 0.3, h: 0.05, d: 6, color: '#ffffff', glow: 0.5, flat: true });
     return {
       camera: { x: camX, y: 2.6, dist: 15 },
@@ -255,19 +256,19 @@ export class DerbyGame extends BaseGame {
     const order = [...this.sleds].sort((a, b) => (a.place || 99) - (b.place || 99) || b.x - a.x);
     return {
       stats: [
-        { label: 'Round', value: String(this.round) },
-        { label: 'Racers', value: String(this.sleds.length) },
-        { label: 'Leader', value: this.leader?.name ?? '-' },
+        { label: tr('Round'), value: String(this.round) },
+        { label: tr('Racers'), value: String(this.sleds.length) },
+        { label: tr('Leader'), value: this.leader?.name ?? '-' },
       ],
       bars: [{ label: 'PIXPAKO', value: Math.min(1, this.sleds.find((s) => s.hero)!.x / TRACK), color: 'linear-gradient(90deg,#3bc9db,#ffffff)', right: `${Math.round(this.sleds.find((s) => s.hero)!.x)} m` }],
-      board: { title: this.phase === 'race' ? 'Positions' : 'Wins', rows: (this.phase === 'race' ? order.slice(0, 6).map((s) => ({ name: s.name, value: `${Math.round(s.x)}m`, highlight: s.hero })) : this.wins.top(5).map((t) => ({ name: t.name, value: String(t.value) }))) },
+      board: { title: this.phase === 'race' ? tr('Positions') : tr('Wins'), rows: (this.phase === 'race' ? order.slice(0, 6).map((s) => ({ name: s.name, value: `${Math.round(s.x)}m`, highlight: s.hero })) : this.wins.top(5).map((t) => ({ name: t.name, value: String(t.value) }))) },
       center:
         this.phase === 'lobby'
-          ? { title: `Race starts in ${Math.ceil(LOBBY - this.phaseT)}`, sub: 'Type !join to race' }
+          ? { title: tr("Race starts in {v}", { v: Math.ceil(LOBBY - this.phaseT) }), sub: tr('Type !join to race') }
           : this.phase === 'countdown'
             ? { title: String(Math.max(1, Math.ceil(3 - this.phaseT))) }
             : null,
-      chatHint: 'Chat: !join to race · !boost for a short boost',
+      chatHint: tr('Chat: !join to race · !boost for a short boost'),
     };
   }
 }

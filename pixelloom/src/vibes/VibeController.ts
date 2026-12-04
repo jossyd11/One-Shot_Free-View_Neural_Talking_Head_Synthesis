@@ -9,6 +9,7 @@ import type { SongEmbedding } from './features';
 import { PRESETS, VibeLibrary, type Vibe, type VibeReaction } from './library';
 import { activeVibe, probAt } from './timeline';
 import { MIN_SONGS_PER_CLASS, trainAll, type TrainJob, type TrainResult, type TrainSong } from './training';
+import { tr } from '../i18n';
 
 export interface VibeStatus {
   vibe: Vibe;
@@ -102,7 +103,7 @@ export class VibeController {
 
   addVibe(presetIndex?: number): Vibe | null {
     const p = presetIndex !== undefined ? PRESETS[presetIndex] : undefined;
-    const v = this.lib.add(p?.name ?? 'New vibe', p?.reaction);
+    const v = this.lib.add(p?.name ?? tr('New vibe'), p?.reaction);
     if (v) this.teaching = v.id;
     this.emit();
     return v;
@@ -157,11 +158,11 @@ export class VibeController {
   private async embedOne(t: TrackMeta): Promise<void> {
     const done = this.embeddings.size;
     const total = this.tracks.filter((x) => x.status === 'ready').length;
-    this.events.emit('vibeJob', { text: `Listening to ${t.name} (${done + 1}/${total})…`, progress: 0 });
+    this.events.emit('vibeJob', { text: tr("Listening to {name} ({n}/{total})…", { name: t.name, n: done + 1, total }), progress: 0 });
     try {
       const buffer = await this.music.decodeTrack(t.id);
       const e = await embedSong(buffer, t.id, (i, n) =>
-        this.events.emit('vibeJob', { text: `Listening to ${t.name} (${done + 1}/${total})…`, progress: i / Math.max(1, n) }),
+        this.events.emit('vibeJob', { text: tr("Listening to {name} ({n}/{total})…", { name: t.name, n: done + 1, total }), progress: i / Math.max(1, n) }),
       );
       if (!this.tracks.some((x) => x.id === t.id)) return; // removed meanwhile
       this.embeddings.set(t.id, e);
@@ -170,7 +171,7 @@ export class VibeController {
       this.scheduleTrain();
     } catch (err) {
       this.events.emit('musicError', {
-        message: `Vibes couldn't analyse ${t.name}: ${err instanceof Error ? err.message : String(err)}`,
+        message: tr("Vibes couldn't analyse {name}: {v}", { name: t.name, v: err instanceof Error ? err.message : String(err) }),
       });
       // Don't retry forever on a broken file or offline model: mark it with an empty embedding.
       this.embeddings.set(t.id, { trackId: t.id, model: 'failed', dim: 0, clips: [] });
@@ -218,7 +219,7 @@ export class VibeController {
         if (e.data.id !== id) return;
         w.removeEventListener('message', onMsg);
         if (e.data.results) resolve(e.data.results);
-        else reject(new Error(e.data.error ?? 'Training failed'));
+        else reject(new Error(e.data.error ?? tr('Training failed')));
       };
       w.addEventListener('message', onMsg);
       w.postMessage({ id, songs, jobs });

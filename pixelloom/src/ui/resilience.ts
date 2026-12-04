@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 /**
  * Keeps both pages usable when the browser or the device misbehaves:
  *  - Graphics resets: phones (iOS Safari especially) drop the WebGL context when a tab is
@@ -34,14 +35,14 @@ export function guardGpu(canvas: HTMLCanvasElement, opts: GpuGuardOptions = {}):
     // three.js also calls preventDefault (that's what allows a restore); doing it here too is harmless.
     e.preventDefault();
     const el = notice();
-    el.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Graphics paused' }), document.createTextNode(' The device reset the 3D view. Restoring…'));
+    el.replaceChildren(Object.assign(document.createElement('b'), { textContent: tr('Graphics paused') }), document.createTextNode(tr(' The device reset the 3D view. Restoring…')));
     el.hidden = false;
     opts.onLost?.();
     clearTimeout(timer);
     timer = window.setTimeout(() => {
-      const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: 'Reload' });
+      const btn = Object.assign(document.createElement('button'), { type: 'button', className: 'btn', textContent: tr('Reload') });
       btn.addEventListener('click', () => location.reload());
-      el.replaceChildren(Object.assign(document.createElement('b'), { textContent: 'Graphics stopped' }), document.createTextNode(' The device did not give the 3D view back. Your settings are saved.'), btn);
+      el.replaceChildren(Object.assign(document.createElement('b'), { textContent: tr('Graphics stopped') }), document.createTextNode(tr(' The device did not give the 3D view back. Your settings are saved.')), btn);
     }, RESTORE_WAIT_MS);
   };
   const onRestored = (): void => {
@@ -85,7 +86,7 @@ export function reportUnexpectedErrors(toast: (message: string, kind: 'error', m
     console.error(reason);
     if (now() - last < 8000) return false;
     last = now();
-    toast(`Something went wrong: ${msg.slice(0, 140)}. If the page misbehaves, reload it. Your settings are saved.`, 'error', 7000);
+    toast(tr("Something went wrong: {v}. If the page misbehaves, reload it. Your settings are saved.", { v: msg.slice(0, 140) }), 'error', 7000);
     return true;
   };
   window.addEventListener('error', (e) => {

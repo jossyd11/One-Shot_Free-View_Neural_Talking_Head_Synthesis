@@ -1,3 +1,4 @@
+import { tr } from '../../i18n';
 /** 0 = low (old/budget phones), 1 = medium (most phones and tablets), 2 = high (computers). */
 export type Tier = 0 | 1 | 2;
 
@@ -16,9 +17,9 @@ export interface TierSettings {
 }
 
 export const TIERS: Readonly<Record<Tier, TierSettings>> = Object.freeze({
-  0: { label: 'Low', pixelRatio: 1, shadows: false, shadowMapSize: 512, snow: 0.3, racerShadows: false, fullRateRacers: 4 },
-  1: { label: 'Medium', pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, snow: 0.6, racerShadows: false, fullRateRacers: 8 },
-  2: { label: 'High', pixelRatio: 2, shadows: true, shadowMapSize: 2048, snow: 1, racerShadows: true, fullRateRacers: 30 },
+  0: { label: tr('Low'), pixelRatio: 1, shadows: false, shadowMapSize: 512, snow: 0.3, racerShadows: false, fullRateRacers: 4 },
+  1: { label: tr('Medium'), pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, snow: 0.6, racerShadows: false, fullRateRacers: 8 },
+  2: { label: tr('High'), pixelRatio: 2, shadows: true, shadowMapSize: 2048, snow: 1, racerShadows: true, fullRateRacers: 30 },
 });
 
 export interface DeviceHints {

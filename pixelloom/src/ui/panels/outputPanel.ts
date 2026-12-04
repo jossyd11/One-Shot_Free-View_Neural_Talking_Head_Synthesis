@@ -1,5 +1,6 @@
 import type { Studio } from '../../app/Studio';
 import { $, friendlyError, setStatus, toast } from '../dom';
+import { tr } from '../../i18n';
 
 export function bindOutputPanel(studio: Studio): void {
   const btn = $<HTMLButtonElement>('#btn-whip');
@@ -7,9 +8,9 @@ export function bindOutputPanel(studio: Studio): void {
     const labels = { idle: 'offline', connecting: 'connecting', live: 'live', error: 'error' } as const;
     setStatus('#st-whip', labels[state], state === 'live' ? 'on' : state === 'connecting' ? 'busy' : state === 'error' ? 'err' : '');
     $('#chip-live').hidden = state !== 'live';
-    btn.textContent = state === 'idle' || state === 'error' ? 'Go live' : 'End stream';
+    btn.textContent = state === 'idle' || state === 'error' ? tr('Go live') : tr('End stream');
     btn.classList.toggle('danger', state === 'live' || state === 'connecting');
-    if (state === 'live') toast('You are live!', 'ok');
+    if (state === 'live') toast(tr('You are live!'), 'ok');
     if (state === 'error' && detail) toast(detail, 'error', 7000);
   });
   btn.addEventListener('click', async () => {
@@ -28,9 +29,9 @@ export function bindOutputPanel(studio: Studio): void {
   });
 
   $('#btn-reset').addEventListener('click', () => {
-    if (!confirm('Reset all PIXELLOOM settings to defaults? Your keys in this tab are kept.')) return;
+    if (!confirm(tr('Reset all PIXELLOOM settings to defaults? Your keys in this tab are kept.'))) return;
     studio.store.reset();
-    toast('Settings reset', 'ok');
+    toast(tr('Settings reset'), 'ok');
   });
 
   window.addEventListener('beforeunload', (e) => {

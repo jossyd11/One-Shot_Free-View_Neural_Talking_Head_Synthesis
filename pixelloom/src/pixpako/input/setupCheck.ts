@@ -1,4 +1,5 @@
 import type { MotionProfile, MotionReading, MoveName } from './motion';
+import { tr } from '../../i18n';
 
 /** One prompt in the setup check. */
 export interface CheckStep {
@@ -16,24 +17,24 @@ export interface CheckStep {
 
 export const CHECK_STEPS: Readonly<Record<MotionProfile, readonly CheckStep[]>> = Object.freeze({
   stand: [
-    { id: 'still', prompt: 'Stand still', seconds: 3, expect: null, times: 0, forbid: ['Left', 'Right', 'Jump', 'Squat', 'Kick', 'Punch'] },
-    { id: 'right', prompt: 'Step to your right, then back', seconds: 4, expect: 'Right', times: 1, forbid: ['Left'] },
-    { id: 'left', prompt: 'Step to your left, then back', seconds: 4, expect: 'Left', times: 1, forbid: ['Right'] },
-    { id: 'jump', prompt: 'Jump twice', seconds: 5, expect: 'Jump', times: 2, forbid: ['Squat'] },
-    { id: 'squat', prompt: 'Squat and hold it', seconds: 4, expect: 'Squat', times: 1, forbid: ['Jump'] },
-    { id: 'kick', prompt: 'Raise a knee (or punch sideways)', seconds: 4, expect: 'Kick', times: 1, forbid: ['Jump'] },
-    { id: 'block', prompt: 'Hands up in front of your face', seconds: 3, expect: 'Block', times: 1, forbid: [] },
-    { id: 'dance', prompt: 'Both hands above your head', seconds: 3, expect: 'Dance', times: 1, forbid: [] },
+    { id: 'still', prompt: tr('Stand still'), seconds: 3, expect: null, times: 0, forbid: ['Left', 'Right', 'Jump', 'Squat', 'Kick', 'Punch'] },
+    { id: 'right', prompt: tr('Step to your right, then back'), seconds: 4, expect: 'Right', times: 1, forbid: ['Left'] },
+    { id: 'left', prompt: tr('Step to your left, then back'), seconds: 4, expect: 'Left', times: 1, forbid: ['Right'] },
+    { id: 'jump', prompt: tr('Jump twice'), seconds: 5, expect: 'Jump', times: 2, forbid: ['Squat'] },
+    { id: 'squat', prompt: tr('Squat and hold it'), seconds: 4, expect: 'Squat', times: 1, forbid: ['Jump'] },
+    { id: 'kick', prompt: tr('Raise a knee (or punch sideways)'), seconds: 4, expect: 'Kick', times: 1, forbid: ['Jump'] },
+    { id: 'block', prompt: tr('Hands up in front of your face'), seconds: 3, expect: 'Block', times: 1, forbid: [] },
+    { id: 'dance', prompt: tr('Both hands above your head'), seconds: 3, expect: 'Dance', times: 1, forbid: [] },
   ],
   seat: [
-    { id: 'still', prompt: 'Sit still', seconds: 3, expect: null, times: 0, forbid: ['Left', 'Right', 'Jump', 'Duck', 'Punch'] },
-    { id: 'right', prompt: 'Lean to your right, then back', seconds: 4, expect: 'Right', times: 1, forbid: ['Left'] },
-    { id: 'left', prompt: 'Lean to your left, then back', seconds: 4, expect: 'Left', times: 1, forbid: ['Right'] },
-    { id: 'jump', prompt: 'Raise one hand, twice', seconds: 5, expect: 'Jump', times: 2, forbid: [] },
-    { id: 'duck', prompt: 'Duck down and hold it', seconds: 4, expect: 'Duck', times: 1, forbid: [] },
-    { id: 'kick', prompt: 'Punch out to the side', seconds: 4, expect: 'Punch', times: 1, forbid: [] },
-    { id: 'block', prompt: 'Hands up in front of your face', seconds: 3, expect: 'Block', times: 1, forbid: [] },
-    { id: 'dance', prompt: 'Both hands above your head', seconds: 3, expect: 'Dance', times: 1, forbid: [] },
+    { id: 'still', prompt: tr('Sit still'), seconds: 3, expect: null, times: 0, forbid: ['Left', 'Right', 'Jump', 'Duck', 'Punch'] },
+    { id: 'right', prompt: tr('Lean to your right, then back'), seconds: 4, expect: 'Right', times: 1, forbid: ['Left'] },
+    { id: 'left', prompt: tr('Lean to your left, then back'), seconds: 4, expect: 'Left', times: 1, forbid: ['Right'] },
+    { id: 'jump', prompt: tr('Raise one hand, twice'), seconds: 5, expect: 'Jump', times: 2, forbid: [] },
+    { id: 'duck', prompt: tr('Duck down and hold it'), seconds: 4, expect: 'Duck', times: 1, forbid: [] },
+    { id: 'kick', prompt: tr('Punch out to the side'), seconds: 4, expect: 'Punch', times: 1, forbid: [] },
+    { id: 'block', prompt: tr('Hands up in front of your face'), seconds: 3, expect: 'Block', times: 1, forbid: [] },
+    { id: 'dance', prompt: tr('Both hands above your head'), seconds: 3, expect: 'Dance', times: 1, forbid: [] },
   ],
 });
 
@@ -124,7 +125,7 @@ export class SetupCheck {
     const done = this.index >= this.steps.length;
     const step = done ? null : this.steps[this.index]!;
     const left = step ? Math.max(0, step.seconds - Math.max(0, t - this.stepStart)) : 0;
-    return { index: this.index, step: t < this.stepStart && step ? { ...step, prompt: `Get ready: ${step.prompt.toLowerCase()}` } : step, left, results: this.results, done };
+    return { index: this.index, step: t < this.stepStart && step ? { ...step, prompt: tr("Get ready: {prompt}", { prompt: step.prompt }) } : step, left, results: this.results, done };
   }
 }
 
@@ -132,19 +133,19 @@ export class SetupCheck {
 export function adviceFor(results: readonly StepResult[]): string[] {
   const tips: string[] = [];
   const failed = (id: string): StepResult | undefined => results.find((r) => r.step.id === id && !r.passed);
-  if (failed('still')) tips.push('Moves were detected while you stood still: try lowering the sensitivity, or improve the lighting.');
-  if (failed('right') || failed('left')) tips.push('Sideways moves were missed: take a bigger step, or raise the sensitivity.');
+  if (failed('still')) tips.push(tr('Moves were detected while you stood still: try lowering the sensitivity, or improve the lighting.'));
+  if (failed('right') || failed('left')) tips.push(tr('Sideways moves were missed: take a bigger step, or raise the sensitivity.'));
   const jump = failed('jump');
   if (jump) {
     tips.push(
       jump.wrong.includes('Squat')
-        ? 'Your jumps were read as squats: jump a little quicker, with a smaller dip before take-off.'
-        : 'Jumps were missed: make sure your hips stay in view when you land, or raise the sensitivity.',
+        ? tr('Your jumps were read as squats: jump a little quicker, with a smaller dip before take-off.')
+        : tr('Jumps were missed: make sure your hips stay in view when you land, or raise the sensitivity.'),
     );
   }
-  if (failed('squat') || failed('duck')) tips.push('Squats were missed: bend a little lower and hold it for half a second.');
-  if (failed('kick')) tips.push('Kicks were missed: lift your knee to hip height, or punch straight out to the side.');
-  if (failed('block')) tips.push('Blocks were missed: keep both hands close together in front of your face.');
-  if (failed('dance')) tips.push('Dances were missed: raise both hands clearly above your head for half a second.');
+  if (failed('squat') || failed('duck')) tips.push(tr('Squats were missed: bend a little lower and hold it for half a second.'));
+  if (failed('kick')) tips.push(tr('Kicks were missed: lift your knee to hip height, or punch straight out to the side.'));
+  if (failed('block')) tips.push(tr('Blocks were missed: keep both hands close together in front of your face.'));
+  if (failed('dance')) tips.push(tr('Dances were missed: raise both hands clearly above your head for half a second.'));
   return tips;
 }

@@ -3,6 +3,7 @@ import { MotionClassifier, type ImagePoint, type MotionProfile, type MotionReadi
 import type { WorkerIn, WorkerOut } from './pose.worker';
 import { PoseRecorder, type PoseRecording } from './recording';
 import { SetupCheck, type CheckState } from './setupCheck';
+import { tr } from '../../i18n';
 
 const BONES: [number, number][] = [
   [11, 12], [11, 13], [13, 15], [12, 14], [14, 16],
@@ -170,12 +171,12 @@ export class MotionControl {
       const e = err as Error & { name?: string };
       const msg =
         e.name === 'NotAllowedError'
-          ? 'Camera permission was blocked. Allow it in the address bar and try again.'
+          ? tr('Camera permission was blocked. Allow it in the address bar and try again.')
           : e.name === 'NotFoundError' || e.name === 'OverconstrainedError'
-            ? 'No camera was found.'
+            ? tr('No camera was found.')
             : e.name === 'NotReadableError'
-              ? 'The camera is busy in another app. Close it and try again.'
-              : e.message || 'The camera could not start.';
+              ? tr('The camera is busy in another app. Close it and try again.')
+              : e.message || tr('The camera could not start.');
       this.set('error', msg);
     }
   }

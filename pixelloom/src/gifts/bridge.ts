@@ -1,6 +1,7 @@
 import type { ChatMessage, ChatSource, ChatSourceEvents, ConnectionState } from '../chat/types';
 import type { GiftEvent, GiftKind, GiftPlatform } from './types';
 import { clampCents, unitCents, type ValueTable } from './value';
+import { tr } from '../i18n';
 
 /**
  * The gift bridge: a WebSocket that local tools push events into. It is how TikTok LIVE (which
@@ -166,7 +167,7 @@ export class BridgeSource implements ChatSource {
 
   connect(): void {
     const url = validBridgeUrl(this.url);
-    if (!url) return this.set('error', 'Use ws://localhost:PORT for a tool on this computer, or a wss:// address.');
+    if (!url) return this.set('error', tr('Use ws://localhost:PORT for a tool on this computer, or a wss:// address.'));
     this.wanted = true;
     this.open(url);
   }
@@ -177,7 +178,7 @@ export class BridgeSource implements ChatSource {
     try {
       ws = new WebSocket(url);
     } catch (err) {
-      this.set('error', err instanceof Error ? err.message : 'Could not open the bridge.');
+      this.set('error', err instanceof Error ? err.message : tr('Could not open the bridge.'));
       return;
     }
     this.ws = ws;
@@ -196,7 +197,7 @@ export class BridgeSource implements ChatSource {
       this.ws = null;
       if (!this.wanted) return this.set('idle');
       const delay = Math.min(30_000, 1000 * 2 ** this.retry++);
-      this.set('connecting', `Bridge offline. Retrying in ${Math.round(delay / 1000)}s…`);
+      this.set('connecting', tr('Bridge offline. Retrying in {s}s…', { s: Math.round(delay / 1000) }));
       this.timer = setTimeout(() => this.open(url), delay);
     };
     ws.onerror = () => {

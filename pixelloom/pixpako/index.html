@@ -161,12 +161,12 @@
               <div class="pp-hero-title">
                 <span class="pp-kicker">PIXELLOOM presents</span>
                 <h1>PIX<b>PAKO</b></h1>
-                <p>13 live games you play with your <b>body</b>, <b>keyboard</b>, <b>touch</b> or a <b>controller</b>, while your <b>chat</b> plays along and <b>gifts</b> change the game.</p>
+                <p data-i18n-html="pp.headline">13 live games you play with your <b>body</b>, <b>keyboard</b>, <b>touch</b> or a <b>controller</b>, while your <b>chat</b> plays along and <b>gifts</b> change the game.</p>
               </div>
               <div class="pp-games" id="game-grid" role="list" aria-label="Choose a game"></div>
               <div class="pp-game-detail" id="game-detail" hidden></div>
               <div class="pp-levels" id="level-grid" role="list"></div>
-              <button class="btn primary xl pp-play" id="btn-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
+              <button class="btn primary xl pp-play" id="btn-play" type="button" data-i18n="Play (game)"><svg><use href="#i-play"/></svg>Play</button>
               <div class="pp-modes" role="group" aria-label="How do you want to play?">
                 <button class="pp-mode" type="button" data-mode="keys"><svg><use href="#i-key"/></svg><b>Keyboard</b><span>Arrows / WASD</span></button>
                 <button class="pp-mode" type="button" data-mode="touch"><svg><use href="#i-touch"/></svg><b>Touch</b><span>Swipes &amp; taps</span></button>
@@ -229,6 +229,7 @@
 
         <aside class="panel pp-panel" id="pp-panel" aria-label="PIXPAKO settings">
           <div class="pp-panel-body">
+            <label class="row stack pp-lang"><span>Language</span><select id="lang-select" aria-label="Interface language"></select></label>
             <h2>Camera control <span class="status" id="st-cam">off</span></h2>
             <label class="row"><span>Play with your body <small class="muted">(webcam)</small></span><span class="switch big"><input type="checkbox" id="cam-on" /><i></i></span></label>
             <div class="seg cols-2" id="seg-profile" aria-label="Camera control style">
@@ -272,7 +273,7 @@
               <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></span><span>Walk</span>
               <span><kbd>Shift</kbd></span><span>Run</span>
               <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd></span><span>Jump (hold for higher)</span>
-              <span><kbd>S</kbd> / <kbd>↓</kbd>, then jump</span><span>Power jump</span>
+              <span data-i18n-html="pp.keysPower"><kbd>S</kbd> / <kbd>↓</kbd>, then jump</span><span>Power jump</span>
               <span><kbd>J</kbd> / <kbd>F</kbd></span><span>Kick</span>
               <span><kbd>K</kbd> / <kbd>G</kbd></span><span>Block</span>
               <span><kbd>E</kbd></span><span>Dance</span>
@@ -286,7 +287,7 @@
               <input type="text" id="twitch-channel" placeholder="Twitch channel" autocomplete="off" spellcheck="false" aria-label="Twitch channel" />
               <button class="btn" id="btn-twitch" type="button">Connect</button>
             </div>
-            <p class="note">Read-only, no login. Viewers type <b>join</b>, then <b>r 5</b> or <b>l 3</b> to jump.</p>
+            <p class="note" data-i18n-html="pp.chatHowto">Read-only, no login. Viewers type <b>join</b>, then <b>r 5</b> or <b>l 3</b> to jump.</p>
             <label class="row stack"><span>Max players <output id="out-max" class="mono">20</output></span><input type="range" id="max-players" min="1" max="50" step="1" /></label>
             <label class="row stack"><span>Re-join wait after losing <output id="out-rejoin" class="mono">10 s</output></span><input type="range" id="rejoin" min="0" max="60" step="1" /></label>
             <label class="row"><span>PIXPAKO plays too <small class="muted">(off = chat-only party)</small></span><span class="switch"><input type="checkbox" id="hero-active" /><i></i></span></label>
@@ -352,7 +353,7 @@
 
             <h2>Stream</h2>
             <button class="btn wide" id="btn-clean" type="button"><svg><use href="#i-clean"/></svg>Clean view for OBS (C)</button>
-            <p class="note">For OBS, add a Browser Source with this page's address plus <span class="mono">?clean=1&amp;channel=yourchannel</span>: it starts on its own and lets chat play.</p>
+            <p class="note" data-i18n-html="pp.obsNote">For OBS, add a Browser Source with this page's address plus <span class="mono">?clean=1&amp;channel=yourchannel</span>: it starts on its own and lets chat play.</p>
 
             <h2>Character</h2>
             <p class="note">PIXPAKO is also in the studio's Avatar tab, where it can mirror your face and body live.</p>

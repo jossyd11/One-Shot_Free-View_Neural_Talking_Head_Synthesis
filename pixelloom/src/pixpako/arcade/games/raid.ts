@@ -2,6 +2,7 @@ import type { GiftResult } from '../../../gifts/GiftEngine';
 import { ArenaHero } from '../arenaHero';
 import { BaseGame, cleanName, clock, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BallModel, BossModel, HudModel, MarkerModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 const HALF = 12;
 const BOSS_X = 7;
@@ -30,14 +31,14 @@ interface Shot {
 export class RaidGame extends BaseGame {
   readonly info = {
     id: 'raid',
-    title: 'Krampus Raid',
-    genre: 'Co-op boss fight',
+    title: tr('Krampus Raid'),
+    genre: tr('Co-op boss fight'),
     icon: '👹',
     art: 'linear-gradient(135deg,#3b0d0d,#a61e4d 60%,#ff922b)',
-    pitch: 'Krampus stole the presents. Everyone fights him together.',
-    chat: '!hit to attack, !heal to help PIXPAKO',
-    gifts: 'Big strikes, freeze Krampus, finishing move',
-    controls: 'Kick: sword up close, snowball from range · Jump over ice waves · Block halves damage',
+    pitch: tr('Krampus stole the presents. Everyone fights him together.'),
+    chat: tr('!hit to attack, !heal to help PIXPAKO'),
+    gifts: tr('Big strikes, freeze Krampus, finishing move'),
+    controls: tr('Kick: sword up close, snowball from range · Jump over ice waves · Block halves damage'),
     weapons: true,
   };
 
@@ -78,7 +79,7 @@ export class RaidGame extends BaseGame {
     this.time = 0;
     this.damage.clear();
     this.running = true;
-    this.emit({ type: 'banner', title: 'Krampus appears!', sub: 'Chat: type !hit to attack', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Krampus appears!'), sub: tr('Chat: type !hit to attack'), tone: 'info' });
     this.sfx('boss');
   }
 
@@ -96,7 +97,7 @@ export class RaidGame extends BaseGame {
       this.shake(0.6);
       this.emit({ type: 'burst', x: BOSS_X, y: 2.5, kind: 'fireworks', size: 8 });
       const top = this.damage.top(3);
-      this.finish('Krampus defeated!', [`Time ${clock(this.time)}`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} damage`)], true);
+      this.finish(tr('Krampus defeated!'), [tr("Time {v}", { v: clock(this.time) }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} damage`)], true);
     }
   }
 
@@ -147,7 +148,7 @@ export class RaidGame extends BaseGame {
 
     if (!h.alive && this.running) {
       const top = this.damage.top(3);
-      this.finish('Krampus wins this time', [`Krampus had ${this.bossHp} HP left`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} damage`)], false);
+      this.finish(tr('Krampus wins this time'), [tr("Krampus had {bossHp} HP left", { bossHp: this.bossHp }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} damage`)], false);
     }
   }
 
@@ -227,7 +228,7 @@ export class RaidGame extends BaseGame {
           this.bossMax += HP_PER_RAIDER;
           this.bossHp += HP_PER_RAIDER;
         }
-        this.feed(`${name} joined the raid`);
+        this.feed(tr("{name} joined the raid", { name }));
       }
       if (cmd !== 'join' && this.running && this.hitCd.take(name, this.time)) {
         this.hitBoss(3 + Math.floor(this.rand() * 4), name, BOSS_X - 1 + this.rand() * 2, 3 + this.rand() * 1.5);
@@ -255,12 +256,12 @@ export class RaidGame extends BaseGame {
     if (tier >= 3 && this.phase !== 'dead') {
       this.frozen = 5;
       this.phase = 'frozen';
-      this.feed(`${name} froze Krampus solid!`, true);
+      this.feed(tr("{name} froze Krampus solid!", { name }), true);
       this.emit({ type: 'flash', color: 'rgba(120,200,255,0.35)', ms: 300 });
     }
     if (tier >= 4) {
       this.emit({ type: 'hitstop', ms: 300 });
-      this.emit({ type: 'banner', title: `${name}'s Avalanche!`, sub: 'PIXPAKO finisher', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}'s Avalanche!", { name }), sub: tr('PIXPAKO finisher'), tone: 'gold' });
       this.shake(0.8);
     }
     this.sfx(tier >= 2 ? 'crit' : 'hit');
@@ -294,16 +295,16 @@ export class RaidGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Time', value: clock(this.time) },
-        { label: 'Raiders', value: String(this.raiders.size) },
-        { label: 'Combo', value: String(this.combo) },
+        { label: tr('Time'), value: clock(this.time) },
+        { label: tr('Raiders'), value: String(this.raiders.size) },
+        { label: tr('Combo'), value: String(this.combo) },
       ],
       bars: [
-        { label: 'Krampus', value: this.bossHp / this.bossMax, color: 'linear-gradient(90deg,#ff4d4f,#ff922b)', right: `${this.bossHp} / ${this.bossMax}` },
-        { label: 'PIXPAKO', value: this.hero.hp / this.hero.maxHp, color: 'linear-gradient(90deg,#69db7c,#38d9a9)', right: this.hero.shield > 0 ? 'Shield' : `${this.hero.hp}` },
+        { label: tr('Krampus'), value: this.bossHp / this.bossMax, color: 'linear-gradient(90deg,#ff4d4f,#ff922b)', right: `${this.bossHp} / ${this.bossMax}` },
+        { label: 'PIXPAKO', value: this.hero.hp / this.hero.maxHp, color: 'linear-gradient(90deg,#69db7c,#38d9a9)', right: this.hero.shield > 0 ? tr('Shield') : `${this.hero.hp}` },
       ],
-      board: { title: 'Damage', rows: this.damage.top(5).map((t) => ({ name: t.name, value: String(t.value), highlight: t.name === 'PIXPAKO' })) },
-      chatHint: 'Chat: !hit to attack Krampus · !heal to help PIXPAKO',
+      board: { title: tr('Damage'), rows: this.damage.top(5).map((t) => ({ name: t.name, value: String(t.value), highlight: t.name === 'PIXPAKO' })) },
+      chatHint: tr('Chat: !hit to attack Krampus · !heal to help PIXPAKO'),
     };
   }
 }

@@ -2,6 +2,7 @@ import type { GiftResult } from '../../../gifts/GiftEngine';
 import type { MonsterKind } from '../../core/types';
 import { BaseGame, cleanName, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BallModel, BoxModel, HudModel, RenderModel, SpriteModel } from '../types';
+import { tr } from '../../../i18n';
 
 export const COLS = 12;
 export const ROWS = 7;
@@ -14,9 +15,9 @@ const PATH_SET = new Set(PATH.map(([c, r]) => `${c},${r}`));
 
 export type TowerKind = 'snow' | 'ice' | 'cannon';
 export const TOWERS: Readonly<Record<TowerKind, { cost: number; range: number; rate: number; dmg: number; color: string; label: string }>> = Object.freeze({
-  snow: { cost: 50, range: 2.6, rate: 1.1, dmg: 6, color: '#e7f5ff', label: 'Snow' },
-  ice: { cost: 60, range: 2.2, rate: 0.9, dmg: 2, color: '#74c0fc', label: 'Ice' },
-  cannon: { cost: 90, range: 2.9, rate: 0.45, dmg: 12, color: '#fa5252', label: 'Cannon' },
+  snow: { cost: 50, range: 2.6, rate: 1.1, dmg: 6, color: '#e7f5ff', label: tr('Snow') },
+  ice: { cost: 60, range: 2.2, rate: 0.9, dmg: 2, color: '#74c0fc', label: tr('Ice') },
+  cannon: { cost: 90, range: 2.9, rate: 0.45, dmg: 12, color: '#fa5252', label: tr('Cannon') },
 });
 
 interface Tower {
@@ -83,14 +84,14 @@ function along(d: number): { x: number; z: number } {
 export class FortGame extends BaseGame {
   readonly info = {
     id: 'fort',
-    title: 'Fort Frost',
-    genre: 'Tower defence',
+    title: tr('Fort Frost'),
+    genre: tr('Tower defence'),
     icon: '🏰',
     art: 'linear-gradient(135deg,#343a40,#74c0fc 55%,#e7f5ff)',
-    pitch: 'Chat builds the towers. PIXPAKO holds the line.',
-    chat: '!build c3 snow / ice / cannon, !upgrade c3',
-    gifts: 'Gold, snow airstrikes, freeze, avalanche',
-    controls: 'Move (left / right, jump = up, crouch = down) · kick fires the blaster',
+    pitch: tr('Chat builds the towers. PIXPAKO holds the line.'),
+    chat: tr('!build c3 snow / ice / cannon, !upgrade c3'),
+    gifts: tr('Gold, snow airstrikes, freeze, avalanche'),
+    controls: tr('Move (left / right, jump = up, crouch = down) · kick fires the blaster'),
     weapons: true,
   };
 
@@ -127,7 +128,7 @@ export class FortGame extends BaseGame {
     this.builders.clear();
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: 'Fort Frost', sub: 'Chat: !build c3 snow', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Fort Frost'), sub: tr('Chat: !build c3 snow'), tone: 'info' });
   }
 
   canBuild(col: number, row: number): boolean {
@@ -155,7 +156,7 @@ export class FortGame extends BaseGame {
     this.gold -= cost;
     t.level++;
     this.builders.add(owner, 1);
-    this.popup(cx(col), 1.8, `Level ${t.level}!`, 'gold', cz(row));
+    this.popup(cx(col), 1.8, tr("Level {level}!", { level: t.level }), 'gold', cz(row));
     this.sfx('build');
     return true;
   }
@@ -166,7 +167,7 @@ export class FortGame extends BaseGame {
     const kinds: MonsterKind[] = this.wave < 3 ? ['goblin', 'mushroom'] : ['goblin', 'mushroom', 'skeleton', 'eye'];
     for (let i = 0; i < n; i++) this.toSpawn.push({ kind: kinds[Math.floor(this.rand() * kinds.length)]!, boss: false });
     if (this.wave % 5 === 0) this.toSpawn.push({ kind: 'skeleton', boss: true });
-    this.emit({ type: 'banner', title: `Wave ${this.wave}`, sub: this.wave % 5 === 0 ? 'A boss is coming!' : `${n} monsters`, tone: 'info' });
+    this.emit({ type: 'banner', title: tr("Wave {wave}", { wave: this.wave }), sub: this.wave % 5 === 0 ? tr('A boss is coming!') : `${n} monsters`, tone: 'info' });
     this.sfx('boss');
   }
 
@@ -262,7 +263,7 @@ export class FortGame extends BaseGame {
     if (this.fortHp <= 0) {
       this.fortHp = 0;
       const top = this.builders.top(3);
-      this.finish(`The fort fell on wave ${this.wave}`, [`${this.kills} monsters stopped`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} builds`)], this.wave >= 6);
+      this.finish(tr("The fort fell on wave {wave}", { wave: this.wave }), [tr("{kills} monsters stopped", { kills: this.kills }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} builds`)], this.wave >= 6);
     }
   }
 
@@ -312,8 +313,8 @@ export class FortGame extends BaseGame {
       if (!cell) return true;
       if (!this.running || !this.cd.take(name, this.time)) return true;
       const r = this.build(cell.col, cell.row, kind, name);
-      if (r === 'gold') this.popup(cx(cell.col), 1.5, `Need ${TOWERS[kind].cost}g`, 'bad', cz(cell.row));
-      else if (r === 'blocked') this.popup(cx(cell.col), 1.5, `${cellName(cell.col, cell.row)} is taken`, 'bad', cz(cell.row));
+      if (r === 'gold') this.popup(cx(cell.col), 1.5, tr("Need {v}g", { v: TOWERS[kind].cost }), 'bad', cz(cell.row));
+      else if (r === 'blocked') this.popup(cx(cell.col), 1.5, tr("{v} is taken", { v: cellName(cell.col, cell.row) }), 'bad', cz(cell.row));
       return true;
     }
     if (cmd === 'upgrade') {
@@ -340,7 +341,7 @@ export class FortGame extends BaseGame {
       this.shake(0.4);
     }
     if (t >= 3) for (const e of this.enemies) e.frozen = 6;
-    this.emit({ type: 'banner', title: t >= 4 ? `${name}: AVALANCHE!` : t >= 2 ? `${name}: snow airstrike!` : `${name} sent gold`, sub: `+${gold} gold`, tone: 'gold' });
+    this.emit({ type: 'banner', title: t >= 4 ? tr("{name}: AVALANCHE!", { name }) : t >= 2 ? tr("{name}: snow airstrike!", { name }) : tr("{name} sent gold", { name }), sub: tr("+{gold} gold", { gold }), tone: 'gold' });
     this.sfx('coin');
   }
 
@@ -358,10 +359,10 @@ export class FortGame extends BaseGame {
       boxes.push({ id: `t${t.col},${t.row}`, x: cx(t.col), y: 0.35 + t.level * 0.15, z: cz(t.row), w: 0.7, h: 0.7 + t.level * 0.3, d: 0.7, color: def.color, glow: t.cd > 0.6 / def.rate ? 0.6 : 0.15, label: t.level > 1 ? `${def.label} ${t.level}` : undefined, labelClass: 'pp-coord' });
     }
     const end = PATH.at(-1)!;
-    boxes.push({ id: 'fort', x: cx(end[0]) + 0.9, y: 0.9, z: cz(end[1]), w: 1, h: 1.8, d: 1.6, color: '#868e96', glow: this.fortHp < 6 ? 0.6 : 0.1, label: `Fort ${this.fortHp}♥` });
+    boxes.push({ id: 'fort', x: cx(end[0]) + 0.9, y: 0.9, z: cz(end[1]), w: 1, h: 1.8, d: 1.6, color: '#868e96', glow: this.fortHp < 6 ? 0.6 : 0.1, label: tr("Fort {fortHp}♥", { fortHp: this.fortHp }) });
     const sprites: SpriteModel[] = this.enemies.map((e) => {
       const p = along(e.d);
-      return { id: `e${e.id}`, kind: e.kind, x: p.x, y: e.kind === 'eye' ? 0.5 : 0, z: p.z, dir: 1, alive: e.hp > 0, downFor: e.downFor, scale: e.boss ? 0.8 : 0.45, flash: e.frozen > 0 ? 1 : 0, label: e.boss ? `BOSS ${Math.max(0, Math.round((e.hp / e.max) * 100))}%` : undefined };
+      return { id: `e${e.id}`, kind: e.kind, x: p.x, y: e.kind === 'eye' ? 0.5 : 0, z: p.z, dir: 1, alive: e.hp > 0, downFor: e.downFor, scale: e.boss ? 0.8 : 0.45, flash: e.frozen > 0 ? 1 : 0, label: e.boss ? tr("BOSS {v}%", { v: Math.max(0, Math.round((e.hp / e.max) * 100)) }) : undefined };
     });
     const balls: BallModel[] = this.shots.map((s) => ({ id: `s${s.id}`, x: s.x + (s.tx - s.x) * s.t, y: 0.6 + Math.sin(s.t * Math.PI) * (s.splash ? 1.2 : 0.3), z: s.z + (s.tz - s.z) * s.t, r: s.splash ? 0.16 : 0.1, color: s.slow ? '#74c0fc' : s.splash ? '#343a40' : '#ffffff' }));
     return {
@@ -377,15 +378,15 @@ export class FortGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Wave', value: String(this.wave) },
-        { label: 'Gold', value: `${this.gold}g` },
-        { label: 'Fort', value: `${this.fortHp}♥` },
-        { label: 'Towers', value: String(this.towers.length) },
+        { label: tr('Wave'), value: String(this.wave) },
+        { label: tr('Gold'), value: `${this.gold}g` },
+        { label: tr('Fort'), value: `${this.fortHp}♥` },
+        { label: tr('Towers'), value: String(this.towers.length) },
       ],
-      bars: [{ label: 'Fort', value: this.fortHp / 20, color: 'linear-gradient(90deg,#fa5252,#74c0fc)', right: `${this.fortHp}/20` }],
-      board: { title: 'Builders', rows: this.builders.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      center: this.wave === 0 ? { title: 'Build towers before the first wave!', sub: 'snow 50g · ice 60g (slows) · cannon 90g (splash)' } : null,
-      chatHint: 'Chat: !build c3 snow / ice / cannon · !upgrade c3',
+      bars: [{ label: tr('Fort'), value: this.fortHp / 20, color: 'linear-gradient(90deg,#fa5252,#74c0fc)', right: `${this.fortHp}/20` }],
+      board: { title: tr('Builders'), rows: this.builders.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      center: this.wave === 0 ? { title: tr('Build towers before the first wave!'), sub: tr('snow 50g · ice 60g (slows) · cannon 90g (splash)') } : null,
+      chatHint: tr('Chat: !build c3 snow / ice / cannon · !upgrade c3'),
     };
   }
 }

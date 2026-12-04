@@ -37,6 +37,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | **Vibes** | Teach the avatar how to react to music: mark songs yes or no for a vibe ("My jam", "Hype", "Chill"…). PIXELLOOM learns the sound with Google's YAMNet audio embeddings and a small on-device classifier, then detects the vibe in any song, including mid-song. It reacts with a dance style, intensity, dancing always or never, a gesture, an emotion and a spoken line, and also tells the AI co-host. |
 | **UX** | Monochrome white-and-black theme with a dark mode (top-bar toggle, `T`, or Output → Appearance: Light / Dark / System), applied before first paint. Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. Stream overlays stay the same in both themes. |
 | **App & reliability** | Installable on phones and desktops (manifest, icons, an Install button where the browser offers it). Pages you've opened once also open offline, with the characters you've loaded. A graphics reset (common on phones) pauses the game and recovers on its own. Unexpected errors show one calm message instead of a broken page, and links shared on social media show a preview card. See [Install, offline and reliability](#install-offline-and-reliability). |
+| **Languages** | English, Spanish, Portuguese (Brazil), French and German for both pages, picked from the browser's language and switchable in settings. See [Languages](#languages). |
 
 ### Shortcuts
 
@@ -115,12 +116,20 @@ PIXPAKO is a 2.5D platformer at `/pixpako/`, linked from the studio's top bar. I
 
 | | Keyboard (Windows, macOS, Linux) | Touch (iOS, iPadOS, Android) | Controller (Xbox, PlayStation, Switch Pro) | Camera, standing | Camera, seated |
 | --- | --- | --- | --- | --- | --- |
-| Walk / run | ← → or A D, hold Shift to run | Hold the left or right side, drag further to run; or swipe ← → | Left stick or D-pad; full tilt, X or RT to run | Step left or right, further to run | Lean |
+| Walk / run | ← → or A D, hold Shift to run | Hold the left or right side, drag further to run; or swipe ← → | Left stick (a gentle push creeps, most of the way walks, full tilt runs) or D-pad; X or RT also run | Step left or right, further to run | Lean |
 | Jump | Space / W / ↑ (hold for higher) | Swipe ↑ (↖ ↗ to steer) | A / ✕ (hold for higher) | Jump | Raise one hand |
 | Power jump (1-10) | Hold S / ↓, then jump | Hold the middle, then release | Stick or D-pad down, then A | Squat, then jump | Duck, then raise a hand |
 | Kick | J / F (or land on a monster) | Tap | B / ○ | Raise a knee or punch sideways | Punch sideways |
 | Block | K / G | Swipe ↓ and hold | RB / LB | Hands in front of your face | Same |
 | Dance | E | Two-finger tap | Y / △ | Both hands over your head | Same |
+
+**Game feel.** The hero's movement follows what current platformers do (`src/pixpako/core/hero.ts`):
+- **Forgiving timing:** coyote time (0.1 s to jump after leaving a ledge), a 0.14 s jump buffer, and a 0.15 s kick buffer, so a press just before landing or just before the last kick ends still counts.
+- **Variable jumps:** let go early for a short hop. Falling is heavier than rising, and a held jump hangs briefly at the top for more air control.
+- **Snappy turns:** reversing on the ground uses acceleration plus braking.
+- **No ghost inputs:** a button held through a knock-back, or the press that starts or resumes the game (A, Enter, a tap), never jumps or kicks by itself. It has to be let go first.
+- **Keyboard:** when left and right are both held, the last one pressed wins (no dead stop), and keys are released if the tab loses focus, so nothing sticks.
+- **Touch:** taps on the pause button and other on-screen buttons never count as kicks. On Android phones, hits, power jumps and falls give a short vibration (switch off under Touch & keyboard).
 
 **Controllers** use the browser Gamepad API with the standard mapping, over USB or Bluetooth, and several can be connected at once:
 - **Menus:** A confirms, B goes back, Start pauses, and the D-pad or stick picks a level.
@@ -232,6 +241,14 @@ The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one 
 **OBS.** `/pixpako/?game=raid&clean=1&channel=yourchannel` starts a game straight away without the menu. Game ids: `raid`, `showdown`, `blaster`, `fort`, `tug`, `tower`, `danceoff`, `derby`, `quiz`, `breaker`, `sokoban`, `workshop`.
 
 **How it's built.** Each game is a pure-logic class in `src/pixpako/arcade/games/` that steps at a fixed 120 Hz and returns a render model (actors, boxes, balls, sprites, markers), a HUD model and events (banners, bursts, sounds, rumble, screen shake). One shared renderer (`render/ArcadeView.ts`) and one HUD (`ui/arcadeHud.ts`) draw every game, so the games stay small and testable without a browser (`tests/arcade/arcade.test.ts`). Weapons are small procedural models (`render/props.ts`) attached to the character's right hand.
+
+## Languages
+
+Both pages are available in English, Español, Português (Brasil), Français and Deutsch.
+- **Choosing:** the first visit follows the browser's language. The choice is saved, shared by both pages, and can be changed under Output → Appearance in the studio or at the top of the PIXPAKO settings (the page reloads, settings are kept).
+- **How it works (`src/i18n/`):** English text is the key, gettext-style. At startup, before any other code runs, the page's text and labels are swapped for the chosen language, and code calls `tr('Downloading {name}…', { name })`. Only the chosen language's file is downloaded (about 24 kB gzipped), and anything without a translation stays in English.
+- **Kept as they are:** chat commands (`!join`, `r 5`…), brand and character names, platform terms, the 60 quiz questions (English only for now), and the AI co-host's prompts.
+- **Checks:** `tests/i18n/i18n.test.ts` collects every string on both pages and every `tr()` call, and fails if a language is missing one, has a stale entry, or changes a `{placeholder}` or HTML tag. To add a language, add a dictionary file and a line in `LANGUAGES`; the test lists what to translate.
 
 ## Install, offline and reliability
 

@@ -6,6 +6,7 @@ import type { ArcadeEvent, ArcadeGame, ArcadeInput } from '../arcade/types';
 import type { Sfx } from '../audio/sfx';
 import { ArcadeView } from '../render/ArcadeView';
 import { ArcadeHud } from './arcadeHud';
+import { tr } from '../../i18n';
 
 export const ADVENTURE = 'adventure';
 const STEP = 1 / 120;
@@ -53,7 +54,7 @@ export class ArcadeMode {
   renderPicker(onPick: (id: string) => void): void {
     const esc = this.d.escapeHtml;
     const cards = [
-      { id: ADVENTURE, icon: '🎅', title: 'Adventure', genre: 'Platformer · 4 levels', art: 'linear-gradient(135deg,#343a40,#868e96 55%,#e9ecef)', weapons: false },
+      { id: ADVENTURE, icon: '🎅', title: tr('Adventure'), genre: tr('Platformer · 4 levels'), art: 'linear-gradient(135deg,#343a40,#868e96 55%,#e9ecef)', weapons: false },
       ...ARCADE.map((g) => ({ id: g.info.id, icon: g.info.icon, title: g.info.title, genre: g.info.genre, art: g.info.art, weapons: g.info.weapons })),
     ];
     const grid = $('#game-grid');
@@ -61,7 +62,7 @@ export class ArcadeMode {
       .map(
         (c) => `<button type="button" class="pp-game${c.id === this.selected ? ' active' : ''}" data-game="${esc(c.id)}" style="--art:${c.art}">
           <span class="pp-game-icon" aria-hidden="true">${c.icon}</span>
-          <b>${esc(c.title)}</b><span>${esc(c.genre)}</span>${c.weapons ? '<em>Weapons</em>' : ''}
+          <b>${esc(c.title)}</b><span>${esc(c.genre)}</span>${c.weapons ? `<em>${esc(tr('Weapons'))}</em>` : ''}
         </button>`,
       )
       .join('');
@@ -80,9 +81,9 @@ export class ArcadeMode {
       const i = g.info;
       detail.innerHTML = `<p class="pp-pitch">${esc(i.pitch)}</p>
         <div class="pp-detail-rows">
-          <div><i>You</i><span>${esc(i.controls)}</span></div>
-          <div><i>Chat</i><span>${esc(i.chat)}</span></div>
-          <div><i>Gifts</i><span>${esc(i.gifts)}</span></div>
+          <div><i>${esc(tr('You'))}</i><span>${esc(i.controls)}</span></div>
+          <div><i>${esc(tr('Chat'))}</i><span>${esc(i.chat)}</span></div>
+          <div><i>${esc(tr('Gifts'))}</i><span>${esc(i.gifts)}</span></div>
         </div>`;
     }
   }

@@ -1,6 +1,7 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, Scores } from '../base';
 import type { ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 /** Levels: # wall, . target, $ present, * present on target, @ PIXPAKO, + PIXPAKO on target. */
 export const SOKO_LEVELS: readonly string[][] = [
@@ -17,7 +18,7 @@ export const SOKO_LEVELS: readonly string[][] = [
 export type Dir = 'u' | 'd' | 'l' | 'r';
 const D: Record<Dir, [number, number]> = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] };
 const DIRS: Dir[] = ['u', 'd', 'l', 'r'];
-const NAMES: Record<Dir, string> = { u: 'up', d: 'down', l: 'left', r: 'right' };
+const NAMES: Record<Dir, string> = { u: tr('up'), d: tr('down'), l: tr('left'), r: tr('right') };
 
 export interface SokoState {
   w: number;
@@ -107,14 +108,14 @@ const VOTE_EVERY = 2.5;
 export class SokobanGame extends BaseGame {
   readonly info = {
     id: 'sokoban',
-    title: 'Present Push',
-    genre: 'Puzzle',
+    title: tr('Present Push'),
+    genre: tr('Puzzle'),
     icon: '🧩',
     art: 'linear-gradient(135deg,#5c940d,#a9e34b 55%,#fff9db)',
-    pitch: 'Push the presents onto the stars. Chat votes moves too.',
-    chat: 'Vote moves: u, d, l, r',
-    gifts: 'Hints, auto-moves, extra undos, skip a level',
-    controls: 'Left / right, jump = up, crouch = down, block = undo, dance = restart',
+    pitch: tr('Push the presents onto the stars. Chat votes moves too.'),
+    chat: tr('Vote moves: u, d, l, r'),
+    gifts: tr('Hints, auto-moves, extra undos, skip a level'),
+    controls: tr('Left / right, jump = up, crouch = down, block = undo, dance = restart'),
     weapons: false,
   };
 
@@ -146,7 +147,7 @@ export class SokobanGame extends BaseGame {
     this.time = 0;
     this.running = true;
     this.loadLevel(0);
-    this.emit({ type: 'banner', title: 'Present Push', sub: 'Chat: vote u, d, l or r', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Present Push'), sub: tr('Chat: vote u, d, l or r'), tone: 'info' });
   }
 
   loadLevel(i: number): void {
@@ -190,7 +191,7 @@ export class SokobanGame extends BaseGame {
     if (solvedState(n)) {
       this.solvedT = 0;
       this.solvers.add(by, 3);
-      this.emit({ type: 'banner', title: `Level ${this.level + 1} solved!`, sub: `${this.moves} moves`, tone: 'win' });
+      this.emit({ type: 'banner', title: tr("Level {v} solved!", { v: this.level + 1 }), sub: `${this.moves} moves`, tone: 'win' });
       this.emit({ type: 'burst', x: 0, y: 2, kind: 'fireworks', size: 5 });
       this.sfx('win');
     }
@@ -219,7 +220,7 @@ export class SokobanGame extends BaseGame {
       if (this.solvedT > 2.5) {
         if (this.level + 1 >= SOKO_LEVELS.length) {
           const top = this.solvers.top(3);
-          this.finish('Every present delivered!', [`${SOKO_LEVELS.length} puzzles solved`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} points`)], true);
+          this.finish(tr('Every present delivered!'), [tr("{n} puzzles solved", { n: SOKO_LEVELS.length }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} points`)], true);
           return;
         }
         this.loadLevel(this.level + 1);
@@ -249,7 +250,7 @@ export class SokobanGame extends BaseGame {
     // Gift auto-moves play from the solver, one step at a time.
     if (this.autoMoves > 0 && (this.autoT -= dt) <= 0) {
       const path = solve(this.state, 60_000);
-      if (path?.length) this.move(path[0]!, 'Gift');
+      if (path?.length) this.move(path[0]!, tr('Gift'));
       this.autoMoves = path?.length ? this.autoMoves - 1 : 0;
       this.autoT = 0.3;
     }
@@ -263,7 +264,7 @@ export class SokobanGame extends BaseGame {
         const voters = [...this.votes[best[0]]];
         if (this.move(best[0], voters[0] ?? 'chat')) {
           for (const v of voters) this.solvers.add(v, 1);
-          this.feed(`Chat moved ${NAMES[best[0]]} (${best[1]} vote${best[1] === 1 ? '' : 's'})`);
+          this.feed(best[1] === 1 ? tr('Chat moved {dir} (1 vote)', { dir: NAMES[best[0]] }) : tr('Chat moved {dir} ({n} votes)', { dir: NAMES[best[0]], n: best[1] }));
         }
       }
       this.streamerMoved = false;
@@ -286,7 +287,7 @@ export class SokobanGame extends BaseGame {
     const name = cleanName(r.gift.user);
     const t = r.tierIndex;
     if (t >= 4 && this.solvedT < 0) {
-      this.emit({ type: 'banner', title: `${name} skipped the level!`, tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name} skipped the level!", { name }), tone: 'gold' });
       this.solvers.add(name, 5);
       this.solvedT = 0;
       return;
@@ -295,7 +296,7 @@ export class SokobanGame extends BaseGame {
     if (t >= 3) this.autoMoves = Math.min(path.length, 10);
     else this.hint = path.slice(0, [1, 3, 6][t] ?? 1);
     this.solvers.add(name, 2);
-    this.emit({ type: 'banner', title: t >= 3 ? `${name}: autopilot x10` : `${name}: hint`, sub: this.hint.length ? this.hint.map((d) => NAMES[d]).join(' → ') : undefined, tone: 'gold' });
+    this.emit({ type: 'banner', title: t >= 3 ? tr("{name}: autopilot x10", { name }) : tr("{name}: hint", { name }), sub: this.hint.length ? this.hint.map((d) => NAMES[d]).join(' → ') : undefined, tone: 'gold' });
     this.sfx('coin');
   }
 
@@ -340,17 +341,17 @@ export class SokobanGame extends BaseGame {
   }
 
   hud(): HudModel {
-    const votes = DIRS.map((d) => ({ name: `Vote ${NAMES[d]}`, value: String(this.votes[d].size), highlight: this.votes[d].size > 0 })).filter((v) => v.highlight);
+    const votes = DIRS.map((d) => ({ name: tr("Vote {v}", { v: NAMES[d] }), value: String(this.votes[d].size), highlight: this.votes[d].size > 0 })).filter((v) => v.highlight);
     const done = [...this.state.boxes].filter((b) => this.state.targets.has(b)).length;
     return {
       stats: [
-        { label: 'Puzzle', value: `${this.level + 1}/${SOKO_LEVELS.length}` },
-        { label: 'Moves', value: String(this.moves) },
-        { label: 'Presents', value: `${done}/${this.state.boxes.size}` },
+        { label: tr('Puzzle'), value: `${this.level + 1}/${SOKO_LEVELS.length}` },
+        { label: tr('Moves'), value: String(this.moves) },
+        { label: tr('Presents'), value: `${done}/${this.state.boxes.size}` },
       ],
-      bars: [{ label: 'Next chat move', value: this.voteT / VOTE_EVERY, color: 'linear-gradient(90deg,#a9e34b,#5c940d)' }],
-      board: { title: votes.length ? 'Votes' : 'Puzzle solvers', rows: votes.length ? votes : this.solvers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      chatHint: 'Chat: vote moves with u, d, l or r',
+      bars: [{ label: tr('Next chat move'), value: this.voteT / VOTE_EVERY, color: 'linear-gradient(90deg,#a9e34b,#5c940d)' }],
+      board: { title: votes.length ? tr('Votes') : tr('Puzzle solvers'), rows: votes.length ? votes : this.solvers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      chatHint: tr('Chat: vote moves with u, d, l or r'),
     };
   }
 }

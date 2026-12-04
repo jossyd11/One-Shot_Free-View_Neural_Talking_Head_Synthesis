@@ -1,14 +1,15 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, command, Cooldowns, Scores } from '../base';
 import type { ActorModel, ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 export type MachineId = 'elves' | 'belt' | 'press' | 'sleigh';
 
 export const MACHINES: Readonly<Record<MachineId, { name: string; base: number; growth: number; x: number; color: string; desc: string }>> = Object.freeze({
-  elves: { name: 'Elves', base: 15, growth: 1.15, x: -6, color: '#2f9e44', desc: '+0.5 toys/s each' },
-  belt: { name: 'Conveyor', base: 100, growth: 1.6, x: -2, color: '#1971c2', desc: 'x1.25 production per level' },
-  press: { name: 'Toy press', base: 400, growth: 1.8, x: 2, color: '#e8590c', desc: '+3 toys per hammer hit per level' },
-  sleigh: { name: 'Sleigh', base: 2500, growth: 2.2, x: 6, color: '#c92a2a', desc: 'x2 everything per level' },
+  elves: { name: tr('Elves'), base: 15, growth: 1.15, x: -6, color: '#2f9e44', desc: tr('+0.5 toys/s each') },
+  belt: { name: tr('Conveyor'), base: 100, growth: 1.6, x: -2, color: '#1971c2', desc: tr('x1.25 production per level') },
+  press: { name: tr('Toy press'), base: 400, growth: 1.8, x: 2, color: '#e8590c', desc: tr('+3 toys per hammer hit per level') },
+  sleigh: { name: tr('Sleigh'), base: 2500, growth: 2.2, x: 6, color: '#c92a2a', desc: tr('x2 everything per level') },
 });
 const ORDER: MachineId[] = ['elves', 'belt', 'press', 'sleigh'];
 const SEASON_GOAL = 25_000;
@@ -51,14 +52,14 @@ export function parseWorkshop(raw: unknown): WorkshopSave {
 export class WorkshopGame extends BaseGame {
   readonly info = {
     id: 'workshop',
-    title: "Pako's Workshop",
-    genre: 'Idle builder (saved)',
+    title: tr("Pako's Workshop"),
+    genre: tr('Idle builder (saved)'),
     icon: '🏭',
     art: 'linear-gradient(135deg,#2b8a3e,#69db7c 50%,#fff3bf)',
-    pitch: 'Build the toy factory together. Progress carries over between streams.',
-    chat: '!work to build toys, !vote elves / belt / press / sleigh',
-    gifts: 'Rushes (x2 to x5) and elves for everyone',
-    controls: 'Kick to hammer · walk to a machine and jump to buy it',
+    pitch: tr('Build the toy factory together. Progress carries over between streams.'),
+    chat: tr('!work to build toys, !vote elves / belt / press / sleigh'),
+    gifts: tr('Rushes (x2 to x5) and elves for everyone'),
+    controls: tr('Kick to hammer · walk to a machine and jump to buy it'),
     weapons: false,
   };
 
@@ -99,7 +100,7 @@ export class WorkshopGame extends BaseGame {
   restart(): void {
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: `Pako's Workshop · season ${this.save.season}`, sub: 'Chat: !work to make toys', tone: 'info' });
+    this.emit({ type: 'banner', title: tr("Pako's Workshop · season {season}", { season: this.save.season }), sub: tr('Chat: !work to make toys'), tone: 'info' });
   }
 
   cost(m: MachineId): number {
@@ -124,7 +125,7 @@ export class WorkshopGame extends BaseGame {
     const next = MILESTONES[this.milestone];
     if (next !== undefined && this.save.toys >= next) {
       this.milestone++;
-      this.emit({ type: 'banner', title: `${next.toLocaleString('en-US')} toys!`, sub: 'The workshop is booming', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{v} toys!", { v: next.toLocaleString('en-US') }), sub: tr('The workshop is booming'), tone: 'gold' });
       this.emit({ type: 'burst', x: 0, y: 4, kind: 'fireworks', size: 5 });
       this.sfx('win');
     }
@@ -132,7 +133,7 @@ export class WorkshopGame extends BaseGame {
       this.save.seasonToys = 0;
       this.save.season++;
       const top = this.workers.top(3);
-      this.emit({ type: 'banner', title: `Season ${this.save.season - 1} complete!`, sub: top[0] ? `Head Elf: ${top[0].name}` : 'Every toy delivered', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("Season {v} complete!", { v: this.save.season - 1 }), sub: top[0] ? tr("Head Elf: {v}", { v: top[0].name }) : tr('Every toy delivered'), tone: 'gold' });
       this.emit({ type: 'burst', x: 0, y: 4, kind: 'fireworks', size: 8 });
     }
   }
@@ -147,7 +148,7 @@ export class WorkshopGame extends BaseGame {
     this.popup(MACHINES[m].x, 3.2, `${MACHINES[m].name} ${this.save.levels[m]}`, 'gold');
     this.emit({ type: 'burst', x: MACHINES[m].x, y: 1.5, kind: 'sparkle', color: MACHINES[m].color });
     this.sfx('build');
-    this.feed(`${by} bought ${MACHINES[m].name} (level ${this.save.levels[m]})`);
+    this.feed(tr("{by} bought {v} (level {v2})", { by, v: MACHINES[m].name, v2: this.save.levels[m] }));
     this.persist();
     return true;
   }
@@ -167,7 +168,7 @@ export class WorkshopGame extends BaseGame {
     }
     if (c.jump && !this.prev.jump) {
       const near = ORDER.find((m) => Math.abs(MACHINES[m].x - this.heroX) < 1.4);
-      if (near && !this.buy(near)) this.popup(MACHINES[near].x, 3, `Needs ${fmt(this.cost(near))} toys`, 'bad');
+      if (near && !this.buy(near)) this.popup(MACHINES[near].x, 3, tr("Needs {v} toys", { v: fmt(this.cost(near)) }), 'bad');
     }
     this.prev = { kick: c.kick, jump: c.jump };
     if (this.rush > 0) this.rush -= dt;
@@ -229,7 +230,7 @@ export class WorkshopGame extends BaseGame {
     }
     if (elves) this.save.levels.elves += elves;
     this.workers.add(name, 50 * (t + 1));
-    this.emit({ type: 'banner', title: t >= 4 ? `Santa's visit from ${name}!` : `${name} sent a rush!`, sub: [secs ? `x${mult} for ${secs}s` : 'Bonus toys', elves ? `+${elves} elf` : ''].filter(Boolean).join(' · '), tone: 'gold' });
+    this.emit({ type: 'banner', title: t >= 4 ? tr("Santa's visit from {name}!", { name }) : tr("{name} sent a rush!", { name }), sub: [secs ? tr("x{mult} for {secs}s", { mult, secs }) : tr('Bonus toys'), elves ? tr("+{elves} elf", { elves }) : ''].filter(Boolean).join(' · '), tone: 'gold' });
     this.emit({ type: 'burst', x: 0, y: 3, kind: t >= 2 ? 'fireworks' : 'sparkle', color: '#69db7c', size: 3 + t });
     this.sfx('coin');
     this.persist();
@@ -266,20 +267,20 @@ export class WorkshopGame extends BaseGame {
   hud(): HudModel {
     const voteRows = ORDER.filter((m) => this.votes[m] > 0)
       .sort((a, b) => this.votes[b] - this.votes[a])
-      .map((m) => ({ name: `Vote: ${MACHINES[m].name}`, value: String(this.votes[m]), highlight: true }));
+      .map((m) => ({ name: tr("Vote: {v}", { v: MACHINES[m].name }), value: String(this.votes[m]), highlight: true }));
     return {
       stats: [
-        { label: 'Toys', value: fmt(this.save.toys) },
-        { label: 'Per second', value: fmt(this.rate * (this.rush > 0 ? this.rushMult : 1)) },
-        { label: 'Hammer', value: `+${fmt(this.hitValue)}` },
-        { label: 'Season', value: String(this.save.season) },
+        { label: tr('Toys'), value: fmt(this.save.toys) },
+        { label: tr('Per second'), value: fmt(this.rate * (this.rush > 0 ? this.rushMult : 1)) },
+        { label: tr('Hammer'), value: `+${fmt(this.hitValue)}` },
+        { label: tr('Season'), value: String(this.save.season) },
       ],
       bars: [
-        { label: `Season ${this.save.season} goal`, value: this.save.seasonToys / SEASON_GOAL, color: 'linear-gradient(90deg,#2b8a3e,#ffe066)', right: `${fmt(this.save.seasonToys)} / ${fmt(SEASON_GOAL)}` },
-        ...(this.rush > 0 ? [{ label: `RUSH x${this.rushMult}`, value: Math.min(1, this.rush / 180), color: 'linear-gradient(90deg,#ffd43b,#ff922b)', right: `${Math.ceil(this.rush)}s` }] : []),
+        { label: tr("Season {season} goal", { season: this.save.season }), value: this.save.seasonToys / SEASON_GOAL, color: 'linear-gradient(90deg,#2b8a3e,#ffe066)', right: `${fmt(this.save.seasonToys)} / ${fmt(SEASON_GOAL)}` },
+        ...(this.rush > 0 ? [{ label: tr("RUSH x{rushMult}", { rushMult: this.rushMult }), value: Math.min(1, this.rush / 180), color: 'linear-gradient(90deg,#ffd43b,#ff922b)', right: `${Math.ceil(this.rush)}s` }] : []),
       ],
-      board: { title: 'Head elves (all time)', rows: [...voteRows.slice(0, 2), ...this.workers.top(5 - Math.min(2, voteRows.length)).map((t) => ({ name: t.name, value: fmt(t.value) }))] },
-      chatHint: 'Chat: !work to make toys · !vote elves / belt / press / sleigh',
+      board: { title: tr('Head elves (all time)'), rows: [...voteRows.slice(0, 2), ...this.workers.top(5 - Math.min(2, voteRows.length)).map((t) => ({ name: t.name, value: fmt(t.value) }))] },
+      chatHint: tr('Chat: !work to make toys · !vote elves / belt / press / sleigh'),
     };
   }
 }

@@ -10,29 +10,30 @@ import type { GiftPlatform } from '../../gifts/types';
 import { DEFAULT_VALUES, formatCents, type ValueTable } from '../../gifts/value';
 import { $, toast } from '../../ui/dom';
 import type { PrefStore } from '../prefs';
+import { tr } from '../../i18n';
 
 /** What each tier does in PIXPAKO (shown next to the tier editor). */
 const TIER_EFFECT = [
-  'Sparkle and a thank-you in the feed',
-  '4 s ice shield for PIXPAKO',
-  '8 s shield + a snowstorm clears nearby monsters',
-  '12 s shield + clears every monster + fireworks',
-  '15 s shield + clears every monster + big fireworks',
+  tr('Sparkle and a thank-you in the feed'),
+  tr('4 s ice shield for PIXPAKO'),
+  tr('8 s shield + a snowstorm clears nearby monsters'),
+  tr('12 s shield + clears every monster + fireworks'),
+  tr('15 s shield + clears every monster + big fireworks'),
 ];
 
 const VALUE_LABELS: [keyof ValueTable, string][] = [
-  ['bitCents', 'Twitch: cents per bit'],
-  ['subTier1Cents', 'Twitch: Tier 1 sub'],
-  ['subTier2Cents', 'Twitch: Tier 2 sub'],
-  ['subTier3Cents', 'Twitch: Tier 3 sub'],
-  ['subPrimeCents', 'Twitch: Prime sub'],
-  ['membershipCents', 'YouTube: membership'],
-  ['jewelCents', 'YouTube: cents per Jewel'],
-  ['coinCents', 'TikTok: cents per coin'],
-  ['starCents', 'Facebook: cents per Star'],
+  ['bitCents', tr('Twitch: cents per bit')],
+  ['subTier1Cents', tr('Twitch: Tier 1 sub')],
+  ['subTier2Cents', tr('Twitch: Tier 2 sub')],
+  ['subTier3Cents', tr('Twitch: Tier 3 sub')],
+  ['subPrimeCents', tr('Twitch: Prime sub')],
+  ['membershipCents', tr('YouTube: membership')],
+  ['jewelCents', tr('YouTube: cents per Jewel')],
+  ['coinCents', tr('TikTok: cents per coin')],
+  ['starCents', tr('Facebook: cents per Star')],
 ];
 
-const PLATFORM_NAME: Record<GiftPlatform, string> = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok', facebook: 'Facebook', other: 'Tip' };
+const PLATFORM_NAME: Record<GiftPlatform, string> = { twitch: 'Twitch', youtube: 'YouTube', tiktok: 'TikTok', facebook: 'Facebook', other: tr('Tip') };
 
 export interface GiftUiDeps {
   engine: GiftEngine;
@@ -70,16 +71,16 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
   // name or message still counts and still triggers effects, but the text isn't shown.
   const blocked = (text: string | undefined): boolean =>
     !!text && containsBlocked(text, d.studio.value.blocklist.split(/[,\n]/).map((w) => w.trim()).filter(Boolean));
-  const shownName = (user: string): string => (blocked(user) ? 'A supporter' : user);
+  const shownName = (user: string): string => (blocked(user) ? tr('A supporter') : user);
 
   // ---- Incoming gifts -----------------------------------------------------------------------
   hub.onGift((g) => engine.ingest(g));
   engine.onGift((r) => {
     const g = r.gift;
     if (prefs.value.giftEffects) d.support(r);
-    const tag = g.test ? ' (test)' : '';
+    const tag = g.test ? tr(' (test)') : '';
     d.feed(`${shownName(g.user)}: ${g.label}${tag}`, 'gift');
-    if (r.goalReached) d.feed(`Goal reached: ${engine.config.goal.label}!`, 'gift');
+    if (r.goalReached) d.feed(tr("Goal reached: {label}!", { label: engine.config.goal.label }), 'gift');
     alerts.push(r, performance.now());
     d.celebrate(r);
   });
@@ -91,12 +92,12 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
     st.textContent = connected.size ? [...connected].join(' + ') : 'off';
   };
   hub.onState((platform, state, detail) => {
-    const name = platform === 'twitch' ? 'Twitch' : platform === 'youtube' ? 'YouTube' : platform === 'bridge' ? 'Bridge' : '';
+    const name = platform === 'twitch' ? 'Twitch' : platform === 'youtube' ? 'YouTube' : platform === 'bridge' ? tr('Bridge') : '';
     if (!name) return;
     if (state === 'connected') connected.add(name);
     else connected.delete(name);
-    if (platform === 'youtube') $('#btn-yt').textContent = state === 'connected' || state === 'connecting' ? 'Disconnect' : 'Connect';
-    if (platform === 'bridge') $('#btn-bridge').textContent = state === 'connected' || state === 'connecting' ? 'Disconnect' : 'Connect';
+    if (platform === 'youtube') $('#btn-yt').textContent = state === 'connected' || state === 'connecting' ? tr('Disconnect') : tr('Connect');
+    if (platform === 'bridge') $('#btn-bridge').textContent = state === 'connected' || state === 'connecting' ? tr('Disconnect') : tr('Connect');
     if (state === 'error' && detail && platform !== 'twitch') toast(`${name}: ${detail}`, 'error', 6000);
     if (state === 'connected' && platform !== 'twitch') toast(`${name} connected`, 'ok');
     status();
@@ -110,7 +111,7 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
     if (youtube && youtube.state !== 'idle' && youtube.state !== 'error') {
       hub.detach('youtube');
       youtube = null;
-      $('#btn-yt').textContent = 'Connect';
+      $('#btn-yt').textContent = tr('Connect');
       return;
     }
     d.studio.set('youtubeVideoId', ytVideo.value.trim());
@@ -125,11 +126,11 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
     if (bridge && bridge.state !== 'idle' && bridge.state !== 'error') {
       hub.detach('bridge');
       bridge = null;
-      $('#btn-bridge').textContent = 'Connect';
+      $('#btn-bridge').textContent = tr('Connect');
       return;
     }
     const url = validBridgeUrl(bridgeUrl.value || 'ws://localhost:21213');
-    if (!url) return toast('Use ws://localhost:PORT for a tool on this computer, or a wss:// address.', 'error', 6000);
+    if (!url) return toast(tr('Use ws://localhost:PORT for a tool on this computer, or a wss:// address.'), 'error', 6000);
     prefs.set('bridgeUrl', url);
     bridge = new BridgeSource(url, hub.eventsFor('bridge'), () => engine.values);
     hub.attach(bridge);
@@ -153,10 +154,10 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
   syncGoalInputs();
   $('#btn-goal').addEventListener('click', () => {
     const cents = dollarsToCents(goalTarget.value);
-    if (!cents || cents < 100) return toast('Enter a goal of at least $1.', 'error');
+    if (!cents || cents < 100) return toast(tr('Enter a goal of at least $1.'), 'error');
     engine.setGoal({ label: goalName.value, targetCents: cents });
     syncGoalInputs();
-    toast('Goal set. Progress starts from zero.', 'ok');
+    toast(tr('Goal set. Progress starts from zero.'), 'ok');
   });
 
   const renderTiers = (): void => {
@@ -179,7 +180,7 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
     engine.setTiers(tiers);
     renderTiers();
     renderSim();
-    toast('Tiers saved.', 'ok');
+    toast(tr('Tiers saved.'), 'ok');
   });
 
   const renderValues = (): void => {
@@ -222,7 +223,7 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
   });
 
   $('#btn-new-session').addEventListener('click', () => {
-    if (!confirm('Start a new stream? This clears this stream\u2019s totals, goal progress and top supporters.')) return;
+    if (!confirm(tr('Start a new stream? This clears this stream’s totals, goal progress and top supporters.'))) return;
     engine.newSession();
     alerts.clear();
   });
@@ -236,8 +237,8 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
   const renderTotals = (): void => {
     const n = engine.eventCount;
     $('#gift-total').textContent = n
-      ? `${formatCents(engine.totalCents)} from ${n} gift${n === 1 ? '' : 's'} this stream.`
-      : 'No gifts yet this stream. Test gifts never count.';
+      ? n === 1 ? tr('{total} from 1 gift this stream.', { total: formatCents(engine.totalCents) }) : tr('{total} from {n} gifts this stream.', { total: formatCents(engine.totalCents), n })
+      : tr('No gifts yet this stream. Test gifts never count.');
     const g = engine.goalProgress;
     $('#goal-label').textContent = g.label;
     $('#goal-amount').textContent = `${formatCents(g.cents)} / ${formatCents(g.targetCents)}`;
@@ -274,9 +275,9 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
           const g = a.result.gift;
           banner.className = `pp-gift-banner t${a.result.tierIndex}${a.result.goalReached ? ' goal' : ''}`;
           banner.dataset.combo = `${a.combo}/${a.times}`;
-          $('#gb-tier').textContent = a.result.goalReached ? 'Goal reached!' : a.result.tier.name;
+          $('#gb-tier').textContent = a.result.goalReached ? tr('Goal reached!') : a.result.tier.name;
           $('#gb-user').textContent = shownName(g.user);
-          $('#gb-label').textContent = `${alertLabel(a)}${g.test ? ' · test' : ''}`;
+          $('#gb-label').textContent = `${alertLabel(a)}${g.test ? ` · ${tr('test')}` : ''}`;
           const msg = $('#gb-msg');
           const text = g.message && !blocked(g.message) ? g.message : '';
           msg.textContent = text;

@@ -334,12 +334,15 @@ body.clean .pp-pause-btn { display: none; }
 .pp-game-icon { position: absolute; top: 8px; right: 10px; font-size: 30px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); transition: transform 0.2s; }
 .pp-game:hover .pp-game-icon, .pp-game.active .pp-game-icon { transform: scale(1.18) rotate(-6deg); }
 .pp-game b { font: 700 14px 'Space Grotesk', Inter, sans-serif; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+/* Long single words (Schneeballschlacht) wrap with a hyphen instead of being cut off. */
+.pp-game b, .pp-game span, .pp-lvl b { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
 .pp-game span { font-size: 11px; opacity: 0.92; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
 .pp-game em { position: absolute; top: 8px; left: 8px; font: 700 9px Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; font-style: normal; padding: 2px 7px; border-radius: 99px; background: rgba(0, 0, 0, 0.45); }
 .pp-game-detail { padding: 14px; border-radius: 16px; background: var(--surface); display: grid; gap: 8px; }
 .pp-pitch { margin: 0; font-weight: 600; }
-.pp-detail-rows { display: grid; gap: 6px; font-size: 12px; }
-.pp-detail-rows div { display: grid; grid-template-columns: 46px 1fr; gap: 8px; }
+.pp-detail-rows { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; font-size: 12px; }
+/* Rows share the label column, so it fits the longest label in any language (GESCHENKE, REGALOS…). */
+.pp-detail-rows div { display: contents; }
 .pp-detail-rows i { font-style: normal; font: 700 10px Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
 .pp-done-lines { margin: 4px 0 8px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
 .pp-done-lines li:first-child { font-weight: 700; font-size: 16px; }

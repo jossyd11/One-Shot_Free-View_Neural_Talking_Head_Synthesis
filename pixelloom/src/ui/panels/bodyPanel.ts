@@ -1,6 +1,7 @@
 import type { Studio } from '../../app/Studio';
 import type { Landmark } from '../../body/types';
 import { $, setStatus } from '../dom';
+import { tr } from '../../i18n';
 
 // Pose skeleton (MediaPipe indices): torso, arms, legs, hands.
 const BONES: [number, number][] = [
@@ -14,7 +15,7 @@ const HAND_BONES: [number, number][] = [
   [9, 13], [13, 14], [14, 15], [15, 16], [13, 17], [0, 17], [17, 18], [18, 19], [19, 20],
 ];
 
-const LABEL = { off: 'off', waiting: 'needs camera', loading: 'loading', tracking: 'tracking', lost: 'step into view', error: 'error' } as const;
+const LABEL = { off: 'off', waiting: tr('needs camera'), loading: 'loading', tracking: 'tracking', lost: tr('step into view'), error: 'error' } as const;
 
 export function bindBodyPanel(studio: Studio): void {
   const canvas = $<HTMLCanvasElement>('#pip-skeleton');
@@ -33,19 +34,19 @@ export function bindBodyPanel(studio: Studio): void {
     const full = studio.store.value.bodyMode === 'full';
     const hands = studio.store.value.bodyHands;
     parts.replaceChildren(
-      chip(p.torso ? 'Torso' : 'No torso', p.torso),
-      chip(`Arms ${p.arms}/2`, p.arms > 0),
-      ...(hands ? [chip(`Hands ${p.hands}/2`, p.hands > 0)] : []),
-      ...(full ? [chip(`Legs ${p.legs}/2`, p.legs > 0)] : []),
+      chip(p.torso ? tr('Torso') : tr('No torso'), p.torso),
+      chip(tr("Arms {arms}/2", { arms: p.arms }), p.arms > 0),
+      ...(hands ? [chip(tr("Hands {hands}/2", { hands: p.hands }), p.hands > 0)] : []),
+      ...(full ? [chip(tr("Legs {legs}/2", { legs: p.legs }), p.legs > 0)] : []),
     );
     const caps = studio.stage.current?.capabilities?.body;
     const msgs: string[] = [];
-    if (status === 'waiting') msgs.push('Start the camera to begin body tracking.');
-    if (status === 'loading') msgs.push('Downloading the body model (first time only, 6–17 MB)…');
-    if (status === 'lost') msgs.push(full ? 'Step back until your whole body is in view.' : 'Make sure your shoulders and arms are in view.');
-    if (caps && !caps.arms) msgs.push("This character has no arms to drive: it follows your torso's twist and lean.");
-    if (caps && hands && caps.arms && !caps.fingers) msgs.push("This character's rig has no named finger bones, so hands turn but fingers stay still.");
-    if (caps && full && !caps.legs) msgs.push('No leg bones were found on this character.');
+    if (status === 'waiting') msgs.push(tr('Start the camera to begin body tracking.'));
+    if (status === 'loading') msgs.push(tr('Downloading the body model (first time only, 6–17 MB)…'));
+    if (status === 'lost') msgs.push(full ? tr('Step back until your whole body is in view.') : tr('Make sure your shoulders and arms are in view.'));
+    if (caps && !caps.arms) msgs.push(tr("This character has no arms to drive: it follows your torso's twist and lean."));
+    if (caps && hands && caps.arms && !caps.fingers) msgs.push(tr("This character's rig has no named finger bones, so hands turn but fingers stay still."));
+    if (caps && full && !caps.legs) msgs.push(tr('No leg bones were found on this character.'));
     note.textContent = msgs.join(' ');
   });
 

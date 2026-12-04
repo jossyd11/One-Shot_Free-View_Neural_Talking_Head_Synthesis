@@ -1,4 +1,5 @@
 import { parseAvatarSource, sourceKey, sourceToString } from './assetSource';
+import { tr } from '../i18n';
 
 export interface AvatarEntry {
   /** 'builtin', 'vrm-sample', or a source key like "ipfs:<cid>". */
@@ -29,13 +30,13 @@ const ipfsPreset = (cid: string, label: string, note: string, persona?: string):
 const CHAGY_CID = 'bafybeib2tclwf2hghd5vzxopbysajvlry4f4m4gm7xdmkud5mbseb7gdfm';
 
 export const PRESETS: readonly AvatarEntry[] = Object.freeze([
-  { id: 'builtin', label: 'Loomie', note: 'Built-in · instant', removable: false, persona: 'Loomie' },
+  { id: 'builtin', label: 'Loomie', note: tr('Built-in · instant'), removable: false, persona: 'Loomie' },
   {
     id: 'bundled:pizzarophuges',
     label: 'Pizzarophuges',
     // Meshopt-compressed (10 MB → 1.9 MB, same look and the same 16 mouth shapes and 21 clips).
     source: '/avatars/pizzarophuges-v2.glb',
-    note: 'Bundled · 2 MB · lip-sync',
+    note: tr('Bundled · 2 MB · lip-sync'),
     removable: false,
     persona: 'Pizzarophuges',
   },
@@ -44,7 +45,7 @@ export const PRESETS: readonly AvatarEntry[] = Object.freeze([
     id: 'bundled:pixpako',
     label: 'PIXPAKO',
     source: '/avatars/pixpako-v2.glb',
-    note: 'Bundled · 2 MB · body & fingers',
+    note: tr('Bundled · 2 MB · body & fingers'),
     removable: false,
     persona: 'Pako',
   },
@@ -52,12 +53,12 @@ export const PRESETS: readonly AvatarEntry[] = Object.freeze([
     // chagy-lipsync-v3.glb from Google Drive (on IPFS as …gdfm), meshopt-compressed 27 MB → 2.2 MB and
     // served by the site, so it no longer depends on public IPFS gateways (which rate-limit).
     // The id stays the CID so a saved choice and its card thumbnail carry over.
-    ...ipfsPreset(CHAGY_CID, 'Chagy', 'Bundled · 2 MB · talks & gestures', 'Chagy'),
+    ...ipfsPreset(CHAGY_CID, 'Chagy', tr('Bundled · 2 MB · talks & gestures'), 'Chagy'),
     source: '/avatars/chagy-v1.glb',
     fallback: `ipfs://${CHAGY_CID}`,
   },
-  ipfsPreset('bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4', 'Chagy (idle)', 'IPFS · 26 MB · idle only', 'Chagy'),
-  { id: 'vrm-sample', label: 'VRM sample', source: SAMPLE_VRM_URL, note: 'Downloads ~10 MB', removable: false },
+  ipfsPreset('bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4', tr('Chagy (idle)'), tr('IPFS · 26 MB · idle only'), 'Chagy'),
+  { id: 'vrm-sample', label: tr('VRM sample'), source: SAMPLE_VRM_URL, note: tr('Downloads ~10 MB'), removable: false },
 ]);
 
 const MAX_SAVED = 24;

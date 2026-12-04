@@ -1,6 +1,7 @@
 import type { Studio } from '../../app/Studio';
 import { DEFAULT_SYSTEM_PROMPT } from '../../app/settings';
 import { $, setChip, toast } from '../dom';
+import { tr } from '../../i18n';
 
 export function bindAiPanel(studio: Studio): void {
   const toggle = $<HTMLInputElement>('#ai-enabled');
@@ -12,13 +13,13 @@ export function bindAiPanel(studio: Studio): void {
   const describeProxy = (): void => {
     const p = studio.proxy;
     if (!p.available) {
-      proxyStatus.textContent = 'No proxy on this host. Deploy to Netlify (or run "netlify dev") and set LLM_API_KEY, or switch to Direct.';
+      proxyStatus.textContent = tr('No proxy on this host. Deploy to Netlify (or run "netlify dev") and set LLM_API_KEY, or switch to Direct.');
       proxyStatus.classList.add('warn');
     } else if (!p.llm) {
-      proxyStatus.textContent = 'Proxy found, but LLM_API_KEY is not set in the Netlify environment.';
+      proxyStatus.textContent = tr('Proxy found, but LLM_API_KEY is not set in the Netlify environment.');
       proxyStatus.classList.add('warn');
     } else {
-      proxyStatus.textContent = `Server ready${p.model ? ` · default model ${p.model}` : ''}${p.tts ? ' · cloud voice on' : ''}${p.tokenRequired ? ' · access token required' : ''}.`;
+      proxyStatus.textContent = [tr('Server ready'), p.model ? tr('default model {model}', { model: p.model }) : '', p.tts ? tr('cloud voice on') : '', p.tokenRequired ? tr('access token required') : ''].filter(Boolean).join(' · ') + '.';
       proxyStatus.classList.remove('warn');
     }
   };
@@ -27,7 +28,7 @@ export function bindAiPanel(studio: Studio): void {
   toggle.addEventListener('change', () => {
     const s = studio.store.value;
     if (toggle.checked && s.aiMode === 'proxy' && !studio.proxy.llm) {
-      toast('The AI proxy isn\u2019t configured. See the Connection section below.', 'error', 6000);
+      toast(tr('The AI proxy isn’t configured. See the Connection section below.'), 'error', 6000);
     }
     void studio.audio.resume();
     studio.brain.setEnabled(toggle.checked);
@@ -35,18 +36,18 @@ export function bindAiPanel(studio: Studio): void {
 
   studio.events.on('brain', ({ state, detail }) => {
     hero.classList.toggle('on', state !== 'off');
-    const labels = { off: 'AI off', listening: 'AI listening', thinking: 'AI thinking…', speaking: 'AI speaking', error: 'AI error' } as const;
+    const labels = { off: tr('AI off'), listening: tr('AI listening'), thinking: tr('AI thinking…'), speaking: tr('AI speaking'), error: tr('AI error') } as const;
     const tones = { off: '', listening: 'on', thinking: 'busy', speaking: 'busy', error: 'err' } as const;
     setChip('#chip-ai', labels[state], tones[state]);
     if (state === 'off') statusText.textContent = idleText;
     else if (state === 'listening') {
       const t = studio.store.value.triggerMode;
-      const how = t === 'all' ? 'every message' : t === 'command' ? `messages starting with ${studio.store.value.commandPrefix}` : `@${studio.store.value.personaName}`;
-      statusText.textContent = `Listening to ${how}.`;
+      const how = t === 'all' ? tr('every message') : t === 'command' ? tr("messages starting with {commandPrefix}", { commandPrefix: studio.store.value.commandPrefix }) : `@${studio.store.value.personaName}`;
+      statusText.textContent = tr("Listening to {how}.", { how });
     } else if (state === 'error') {
-      statusText.textContent = detail ?? 'Something went wrong.';
+      statusText.textContent = detail ?? tr('Something went wrong.');
       if (detail) toast(detail, 'error', 7000);
-    } else statusText.textContent = state === 'thinking' ? 'Thinking…' : 'Speaking…';
+    } else statusText.textContent = state === 'thinking' ? tr('Thinking…') : tr('Speaking…');
   });
 
   const form = $<HTMLFormElement>('#ask-form');
@@ -71,10 +72,10 @@ export function bindAiPanel(studio: Studio): void {
 
   $('#btn-reset-prompt').addEventListener('click', () => {
     studio.store.set('systemPrompt', DEFAULT_SYSTEM_PROMPT);
-    toast('Personality reset', 'ok');
+    toast(tr('Personality reset'), 'ok');
   });
   $('#btn-clear-memory').addEventListener('click', () => {
     studio.brain.clearMemory();
-    toast('Conversation memory cleared', 'ok');
+    toast(tr('Conversation memory cleared'), 'ok');
   });
 }

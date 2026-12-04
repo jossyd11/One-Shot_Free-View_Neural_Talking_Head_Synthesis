@@ -5,14 +5,15 @@ import { splitSources, sourceToString } from '../../avatar/assetSource';
 import type { AvatarEntry } from '../../avatar/library';
 import { $, friendlyError, toast } from '../dom';
 import { isAudioFile } from '../../music/playlist';
+import { tr } from '../../i18n';
 
-const GESTURE_LABEL: Record<GestureName, string> = { wave: 'Wave', cheer: 'Cheer', clap: 'Clap' };
+const GESTURE_LABEL: Record<GestureName, string> = { wave: tr('Wave'), cheer: tr('Cheer'), clap: tr('Clap') };
 const LIPSYNC_LABEL: Record<AvatarCapabilities['lipSync'], string> = {
-  visemes: 'Lip-sync · visemes',
-  arkit: 'Lip-sync · ARKit',
-  vowels: 'Lip-sync · vowels',
-  jaw: 'Lip-sync · jaw bone',
-  none: 'No mouth shapes',
+  visemes: tr('Lip-sync · visemes'),
+  arkit: tr('Lip-sync · ARKit'),
+  vowels: tr('Lip-sync · vowels'),
+  jaw: tr('Lip-sync · jaw bone'),
+  none: tr('No mouth shapes'),
 };
 
 export function bindAvatarPanel(studio: Studio): void {
@@ -35,7 +36,7 @@ export function bindAvatarPanel(studio: Studio): void {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `card${e.id === active ? ' active' : ''}${e.id === pending ? ' loading-card' : ''}`;
-    btn.title = e.source ?? 'Built-in character';
+    btn.title = e.source ?? tr('Built-in character');
     const thumb = document.createElement('span');
     const saved = studio.library.thumb(e.id);
     if (e.id === 'builtin') thumb.className = 'thumb builtin';
@@ -63,7 +64,7 @@ export function bindAvatarPanel(studio: Studio): void {
     const name = document.createElement('b');
     name.textContent = e.label;
     const note = document.createElement('small');
-    note.textContent = e.id === pending ? 'Loading…' : e.note;
+    note.textContent = e.id === pending ? tr('Loading…') : e.note;
     btn.append(thumb, name, note);
     btn.addEventListener('click', () => void select(e.id));
     wrap.appendChild(btn);
@@ -72,7 +73,7 @@ export function bindAvatarPanel(studio: Studio): void {
       x.type = 'button';
       x.className = 'card-x';
       x.textContent = '×';
-      x.setAttribute('aria-label', `Remove ${e.label}`);
+      x.setAttribute('aria-label', tr("Remove {label}", { label: e.label }));
       x.addEventListener('click', () => {
         studio.library.remove(e.id);
         if (active === e.id) void select('builtin');
@@ -90,7 +91,7 @@ export function bindAvatarPanel(studio: Studio): void {
       await studio.selectAvatar(id);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      toast(`Could not load avatar: ${friendlyError(err)}`, 'error', 7000);
+      toast(tr("Could not load avatar: {v}", { v: friendlyError(err) }), 'error', 7000);
     } finally {
       if (pending === id) pending = null;
       render();
@@ -110,9 +111,9 @@ export function bindAvatarPanel(studio: Studio): void {
       caps.appendChild(el);
     };
     chip(c.faceShapes ? `${LIPSYNC_LABEL[c.lipSync]} (${c.faceShapes})` : LIPSYNC_LABEL[c.lipSync], c.lipSync !== 'none');
-    chip(c.head ? 'Head tracking' : 'No head bone', c.head);
-    chip(c.blink ? 'Blink' : 'No blink', c.blink);
-    if (c.kind === 'glb') chip(c.talkClips ? `Talk animations ×${c.talkClips}` : 'No talk animations', c.talkClips > 0);
+    chip(c.head ? tr('Head tracking') : tr('No head bone'), c.head);
+    chip(c.blink ? tr('Blink') : tr('No blink'), c.blink);
+    if (c.kind === 'glb') chip(c.talkClips ? tr("Talk animations ×{talkClips}", { talkClips: c.talkClips }) : tr('No talk animations'), c.talkClips > 0);
     if (c.gestures.length) {
       gestureBox.hidden = false;
       for (const g of c.gestures) {
@@ -121,7 +122,7 @@ export function bindAvatarPanel(studio: Studio): void {
         b.className = 'btn';
         b.textContent = GESTURE_LABEL[g];
         b.addEventListener('click', () => {
-          if (!studio.gesture(g, true)) toast('Finish the current gesture first.');
+          if (!studio.gesture(g, true)) toast(tr('Finish the current gesture first.'));
         });
         gestureRow.appendChild(b);
       }
@@ -152,10 +153,10 @@ export function bindAvatarPanel(studio: Studio): void {
     $('#builtin-colors').hidden = id !== 'builtin';
     showCaps(capabilities);
     render();
-    if (id !== 'builtin') toast(`${label} is ready`, 'ok');
+    if (id !== 'builtin') toast(tr("{label} is ready", { label }), 'ok');
     captureThumb(id);
   });
-  studio.events.on('avatarError', ({ message }) => toast(`Saved avatar didn't load (${message}). Using Loomie.`, 'error', 7000));
+  studio.events.on('avatarError', ({ message }) => toast(tr("Saved avatar didn't load ({message}). Using Loomie.", { message }), 'error', 7000));
 
   // ---------------------------------------------------------------- add from IPFS / URL
   const input = $<HTMLInputElement>('#ipfs-input');
@@ -169,7 +170,7 @@ export function bindAvatarPanel(studio: Studio): void {
     const added = sources.map((s) => studio.library.add(sourceToString(s))).filter((x): x is AvatarEntry => !!x);
     input.value = '';
     render();
-    if (added.length > 1) toast(`Added ${added.length} avatars. Loading the first one.`, 'ok');
+    if (added.length > 1) toast(tr("Added {n} avatars. Loading the first one.", { n: added.length }), 'ok');
     void select(added[0]!.id);
   });
 
@@ -180,15 +181,15 @@ export function bindAvatarPanel(studio: Studio): void {
     if (!f) return;
     if (isAudioFile(f)) {
       // Songs dropped anywhere go to the Dance Studio playlist.
-      void studio.music.addFiles([f]).then((n) => n && toast('Song added to the Music tab. Analysing…', 'ok'));
+      void studio.music.addFiles([f]).then((n) => n && toast(tr('Song added to the Music tab. Analysing…'), 'ok'));
       return;
     }
     if (!/\.(glb|vrm)$/i.test(f.name)) return toast('Please choose a .glb or .vrm file', 'error');
-    if (f.size > MAX_AVATAR_BYTES) return toast('That file is over 150 MB. Try a lighter model.', 'error');
+    if (f.size > MAX_AVATAR_BYTES) return toast(tr('That file is over 150 MB. Try a lighter model.'), 'error');
     pending = null;
     studio.loadFile(f).then(
       () => undefined,
-      (err) => toast(`Could not load avatar: ${friendlyError(err)}`, 'error', 7000),
+      (err) => toast(tr("Could not load avatar: {v}", { v: friendlyError(err) }), 'error', 7000),
     );
   };
   drop.addEventListener('keydown', (e) => {
@@ -216,7 +217,7 @@ export function bindAvatarPanel(studio: Studio): void {
     e.preventDefault();
     const songs = files.filter(isAudioFile);
     if (songs.length > 1) {
-      void studio.music.addFiles(songs).then((n) => n && toast(`Added ${n} songs to the Music tab. Analysing…`, 'ok'));
+      void studio.music.addFiles(songs).then((n) => n && toast(tr("Added {n} songs to the Music tab. Analysing…", { n }), 'ok'));
       return;
     }
     handle(files[0]);
@@ -224,7 +225,7 @@ export function bindAvatarPanel(studio: Studio): void {
 
   $('#btn-clear-avatar-cache').addEventListener('click', async () => {
     await clearAvatarCache();
-    toast('Downloaded avatars cleared. They will download again next time.', 'ok');
+    toast(tr('Downloaded avatars cleared. They will download again next time.'), 'ok');
   });
 
   render();

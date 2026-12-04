@@ -28,6 +28,7 @@ import { WhipPublisher } from '../output/WhipPublisher';
 import { MusicController } from '../music/MusicController';
 import { VibeController } from '../vibes/VibeController';
 import { BodyController } from '../body/BodyController';
+import { tr } from '../i18n';
 
 export interface ProxyInfo {
   available: boolean;
@@ -180,7 +181,7 @@ export class Studio {
 
   // ---------------------------------------------------------------- camera / mic
   async startCamera(): Promise<void> {
-    this.events.emit('loading', { text: 'Loading face model… first run downloads ~4 MB' });
+    this.events.emit('loading', { text: tr('Loading face model… first run downloads ~4 MB') });
     try {
       await this.tracker.start(this.store.value.cameraId || undefined);
       this.processor.reset();
@@ -230,16 +231,15 @@ export class Studio {
     const fallback = entry.fallback ? parseAvatarSource(entry.fallback) : null;
     const ctrl = new AbortController();
     this.avatarLoad = ctrl;
-    const what = src.kind === 'ipfs' ? 'from IPFS' : '';
-    this.events.emit('loading', { text: `Downloading ${entry.label} ${what}…`, progress: 0 });
+    this.events.emit('loading', { text: src.kind === 'ipfs' ? tr('Downloading {name} from IPFS…', { name: entry.label }) : tr('Downloading {name}…', { name: entry.label }), progress: 0 });
     const opts = {
       gateway: this.store.value.ipfsGateway,
       signal: ctrl.signal,
       onProgress: (p: LoadProgress): void => {
         const mb = (n: number): string => (n / 1e6).toFixed(1);
         const text = p.cached
-          ? `Loading ${entry.label} from cache…`
-          : `Downloading ${entry.label} · ${mb(p.loaded)}${p.total ? ` / ${mb(p.total)}` : ''} MB · ${p.host}`;
+          ? tr('Loading {name} from cache…', { name: entry.label })
+          : tr('Downloading {name} · {size} MB · {host}', { name: entry.label, size: `${mb(p.loaded)}${p.total ? ` / ${mb(p.total)}` : ''}`, host: p.host === 'this site' ? tr('this site') : p.host });
         this.events.emit('loading', { text, progress: p.total && p.loaded <= p.total ? p.loaded / p.total : null });
       },
     };
@@ -252,7 +252,7 @@ export class Studio {
         if (!fallback || ctrl.signal.aborted) throw err;
         bytes = (await fetchAvatarBytes(fallback, opts)).bytes;
       }
-      this.events.emit('loading', { text: `Preparing ${entry.label}…`, progress: null });
+      this.events.emit('loading', { text: tr('Preparing {name}…', { name: entry.label }), progress: null });
       const avatar = await createAvatar(bytes);
       if (ctrl.signal.aborted) return avatar.dispose();
       this.stage.setAvatar(avatar);
@@ -278,7 +278,7 @@ export class Studio {
   async loadFile(file: File): Promise<void> {
     this.avatarLoad?.abort();
     this.avatarLoad = null;
-    this.events.emit('loading', { text: `Loading ${file.name}…`, progress: null });
+    this.events.emit('loading', { text: tr('Loading {name}…', { name: file.name }), progress: null });
     try {
       const avatar = await createAvatar(await file.arrayBuffer());
       this.stage.setAvatar(avatar);

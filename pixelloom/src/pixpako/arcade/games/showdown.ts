@@ -2,6 +2,7 @@ import type { GiftResult } from '../../../gifts/GiftEngine';
 import { ArenaHero } from '../arenaHero';
 import { BaseGame, cleanName, clock, command, Cooldowns, Scores, TINTS } from '../base';
 import type { ArcadeInput, BallModel, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 const HALF = 11;
 const ROUND = 75;
@@ -41,14 +42,14 @@ interface Ball {
 export class ShowdownGame extends BaseGame {
   readonly info = {
     id: 'showdown',
-    title: 'Snowball Showdown',
-    genre: 'Body-reflex duel',
+    title: tr('Snowball Showdown'),
+    genre: tr('Body-reflex duel'),
     icon: '☃️',
     art: 'linear-gradient(135deg,#0b3d91,#4dabf7 60%,#e7f5ff)',
-    pitch: 'Chat throws. You dodge for real, then fire back.',
-    chat: '!throw, !throw high, !throw low, !throw lob',
-    gifts: 'Volleys, a giant snowball, a blizzard',
-    controls: 'Duck (crouch) under high balls · Jump low ones · Kick fires back',
+    pitch: tr('Chat throws. You dodge for real, then fire back.'),
+    chat: tr('!throw, !throw high, !throw low, !throw lob'),
+    gifts: tr('Volleys, a giant snowball, a blizzard'),
+    controls: tr('Duck (crouch) under high balls · Jump low ones · Kick fires back'),
     weapons: true,
   };
 
@@ -80,7 +81,7 @@ export class ShowdownGame extends BaseGame {
     this.throwers.clear();
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: 'Snowball Showdown!', sub: 'Chat: type !throw', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Snowball Showdown!'), sub: tr('Chat: type !throw'), tone: 'info' });
   }
 
   get left(): number {
@@ -161,7 +162,7 @@ export class ShowdownGame extends BaseGame {
           if (hit.hp <= 0) {
             hit.pop = 0.01;
             this.streamer += 10;
-            this.popup(hit.x, 2.4, `+10 popped ${hit.name}`, 'good');
+            this.popup(hit.x, 2.4, tr("+10 popped {name}", { name: hit.name }), 'good');
             this.sfx('pop');
             this.shake(0.15);
           }
@@ -179,7 +180,7 @@ export class ShowdownGame extends BaseGame {
         if (h.shield <= 0 && h.grace <= 0) {
           this.chatScore += pts;
           this.throwers.add(b.owner, pts);
-          this.popup(hx, top + 0.4, `SPLAT! +${pts} ${b.owner}`, 'bad');
+          this.popup(hx, top + 0.4, tr("SPLAT! +{pts} {owner}", { pts, owner: b.owner }), 'bad');
           this.emit({ type: 'burst', x: hx, y: b.y, kind: 'puff', size: 24, color: '#ffffff' });
           this.emit({ type: 'rumble', strength: 0.5, ms: 160 });
           this.shake(0.25);
@@ -193,7 +194,7 @@ export class ShowdownGame extends BaseGame {
         b.passed = true;
         this.dodges++;
         this.streamer += 2;
-        if (this.dodges % 5 === 0) this.popup(hx, 2.6, `${this.dodges} dodges!`, 'gold');
+        if (this.dodges % 5 === 0) this.popup(hx, 2.6, tr("{dodges} dodges!", { dodges: this.dodges }), 'gold');
       }
       if (b.x > -HALF - 2 && b.y > -1) keep.push(b);
       else if (b.kind === 'lob') this.emit({ type: 'burst', x: b.x, y: 0.1, kind: 'puff', size: 10 });
@@ -212,8 +213,8 @@ export class ShowdownGame extends BaseGame {
     if (this.time >= ROUND) {
       const win = this.streamer >= this.chatScore;
       const top = this.throwers.top(3);
-      this.finish(win ? 'PIXPAKO wins the showdown!' : 'Chat wins the showdown!', [
-        `PIXPAKO ${this.streamer} · Chat ${this.chatScore}`,
+      this.finish(win ? tr('PIXPAKO wins the showdown!') : tr('Chat wins the showdown!'), [
+        tr("PIXPAKO {streamer} · Chat {chatScore}", { streamer: this.streamer, chatScore: this.chatScore }),
         `${this.dodges} dodges`,
         ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} points`),
       ], win);
@@ -238,8 +239,8 @@ export class ShowdownGame extends BaseGame {
     if (t >= 3) {
       this.whiteout = 3;
       this.emit({ type: 'flash', color: 'rgba(255,255,255,0.55)', ms: 600 });
-      this.emit({ type: 'banner', title: `${name}'s blizzard!`, sub: `${volley.length} snowballs incoming`, tone: 'gold' });
-    } else if (t === 2) this.emit({ type: 'banner', title: `${name}: GIANT SNOWBALL`, sub: 'Jump!', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}'s blizzard!", { name }), sub: tr("{n} snowballs incoming", { n: volley.length }), tone: 'gold' });
+    } else if (t === 2) this.emit({ type: 'banner', title: tr("{name}: GIANT SNOWBALL", { name }), sub: tr('Jump!'), tone: 'gold' });
     this.sfx('whoosh');
   }
 
@@ -274,21 +275,21 @@ export class ShowdownGame extends BaseGame {
     const total = this.streamer + this.chatScore || 1;
     return {
       stats: [
-        { label: 'Time', value: clock(this.left) },
-        { label: 'Dodges', value: String(this.dodges) },
-        { label: 'Snowmen', value: String(this.snowmen.filter((s) => s.pop <= 0).length) },
+        { label: tr('Time'), value: clock(this.left) },
+        { label: tr('Dodges'), value: String(this.dodges) },
+        { label: tr('Snowmen'), value: String(this.snowmen.filter((s) => s.pop <= 0).length) },
       ],
       bars: [
         {
-          label: 'Score',
+          label: tr('Score'),
           value: this.streamer / total,
           color: '',
-          versus: { left: `PIXPAKO ${this.streamer}`, right: `Chat ${this.chatScore}`, leftColor: '#4dabf7', rightColor: '#ff6b6b' },
+          versus: { left: `PIXPAKO ${this.streamer}`, right: tr("Chat {chatScore}", { chatScore: this.chatScore }), leftColor: '#4dabf7', rightColor: '#ff6b6b' },
         },
       ],
-      board: { title: 'Best throwers', rows: this.throwers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      center: this.whiteout > 0 ? { title: 'BLIZZARD', sub: 'Keep dodging!' } : null,
-      chatHint: 'Chat: !throw · !throw high (duck) · !throw low (jump) · !throw lob',
+      board: { title: tr('Best throwers'), rows: this.throwers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      center: this.whiteout > 0 ? { title: tr('BLIZZARD'), sub: tr('Keep dodging!') } : null,
+      chatHint: tr('Chat: !throw · !throw high (duck) · !throw low (jump) · !throw lob'),
     };
   }
 }

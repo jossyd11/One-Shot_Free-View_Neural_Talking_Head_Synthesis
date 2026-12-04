@@ -1,3 +1,4 @@
+import { tr } from '../i18n';
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document): T => {
   const el = root.querySelector<T>(sel);
   if (!el) throw new Error(`Missing element: ${sel}`);
@@ -19,10 +20,10 @@ export function toast(message: string, kind: 'info' | 'ok' | 'error' = 'info', m
 
 export function friendlyError(err: unknown): string {
   if (err instanceof DOMException) {
-    if (err.name === 'NotAllowedError') return 'Permission denied. Allow camera/microphone access in your browser and try again.';
-    if (err.name === 'NotFoundError') return 'No matching device found. Plug one in and try again.';
-    if (err.name === 'NotReadableError') return 'The device is busy in another app. Close it and retry.';
-    if (err.name === 'OverconstrainedError') return 'The selected device is unavailable. Pick another one.';
+    if (err.name === 'NotAllowedError') return tr('Permission denied. Allow camera/microphone access in your browser and try again.');
+    if (err.name === 'NotFoundError') return tr('No matching device found. Plug one in and try again.');
+    if (err.name === 'NotReadableError') return tr('The device is busy in another app. Close it and retry.');
+    if (err.name === 'OverconstrainedError') return tr('The selected device is unavailable. Pick another one.');
   }
   return err instanceof Error ? err.message : String(err);
 }

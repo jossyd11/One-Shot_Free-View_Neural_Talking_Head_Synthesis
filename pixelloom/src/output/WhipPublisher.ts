@@ -1,3 +1,5 @@
+import { tr } from '../i18n';
+
 export type WhipState = 'idle' | 'connecting' | 'live' | 'error';
 
 /**
@@ -55,8 +57,8 @@ export class WhipPublisher {
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
       if (pc.connectionState === 'connected') this.setState('live');
-      else if (pc.connectionState === 'failed') this.setState('error', 'Connection to the ingest server failed.');
-      else if (pc.connectionState === 'disconnected') this.setState('connecting', 'Connection unstable…');
+      else if (pc.connectionState === 'failed') this.setState('error', tr('Connection to the ingest server failed.'));
+      else if (pc.connectionState === 'disconnected') this.setState('connecting', tr('Connection unstable…'));
     };
 
     try {

@@ -2,6 +2,7 @@ import type { Studio } from '../../app/Studio';
 import { localMessage } from '../../chat/ChatHub';
 import type { ChatMessage } from '../../chat/types';
 import { $, setStatus, toast } from '../dom';
+import { tr } from '../../i18n';
 
 const MAX_FEED = 80;
 
@@ -25,10 +26,10 @@ export function bindChatPanel(studio: Studio): { isOpen: (open: boolean) => void
       const answer = document.createElement('button');
       answer.className = 'answer';
       answer.type = 'button';
-      answer.textContent = 'Answer';
-      answer.title = 'Have the AI co-host answer this on stream';
+      answer.textContent = tr('Answer');
+      answer.title = tr('Have the AI co-host answer this on stream');
       answer.addEventListener('click', () => {
-        if (!studio.brain.isEnabled) return toast('Turn on the AI co-host in the AI tab first.', 'error');
+        if (!studio.brain.isEnabled) return toast(tr('Turn on the AI co-host in the AI tab first.'), 'error');
         studio.brain.answer(msg);
         row.classList.add('queued');
       });
@@ -48,9 +49,9 @@ export function bindChatPanel(studio: Studio): { isOpen: (open: boolean) => void
     const btn = $(platform === 'twitch' ? '#btn-twitch' : '#btn-youtube');
     const label = { idle: 'offline', connecting: 'connecting', connected: 'live', error: 'error' }[state];
     setStatus(id, label, state === 'connected' ? 'on' : state === 'connecting' ? 'busy' : state === 'error' ? 'err' : '');
-    btn.textContent = state === 'idle' || state === 'error' ? 'Connect' : 'Disconnect';
+    btn.textContent = state === 'idle' || state === 'error' ? tr('Connect') : tr('Disconnect');
     if (state === 'error' && detail) toast(detail, 'error', 6000);
-    if (state === 'connected') toast(`${platform === 'twitch' ? 'Twitch' : 'YouTube'} chat connected`, 'ok');
+    if (state === 'connected') toast(tr("{v} chat connected", { v: platform === 'twitch' ? 'Twitch' : 'YouTube' }), 'ok');
   });
 
   const toggle = (platform: 'twitch' | 'youtube', connect: () => void): void => {

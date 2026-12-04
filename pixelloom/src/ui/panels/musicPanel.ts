@@ -3,6 +3,7 @@ import type { TrackMeta } from '../../music/MusicStore';
 import type { VibesSnapshot } from '../../vibes/VibeController';
 import { formatTime } from '../../music/playlist';
 import { $, $$, toast } from '../dom';
+import { tr } from '../../i18n';
 
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -30,16 +31,16 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     const main = document.createElement('button');
     main.type = 'button';
     main.className = 'track-main';
-    main.title = `Play ${t.name}`;
+    main.title = tr("Play {name}", { name: t.name });
     const name = document.createElement('b');
     name.textContent = t.name; // file names are user input: textContent only
     const sub = document.createElement('small');
     const a = t.analysis;
     if (t.status === 'error') {
       sub.className = 'err';
-      sub.textContent = t.error ?? 'Could not analyse this file';
-    } else if (!a) sub.textContent = 'Analysing…';
-    else sub.textContent = `${formatTime(t.duration)} · ${Math.round(a.bpm)} BPM · ${a.mood} · ${pct(a.danceability)} danceable`;
+      sub.textContent = t.error ?? tr('Could not analyse this file');
+    } else if (!a) sub.textContent = tr('Analysing…');
+    else sub.textContent = tr('{duration} · {bpm} BPM · {mood} · {pct} danceable', { duration: formatTime(t.duration), bpm: Math.round(a.bpm), mood: tr(a.mood), pct: pct(a.danceability) });
     main.append(name, sub);
     if (a) {
       const d = document.createElement('div');
@@ -69,33 +70,33 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     x.type = 'button';
     x.className = 'card-x';
     x.textContent = '×';
-    x.setAttribute('aria-label', `Remove ${t.name}`);
+    x.setAttribute('aria-label', tr("Remove {name}", { name: t.name }));
     x.addEventListener('click', () => {
-      if (confirm(`Remove "${t.name}" from the playlist?`)) void music.remove(t.id);
+      if (confirm(tr("Remove \"{name}\" from the playlist?", { name: t.name }))) void music.remove(t.id);
     });
     el.append(main);
     const teachId = vibes?.enabled ? vibes.teaching : null;
     if (teachId && t.analysis) {
       const label = studio.vibes.lib.labelsFor(teachId)[t.id];
-      const vibeName = vibes!.vibes.find((v) => v.vibe.id === teachId)?.vibe.name ?? 'this vibe';
+      const vibeName = vibes!.vibes.find((v) => v.vibe.id === teachId)?.vibe.name ?? tr('this vibe');
       const box = document.createElement('div');
       box.className = 'teach';
       box.setAttribute('role', 'group');
-      box.setAttribute('aria-label', `Is ${t.name} ${vibeName}?`);
-      for (const [y, text] of [[1, 'Yes'], [0, 'No']] as const) {
+      box.setAttribute('aria-label', tr("Is {name} {vibeName}?", { name: t.name, vibeName }));
+      for (const [y, text] of [[1, tr('Yes')], [0, tr('No')]] as const) {
         const b = document.createElement('button');
         b.type = 'button';
         b.textContent = text;
         b.classList.toggle('on', label === y);
         b.setAttribute('aria-pressed', String(label === y));
-        b.title = `${text}, this song is ${y ? '' : 'not '}${vibeName}`;
+        b.title = y ? tr('{text}, this song is {vibe}', { text, vibe: vibeName }) : tr('{text}, this song is not {vibe}', { text, vibe: vibeName });
         b.addEventListener('click', () => studio.vibes.label(teachId, t.id, label === y ? null : y));
         box.appendChild(b);
       }
       el.classList.add('with-teach');
       el.appendChild(box);
       const p = vibes!.predictions[t.id]?.[teachId];
-      if (label === undefined && p !== undefined) main.title = `${vibeName}: ${pct(p)} (guess)`;
+      if (label === undefined && p !== undefined) main.title = tr("{vibeName}: {v} (guess)", { vibeName, v: pct(p) });
     }
     el.append(x);
     return el;
@@ -119,21 +120,21 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     return s;
   };
   const renderNowPlaying = (t: TrackMeta | null): void => {
-    $('#np-title').textContent = t?.name ?? 'Nothing playing';
+    $('#np-title').textContent = t?.name ?? tr('Nothing playing');
     const a = t?.analysis;
     $('#np-sub').textContent = !t
-      ? tracks.length ? 'Pick a song from the playlist.' : 'Add songs below to start Dance Studio.'
-      : a ? `${a.key} ${a.mode} · ${a.sections.length} section${a.sections.length === 1 ? '' : 's'}` : 'Analysing…';
+      ? tracks.length ? tr('Pick a song from the playlist.') : tr('Add songs below to start Dance Studio.')
+      : a ? `${a.key} ${tr(a.mode)} · ${a.sections.length === 1 ? tr('1 section') : tr('{n} sections', { n: a.sections.length })}` : tr('Analysing…');
     const stats = $('#np-stats');
     stats.replaceChildren(
-      ...(a ? [stat(`${Math.round(a.bpm)} BPM`), stat(`Danceability ${pct(a.danceability)}`), stat(`Energy ${pct(a.energy)}`), stat(a.mood)] : []),
+      ...(a ? [stat(`${Math.round(a.bpm)} BPM`), stat(tr("Danceability {v}", { v: pct(a.danceability) })), stat(tr("Energy {v}", { v: pct(a.energy) })), stat(a.mood)] : []),
     );
     $('#np-dur').textContent = formatTime(t ? music.player.duration || t.duration : 0);
     updateDanceNote();
   };
   studio.events.on('music', ({ playing, track }) => {
     currentId = track?.id ?? null;
-    playBtn.textContent = playing ? 'Pause' : 'Play';
+    playBtn.textContent = playing ? tr('Pause') : tr('Play');
     chip.hidden = !playing;
     if (!playing) dots.forEach((d) => d.classList.remove('on'));
     renderNowPlaying(track);
@@ -144,7 +145,7 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
   let pulseTimer: ReturnType<typeof setTimeout> | null = null;
   studio.events.on('beat', (b) => {
     dots.forEach((d, i) => d.classList.toggle('on', i === b.beatInBar));
-    chipText.textContent = `♪ ${Math.round(b.bpm)} BPM`;
+    chipText.textContent = tr("♪ {v} BPM", { v: Math.round(b.bpm) });
     chip.classList.add('beat');
     if (pulseTimer) clearTimeout(pulseTimer);
     pulseTimer = setTimeout(() => chip.classList.remove('beat'), 90);
@@ -171,7 +172,7 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     }
   });
   playBtn.addEventListener('click', () => {
-    if (!tracks.length) return toast('Add a song first.');
+    if (!tracks.length) return toast(tr('Add a song first.'));
     void music.toggle();
   });
   $('#mu-prev').addEventListener('click', () => void music.step(-1));
@@ -183,9 +184,9 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     const a = music.current?.analysis;
     const s = studio.store.value;
     const parts: string[] = [];
-    if (caps && !caps.dance) parts.push('This character has no arms to animate, so it dances with a bounce, sway and nod.');
+    if (caps && !caps.dance) parts.push(tr('This character has no arms to animate, so it dances with a bounce, sway and nod.'));
     if (a && s.danceMode === 'auto' && a.danceability < s.danceThreshold) {
-      parts.push(`This song is ${pct(a.danceability)} danceable, below your ${pct(s.danceThreshold)} threshold, so the avatar won't dance. Press Dance to dance anyway.`);
+      parts.push(tr("This song is {pct} danceable, below your {threshold} threshold, so the avatar won't dance. Press Dance to dance anyway.", { pct: pct(a.danceability), threshold: pct(s.danceThreshold) }));
     }
     $('#dance-note').textContent = parts.join(' ');
   };
@@ -201,7 +202,7 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
       return;
     }
     selectTab('music');
-    toast('Add a song in the Music tab, then press Dance.');
+    toast(tr('Add a song in the Music tab, then press Dance.'));
   };
   danceBtn.addEventListener('click', toggleDance);
 
@@ -212,7 +213,7 @@ export function bindMusicPanel(studio: Studio, selectTab: (tab: string) => void)
     const arr = Array.from(files ?? []);
     if (!arr.length) return;
     const n = await music.addFiles(arr);
-    if (n) toast(`Added ${n} song${n === 1 ? '' : 's'}. Analysing tempo and beats…`, 'ok');
+    if (n) toast(n === 1 ? tr('Added 1 song. Analysing tempo and beats…') : tr('Added {n} songs. Analysing tempo and beats…', { n }), 'ok');
   };
   input.addEventListener('change', () => {
     void add(input.files);

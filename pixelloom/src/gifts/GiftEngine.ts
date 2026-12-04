@@ -1,5 +1,6 @@
 import type { GiftEvent, GiftPlatform } from './types';
 import { DEFAULT_VALUES, parseValueTable, type ValueTable } from './value';
+import { tr } from '../i18n';
 
 /** A value band. Games react per tier, so one setup works for every game and platform. */
 export interface GiftTier {
@@ -10,11 +11,11 @@ export interface GiftTier {
 }
 
 export const DEFAULT_TIERS: readonly GiftTier[] = Object.freeze([
-  { id: 'snowflake', name: 'Snowflake', minCents: 1 },
-  { id: 'snowball', name: 'Snowball', minCents: 100 },
-  { id: 'present', name: 'Present', minCents: 500 },
-  { id: 'blizzard', name: 'Blizzard', minCents: 2000 },
-  { id: 'avalanche', name: 'Avalanche', minCents: 10000 },
+  { id: 'snowflake', name: tr('Snowflake'), minCents: 1 },
+  { id: 'snowball', name: tr('Snowball'), minCents: 100 },
+  { id: 'present', name: tr('Present'), minCents: 500 },
+  { id: 'blizzard', name: tr('Blizzard'), minCents: 2000 },
+  { id: 'avalanche', name: tr('Avalanche'), minCents: 10000 },
 ]);
 
 export interface GiftGoal {
@@ -61,7 +62,7 @@ const SESSION_KEY = 'pixelloom.gifts.session.v1';
 const MAX_SUPPORTERS = 500;
 const MAX_SEEN = 2000;
 
-export const DEFAULT_GOAL: Readonly<GiftGoal> = Object.freeze({ label: 'Stream goal', targetCents: 5000 });
+export const DEFAULT_GOAL: Readonly<GiftGoal> = Object.freeze({ label: tr('Stream goal'), targetCents: 5000 });
 
 /** Validates tiers from storage or the settings form: sorted, unique, sane names and values. */
 export function parseTiers(raw: unknown): GiftTier[] {
@@ -70,7 +71,7 @@ export function parseTiers(raw: unknown): GiftTier[] {
     .filter((t): t is Record<string, unknown> => !!t && typeof t === 'object')
     .map((t, i) => ({
       id: typeof t.id === 'string' && /^[\w-]{1,24}$/.test(t.id) ? t.id : `tier${i + 1}`,
-      name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 24) : `Tier ${i + 1}`,
+      name: typeof t.name === 'string' && t.name.trim() ? t.name.trim().slice(0, 24) : tr("Tier {n}", { n: i + 1 }),
       minCents: typeof t.minCents === 'number' && Number.isFinite(t.minCents) ? Math.max(1, Math.round(t.minCents)) : NaN,
     }))
     .filter((t) => Number.isFinite(t.minCents))

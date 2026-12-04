@@ -2,6 +2,7 @@ import { twitchGift } from '../gifts/platforms';
 import { DEFAULT_VALUES, type ValueTable } from '../gifts/value';
 import { normalizeTwitchChannel, parseIrcLine, twitchPrivmsgToChat } from './irc';
 import type { ChatSource, ChatSourceEvents, ConnectionState } from './types';
+import { tr } from '../i18n';
 
 const TWITCH_WS = 'wss://irc-ws.chat.twitch.tv:443';
 
@@ -38,7 +39,7 @@ export class TwitchChat implements ChatSource {
 
   connect(): void {
     if (!this.channel) {
-      this.setState('error', 'Enter a valid Twitch channel name.');
+      this.setState('error', tr('Enter a valid Twitch channel name.'));
       return;
     }
     this.wanted = true;
@@ -82,7 +83,7 @@ export class TwitchChat implements ChatSource {
       if (!this.wanted) return this.setState('idle');
       // Exponential backoff, capped at 30 s.
       const delay = Math.min(30_000, 1000 * 2 ** this.retry++);
-      this.setState('connecting', `Reconnecting in ${Math.round(delay / 1000)}s…`);
+      this.setState('connecting', tr('Reconnecting in {s}s…', { s: Math.round(delay / 1000) }));
       this.retryTimer = setTimeout(() => this.open(), delay);
     };
     ws.onerror = () => {

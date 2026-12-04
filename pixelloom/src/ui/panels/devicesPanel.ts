@@ -2,6 +2,7 @@ import type { Studio } from '../../app/Studio';
 import { BrowserSpeech } from '../../audio/speech';
 import { Meters } from '../Controls';
 import { $, fillSelect, toast } from '../dom';
+import { tr } from '../../i18n';
 
 /** Tracking + Voice tabs: device pickers, meters, voices, and the "say" box. */
 export function bindDevicePanels(studio: Studio): void {
@@ -16,12 +17,12 @@ export function bindDevicePanels(studio: Studio): void {
     const label = (d: MediaDeviceInfo, i: number, kind: string): string => d.label || `${kind} ${i + 1}`;
     fillSelect(
       camSelect,
-      devices.filter((d) => d.kind === 'videoinput' && d.deviceId).map((d, i) => ({ value: d.deviceId, label: label(d, i, 'Camera') })),
+      devices.filter((d) => d.kind === 'videoinput' && d.deviceId).map((d, i) => ({ value: d.deviceId, label: label(d, i, tr('Camera')) })),
       studio.store.value.cameraId,
     );
     fillSelect(
       micSelect,
-      devices.filter((d) => d.kind === 'audioinput' && d.deviceId).map((d, i) => ({ value: d.deviceId, label: label(d, i, 'Microphone') })),
+      devices.filter((d) => d.kind === 'audioinput' && d.deviceId).map((d, i) => ({ value: d.deviceId, label: label(d, i, tr('Microphone')) })),
       studio.store.value.micId,
     );
   };
@@ -71,7 +72,7 @@ export function bindDevicePanels(studio: Studio): void {
     const line = text.value.trim();
     if (!line) return;
     if (studio.store.value.ttsEngine === 'cloud' && studio.store.value.aiMode === 'proxy' && !studio.proxy.tts) {
-      toast('Cloud voice isn\u2019t configured on the server. Showing captions with the browser voice instead.', 'error', 5000);
+      toast(tr('Cloud voice isn’t configured on the server. Showing captions with the browser voice instead.'), 'error', 5000);
       studio.store.set('ttsEngine', 'browser');
     }
     studio.say(line);

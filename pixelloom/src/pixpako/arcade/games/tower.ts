@@ -1,6 +1,7 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 const LAYER_H = 0.7;
 const START_W = 4;
@@ -33,14 +34,14 @@ interface Queued {
 export class TowerGame extends BaseGame {
   readonly info = {
     id: 'tower',
-    title: 'Present Tower',
-    genre: 'Stacking',
+    title: tr('Present Tower'),
+    genre: tr('Stacking'),
     icon: '🎁',
     art: 'linear-gradient(135deg,#c92a2a,#f59f00 55%,#ffe066)',
-    pitch: 'Stack presents to the sky. Chat\u2019s names go into the tower.',
-    chat: '!present puts your named present in the queue',
-    gifts: 'Wide golden presents, super glue, extra lives, instant floors',
-    controls: 'Kick or jump to drop the swinging present',
+    pitch: tr('Stack presents to the sky. Chat’s names go into the tower.'),
+    chat: tr('!present puts your named present in the queue'),
+    gifts: tr('Wide golden presents, super glue, extra lives, instant floors'),
+    controls: tr('Kick or jump to drop the swinging present'),
     weapons: false,
   };
 
@@ -74,7 +75,7 @@ export class TowerGame extends BaseGame {
     this.time = 0;
     this.running = true;
     this.spawn();
-    this.emit({ type: 'banner', title: 'Present Tower', sub: 'Chat: !present to add yours', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Present Tower'), sub: tr('Chat: !present to add yours'), tone: 'info' });
   }
 
   get height(): number {
@@ -130,13 +131,13 @@ export class TowerGame extends BaseGame {
       this.falling.push({ id: this.fallId++, x: c.x, y: c.y, w: c.w, vy: 0, vr: (Math.sign(off) || 1) * 2, r: 0, color: c.color });
       this.lives--;
       this.streak = 0;
-      this.popup(c.x, this.topY + 1, 'Missed!', 'bad');
+      this.popup(c.x, this.topY + 1, tr('Missed!'), 'bad');
       this.sfx('miss');
       this.shake(0.3);
       this.emit({ type: 'rumble', strength: 0.6, ms: 200 });
       if (this.lives <= 0) {
         const top3 = this.builders.top(3);
-        this.finish(`Tower of ${this.height}`, [`Best perfect streak ${this.bestStreak}`, ...top3.map((t, i) => `${i + 1}. ${t.name}: ${t.value} presents`)], this.height >= 10);
+        this.finish(tr("Tower of {height}", { height: this.height }), [tr("Best perfect streak {bestStreak}", { bestStreak: this.bestStreak }), ...top3.map((t, i) => `${i + 1}. ${t.name}: ${t.value} presents`)], this.height >= 10);
         return;
       }
       this.spawn();
@@ -147,7 +148,7 @@ export class TowerGame extends BaseGame {
       layer = { x: top.x, w: c.w, color: c.color, ribbon: c.ribbon, owner: c.owner, gold: c.gold };
       this.streak++;
       this.bestStreak = Math.max(this.bestStreak, this.streak);
-      this.popup(top.x, this.topY + 0.9, this.streak > 1 ? `PERFECT x${this.streak}` : 'PERFECT', 'gold');
+      this.popup(top.x, this.topY + 0.9, this.streak > 1 ? tr("PERFECT x{streak}", { streak: this.streak }) : tr('PERFECT'), 'gold');
       this.sfx('perfect');
       this.emit({ type: 'burst', x: top.x, y: this.topY, kind: 'sparkle', color: '#ffd43b' });
       // Long streaks grow the present back a little (the classic reward).
@@ -165,12 +166,12 @@ export class TowerGame extends BaseGame {
     this.layers.push(layer);
     if (c.owner) {
       this.builders.add(c.owner, 1);
-      this.feed(`${c.owner}'s present is on floor ${this.height}`);
+      this.feed(tr("{owner}'s present is on floor {height}", { owner: c.owner, height: this.height }));
     }
     const next = MILESTONES[this.milestone];
     if (next !== undefined && this.height >= next) {
       this.milestone++;
-      this.emit({ type: 'banner', title: `${next} floors!`, sub: 'The tower keeps growing', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{next} floors!", { next }), sub: tr('The tower keeps growing'), tone: 'gold' });
       this.emit({ type: 'burst', x: 0, y: this.topY, kind: 'fireworks', size: 5 });
       this.sfx('win');
     }
@@ -217,7 +218,7 @@ export class TowerGame extends BaseGame {
     const name = cleanName(user);
     if (this.running && this.cd.take(name, this.time) && this.queue.length < 30) {
       this.queue.push({ owner: name, bonus: 0, gold: false });
-      this.popup(-6, this.topY + 3, `${name}'s present queued`, 'info');
+      this.popup(-6, this.topY + 3, tr("{name}'s present queued", { name }), 'info');
     }
     return true;
   }
@@ -233,12 +234,12 @@ export class TowerGame extends BaseGame {
       }
       this.builders.add(name, 5);
       this.cur.y = this.topY + 2.2;
-      this.emit({ type: 'banner', title: `${name}: +5 golden floors!`, tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}: +5 golden floors!", { name }), tone: 'gold' });
     } else {
       this.queue.unshift({ owner: name, bonus: [0.2, 0.6, 1, 1.4][t] ?? 0.2, gold: t >= 1 });
       if (t >= 2) this.glue += 3;
       if (t >= 3) this.lives++;
-      this.emit({ type: 'banner', title: `${name}'s golden present`, sub: t >= 3 ? 'Super glue + extra life' : t >= 2 ? 'Super glue: 3 perfect drops' : 'Wider present next', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}'s golden present", { name }), sub: t >= 3 ? tr('Super glue + extra life') : t >= 2 ? tr('Super glue: 3 perfect drops') : tr('Wider present next'), tone: 'gold' });
     }
     this.emit({ type: 'burst', x: 0, y: this.topY + 1, kind: t >= 2 ? 'fireworks' : 'sparkle', color: '#ffd43b', size: 3 + t });
     this.sfx('coin');
@@ -268,15 +269,15 @@ export class TowerGame extends BaseGame {
     const next = MILESTONES[this.milestone];
     return {
       stats: [
-        { label: 'Floors', value: String(this.height) },
-        { label: 'Lives', value: '♥'.repeat(Math.max(0, this.lives)) || '-' },
-        { label: 'Streak', value: String(this.streak) },
-        { label: 'Queue', value: String(this.queue.length) },
+        { label: tr('Floors'), value: String(this.height) },
+        { label: tr('Lives'), value: '♥'.repeat(Math.max(0, this.lives)) || '-' },
+        { label: tr('Streak'), value: String(this.streak) },
+        { label: tr('Queue'), value: String(this.queue.length) },
       ],
-      bars: next !== undefined ? [{ label: `Next milestone: ${next} floors`, value: this.height / next, color: 'linear-gradient(90deg,#f59f00,#ffe066)', right: `${this.height}/${next}` }] : [],
-      board: { title: 'Builders', rows: this.builders.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      center: this.glue > 0 ? { title: `Super glue x${this.glue}` } : null,
-      chatHint: 'Chat: !present to put your named present in the queue',
+      bars: next !== undefined ? [{ label: tr("Next milestone: {next} floors", { next }), value: this.height / next, color: 'linear-gradient(90deg,#f59f00,#ffe066)', right: `${this.height}/${next}` }] : [],
+      board: { title: tr('Builders'), rows: this.builders.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      center: this.glue > 0 ? { title: tr("Super glue x{glue}", { glue: this.glue }) } : null,
+      chatHint: tr('Chat: !present to put your named present in the queue'),
     };
   }
 }

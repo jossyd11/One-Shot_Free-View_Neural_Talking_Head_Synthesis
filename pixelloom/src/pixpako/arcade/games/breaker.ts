@@ -1,6 +1,7 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BallModel, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 const HALF_W = 8;
 const TOP = 12;
@@ -39,14 +40,14 @@ interface Ball {
 export class BreakerGame extends BaseGame {
   readonly info = {
     id: 'breaker',
-    title: 'Ice Breaker',
-    genre: 'Arcade brick-breaker',
+    title: tr('Ice Breaker'),
+    genre: tr('Arcade brick-breaker'),
     icon: '🧊',
     art: 'linear-gradient(135deg,#1098ad,#99e9f2 55%,#ffffff)',
-    pitch: 'Smash the ice wall. PIXPAKO\u2019s umbrella is the paddle.',
-    chat: '!ball adds a ball, !brick adds your armoured brick',
-    gifts: 'Multi-ball, giant umbrella, fireball, laser',
-    controls: 'Move (or lean on camera) to bounce the snowball · kick launches it',
+    pitch: tr('Smash the ice wall. PIXPAKO’s umbrella is the paddle.'),
+    chat: tr('!ball adds a ball, !brick adds your armoured brick'),
+    gifts: tr('Multi-ball, giant umbrella, fireball, laser'),
+    controls: tr('Move (or lean on camera) to bounce the snowball · kick launches it'),
     weapons: false,
   };
 
@@ -80,7 +81,7 @@ export class BreakerGame extends BaseGame {
     this.time = 0;
     this.running = true;
     this.buildLevel();
-    this.emit({ type: 'banner', title: 'Ice Breaker', sub: 'Chat: !ball or !brick', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Ice Breaker'), sub: tr('Chat: !ball or !brick'), tone: 'info' });
   }
 
   private buildLevel(): void {
@@ -136,7 +137,7 @@ export class BreakerGame extends BaseGame {
         this.emit({ type: 'rumble', strength: 0.5, ms: 200 });
         if (this.lives <= 0) {
           const top = this.breakers.top(3);
-          this.finish(`Level ${this.level} reached`, [`Score ${this.score.toLocaleString('en-US')}`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} bricks`)], this.level >= 3);
+          this.finish(tr("Level {level} reached", { level: this.level }), [tr("Score {v}", { v: this.score.toLocaleString('en-US') }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} bricks`)], this.level >= 3);
           return;
         }
         this.newBall(true);
@@ -144,7 +145,7 @@ export class BreakerGame extends BaseGame {
     }
     if (!this.bricks.length) {
       this.level++;
-      this.emit({ type: 'banner', title: `Level ${this.level}!`, sub: 'The wall is back, thicker', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("Level {level}!", { level: this.level }), sub: tr('The wall is back, thicker'), tone: 'gold' });
       this.emit({ type: 'burst', x: 0, y: 8, kind: 'fireworks', size: 5 });
       this.sfx('win');
       this.buildLevel();
@@ -175,7 +176,7 @@ export class BreakerGame extends BaseGame {
       b.vx = Math.sin(ang) * speed;
       b.vy = Math.cos(ang) * speed;
       b.y = PADDLE_Y + 0.3;
-      if (this.chain >= 5) this.popup(this.paddleX, PADDLE_Y + 1.2, `${this.chain} chain!`, 'gold');
+      if (this.chain >= 5) this.popup(this.paddleX, PADDLE_Y + 1.2, tr("{chain} chain!", { chain: this.chain }), 'gold');
       this.chain = 0;
       this.sfx('block');
       return;
@@ -208,7 +209,7 @@ export class BreakerGame extends BaseGame {
     const pts = 10 * Math.min(10, this.chain);
     this.score += pts;
     this.breakers.add(who, 1);
-    if (br.owner) this.popup(p.x, p.y, `${br.owner}'s brick!`, 'gold');
+    if (br.owner) this.popup(p.x, p.y, tr("{owner}'s brick!", { owner: br.owner }), 'gold');
     else if (this.chain % 5 === 0) this.popup(p.x, p.y, `+${pts}`, 'crit');
     this.emit({ type: 'burst', x: p.x, y: p.y, kind: 'sparkle', color: br.color, size: 1 });
     this.sfx('pop');
@@ -220,7 +221,7 @@ export class BreakerGame extends BaseGame {
     if (cmd === 'ball') {
       if (this.running && this.ballCd.take(name, this.time)) {
         this.newBall(false, this.paddleX, PADDLE_Y + 2);
-        this.popup(this.paddleX, PADDLE_Y + 2.5, `${name}'s ball`, 'info');
+        this.popup(this.paddleX, PADDLE_Y + 2.5, tr("{name}'s ball", { name }), 'info');
         this.breakers.add(name, 0);
       }
       return true;
@@ -281,18 +282,18 @@ export class BreakerGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Level', value: String(this.level) },
-        { label: 'Score', value: this.score.toLocaleString('en-US') },
-        { label: 'Lives', value: '♥'.repeat(Math.max(0, this.lives)) || '-' },
-        { label: 'Chain', value: String(this.chain) },
+        { label: tr('Level'), value: String(this.level) },
+        { label: tr('Score'), value: this.score.toLocaleString('en-US') },
+        { label: tr('Lives'), value: '♥'.repeat(Math.max(0, this.lives)) || '-' },
+        { label: tr('Chain'), value: String(this.chain) },
       ],
       bars: [
-        { label: 'Wall', value: this.bricks.length ? 1 - this.bricks.length / 80 : 1, color: 'linear-gradient(90deg,#99e9f2,#ffffff)', right: `${this.bricks.length} bricks` },
-        ...(this.fire > 0 ? [{ label: 'FIREBALL', value: this.fire / 10, color: 'linear-gradient(90deg,#ff922b,#ff6b6b)' }] : []),
+        { label: tr('Wall'), value: this.bricks.length ? 1 - this.bricks.length / 80 : 1, color: 'linear-gradient(90deg,#99e9f2,#ffffff)', right: `${this.bricks.length} bricks` },
+        ...(this.fire > 0 ? [{ label: tr('FIREBALL'), value: this.fire / 10, color: 'linear-gradient(90deg,#ff922b,#ff6b6b)' }] : []),
       ],
-      board: { title: 'Brick breakers', rows: this.breakers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      center: this.balls.some((b) => b.stuck) ? { title: 'Kick to launch' } : null,
-      chatHint: 'Chat: !ball for an extra ball · !brick for your armoured brick',
+      board: { title: tr('Brick breakers'), rows: this.breakers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      center: this.balls.some((b) => b.stuck) ? { title: tr('Kick to launch') } : null,
+      chatHint: tr('Chat: !ball for an extra ball · !brick for your armoured brick'),
     };
   }
 }

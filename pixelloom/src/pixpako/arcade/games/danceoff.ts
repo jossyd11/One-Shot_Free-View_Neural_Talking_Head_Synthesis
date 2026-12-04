@@ -2,6 +2,7 @@ import type { GiftResult } from '../../../gifts/GiftEngine';
 import type { HeroAnim } from '../../core/hero';
 import { BaseGame, cleanName, clock, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BoxModel, HudModel, MarkerModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 export type Move = 'left' | 'right' | 'jump' | 'crouch' | 'kick';
 
@@ -38,14 +39,14 @@ interface Note {
 export class DanceOffGame extends BaseGame {
   readonly info = {
     id: 'danceoff',
-    title: 'Dance-Off',
-    genre: 'Rhythm',
+    title: tr('Dance-Off'),
+    genre: tr('Rhythm'),
     icon: '🕺',
     art: 'linear-gradient(135deg,#5f3dc4,#f06595 55%,#ffd43b)',
-    pitch: 'Hit the moves on the beat. Best on camera with your whole body.',
-    chat: '!hype fills the hype meter (x2 when full)',
-    gifts: 'Fever: double points and disco lights',
-    controls: 'Left / right, jump, crouch, kick on the beat',
+    pitch: tr('Hit the moves on the beat. Best on camera with your whole body.'),
+    chat: tr('!hype fills the hype meter (x2 when full)'),
+    gifts: tr('Fever: double points and disco lights'),
+    controls: tr('Left / right, jump, crouch, kick on the beat'),
     weapons: false,
   };
 
@@ -82,7 +83,7 @@ export class DanceOffGame extends BaseGame {
     this.lastBeat = -1;
     this.running = true;
     this.chart();
-    this.emit({ type: 'banner', title: 'Dance-Off!', sub: 'Hit the moves when they reach PIXPAKO', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Dance-Off!'), sub: tr('Hit the moves when they reach PIXPAKO'), tone: 'info' });
   }
 
   /** The chart: moves on beats, getting denser as the song goes on (seeded, so it's learnable). */
@@ -126,11 +127,11 @@ export class DanceOffGame extends BaseGame {
     if (best.hit === 'perfect') this.perfects++;
     else this.goods++;
     const y = MOVE_STYLE[move].y;
-    this.popup(HIT_X, y + 0.8, best.hit === 'perfect' ? `PERFECT +${pts}` : `GOOD +${pts}`, best.hit === 'perfect' ? 'gold' : 'good');
+    this.popup(HIT_X, y + 0.8, best.hit === 'perfect' ? tr("PERFECT +{pts}", { pts }) : tr("GOOD +{pts}", { pts }), best.hit === 'perfect' ? 'gold' : 'good');
     this.emit({ type: 'burst', x: HIT_X, y, kind: 'sparkle', color: MOVE_STYLE[move].color });
     this.sfx(best.hit === 'perfect' ? 'perfect' : 'pop');
     if (this.combo > 0 && this.combo % 25 === 0) {
-      this.emit({ type: 'banner', title: `${this.combo} combo!`, sub: `x${this.multiplier}`, tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{combo} combo!", { combo: this.combo }), sub: `x${this.multiplier}`, tone: 'gold' });
       this.sfx('combo');
     }
     this.anim = move === 'jump' ? 'jump' : move === 'crouch' ? 'crouch' : move === 'kick' ? 'kick' : this.combo >= 8 ? 'dance' : 'walk';
@@ -168,7 +169,7 @@ export class DanceOffGame extends BaseGame {
       if (!n.hit && this.time - n.t > GOOD) {
         n.hit = 'miss';
         this.misses++;
-        if (this.combo >= 10) this.popup(HIT_X, 5.2, 'Combo lost', 'bad');
+        if (this.combo >= 10) this.popup(HIT_X, 5.2, tr('Combo lost'), 'bad');
         this.combo = 0;
         this.anim = 'hurt';
         this.animT = 0.3;
@@ -180,7 +181,7 @@ export class DanceOffGame extends BaseGame {
       const total = this.perfects + this.goods + this.misses || 1;
       const acc = Math.round(((this.perfects + this.goods * 0.5) / total) * 100);
       const grade = acc >= 95 ? 'S' : acc >= 85 ? 'A' : acc >= 70 ? 'B' : acc >= 50 ? 'C' : 'D';
-      this.finish(`Grade ${grade}`, [`Score ${this.score.toLocaleString('en-US')}`, `Accuracy ${acc}% · best combo ${this.best}`, `${this.perfects} perfect · ${this.goods} good · ${this.misses} miss`], acc >= 70);
+      this.finish(tr("Grade {grade}", { grade }), [tr("Score {v}", { v: this.score.toLocaleString('en-US') }), tr("Accuracy {acc}% · best combo {best}", { acc, best: this.best }), tr("{perfects} perfect · {goods} good · {misses} miss", { perfects: this.perfects, goods: this.goods, misses: this.misses })], acc >= 70);
     }
   }
 
@@ -195,7 +196,7 @@ export class DanceOffGame extends BaseGame {
         if (this.hype >= 1) {
           this.hype = 0;
           this.hypeOn = 10;
-          this.emit({ type: 'banner', title: 'HYPE x2!', sub: 'Chat filled the meter', tone: 'gold' });
+          this.emit({ type: 'banner', title: tr('HYPE x2!'), sub: tr('Chat filled the meter'), tone: 'gold' });
           this.sfx('combo');
         }
       }
@@ -206,7 +207,7 @@ export class DanceOffGame extends BaseGame {
   gift(r: GiftResult): void {
     const secs = [4, 8, 12, 18, 25][Math.min(4, r.tierIndex)]!;
     this.fever = Math.max(this.fever, 0) + secs;
-    this.emit({ type: 'banner', title: 'FEVER!', sub: `${cleanName(r.gift.user)} · x2 for ${secs}s`, tone: 'gold' });
+    this.emit({ type: 'banner', title: tr('FEVER!'), sub: tr("{v} · x2 for {secs}s", { v: cleanName(r.gift.user), secs }), tone: 'gold' });
     this.emit({ type: 'burst', x: 0, y: 4, kind: r.tierIndex >= 2 ? 'fireworks' : 'sparkle', color: '#f783ac', size: 3 + r.tierIndex });
     this.sfx('combo');
   }
@@ -247,20 +248,20 @@ export class DanceOffGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Score', value: this.score.toLocaleString('en-US') },
-        { label: 'Combo', value: String(this.combo) },
-        { label: 'Multiplier', value: `x${this.multiplier}` },
-        { label: 'Song', value: clock(Math.max(0, SONG_BEATS * BEAT - this.time)) },
+        { label: tr('Score'), value: this.score.toLocaleString('en-US') },
+        { label: tr('Combo'), value: String(this.combo) },
+        { label: tr('Multiplier'), value: `x${this.multiplier}` },
+        { label: tr('Song'), value: clock(Math.max(0, SONG_BEATS * BEAT - this.time)) },
       ],
       bars: [
         this.hypeOn > 0
-          ? { label: 'HYPE x2', value: this.hypeOn / 10, color: 'linear-gradient(90deg,#ffd43b,#ff922b)' }
-          : { label: 'Hype', value: this.hype, color: 'linear-gradient(90deg,#4dabf7,#f783ac)', right: 'chat: !hype' },
-        ...(this.fever > 0 ? [{ label: 'FEVER', value: Math.min(1, this.fever / 25), color: 'linear-gradient(90deg,#f783ac,#ffd43b)', right: `${Math.ceil(this.fever)}s` }] : []),
+          ? { label: tr('HYPE x2'), value: this.hypeOn / 10, color: 'linear-gradient(90deg,#ffd43b,#ff922b)' }
+          : { label: tr('Hype'), value: this.hype, color: 'linear-gradient(90deg,#4dabf7,#f783ac)', right: tr('chat: !hype') },
+        ...(this.fever > 0 ? [{ label: tr('FEVER'), value: Math.min(1, this.fever / 25), color: 'linear-gradient(90deg,#f783ac,#ffd43b)', right: `${Math.ceil(this.fever)}s` }] : []),
       ],
-      board: { title: 'Hype crew', rows: this.hypers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      center: this.time < 0 ? { title: String(Math.ceil(-this.time / BEAT / 2)), sub: 'Get ready' } : null,
-      chatHint: 'Chat: !hype to fill the meter (x2 points when full)',
+      board: { title: tr('Hype crew'), rows: this.hypers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      center: this.time < 0 ? { title: String(Math.ceil(-this.time / BEAT / 2)), sub: tr('Get ready') } : null,
+      chatHint: tr('Chat: !hype to fill the meter (x2 points when full)'),
     };
   }
 }

@@ -1,5 +1,6 @@
 import type { SecretKey, SecretStore, Settings, SettingsStore } from '../app/settings';
 import { $$ } from './dom';
+import { tr } from '../i18n';
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
 
@@ -84,12 +85,12 @@ export function bindTabs(onChange?: (tab: string) => void): (tab: string) => voi
 }
 
 const METERS: [string, string][] = [
-  ['jawOpen', 'Mouth open'],
-  ['mouthSmile', 'Smile'],
-  ['eyeBlink', 'Blink'],
-  ['browInnerUp', 'Brows up'],
-  ['mouthPucker', 'Pucker'],
-  ['cheekPuff', 'Cheek puff'],
+  ['jawOpen', tr('Mouth open')],
+  ['mouthSmile', tr('Smile')],
+  ['eyeBlink', tr('Blink')],
+  ['browInnerUp', tr('Brows up')],
+  ['mouthPucker', tr('Pucker')],
+  ['cheekPuff', tr('Cheek puff')],
 ];
 
 export class Meters {

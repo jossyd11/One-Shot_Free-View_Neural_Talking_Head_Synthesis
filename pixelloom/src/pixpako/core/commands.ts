@@ -1,4 +1,5 @@
 import { CYCLE } from './clock';
+import { tr } from '../../i18n';
 
 /** One queued chat jump: direction, power 1-10, and an optional clock slot 0-5 to wait for. */
 export interface JumpCommand {
@@ -63,9 +64,9 @@ export function parseCommand(text: string): ChatCommand | null {
 
 /** The in-game help line, shown on the board like the original's Controls sign. */
 export const COMMAND_HELP = [
-  "join  or  join 0-8 (pick a colour)",
-  'r 5  /  l 3   jump right / left, power 1-10',
-  'r 5 2   jump when the clock shows 2',
-  'r 5 l 3   chain jumps',
-  'reset  back to the start  ·  exit  leave',
+  tr("join  or  join 0-8 (pick a colour)"),
+  tr('r 5  /  l 3   jump right / left, power 1-10'),
+  tr('r 5 2   jump when the clock shows 2'),
+  tr('r 5 l 3   chain jumps'),
+  tr('reset  back to the start  ·  exit  leave'),
 ] as const;

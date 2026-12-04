@@ -4,6 +4,7 @@ import type { MonsterKind } from '../../core/types';
 import { ArenaHero } from '../arenaHero';
 import { BaseGame, cleanName, command, Cooldowns, Scores } from '../base';
 import type { ArcadeInput, BallModel, HudModel, RenderModel, SpriteModel } from '../types';
+import { tr } from '../../../i18n';
 
 const HALF = 13;
 export type Power = 'spread' | 'rapid' | 'laser';
@@ -41,14 +42,14 @@ interface Shot {
 export class BlasterGame extends BaseGame {
   readonly info = {
     id: 'blaster',
-    title: 'Pako Blaster',
-    genre: 'Arcade shooter',
+    title: tr('Pako Blaster'),
+    genre: tr('Arcade shooter'),
     icon: '🔫',
     art: 'linear-gradient(135deg,#212529,#5c7cfa 55%,#66d9e8)',
-    pitch: 'Waves of monsters. One blaster. Chat sends the monsters.',
-    chat: '!spawn goblin / mushroom / skeleton / eye',
-    gifts: 'Power-ups: spread, rapid, laser, shield, nuke',
-    controls: 'Kick to fire (hold for auto) · jump to shoot upward · block halves damage',
+    pitch: tr('Waves of monsters. One blaster. Chat sends the monsters.'),
+    chat: tr('!spawn goblin / mushroom / skeleton / eye'),
+    gifts: tr('Power-ups: spread, rapid, laser, shield, nuke'),
+    controls: tr('Kick to fire (hold for auto) · jump to shoot upward · block halves damage'),
     weapons: true,
   };
 
@@ -86,7 +87,7 @@ export class BlasterGame extends BaseGame {
     this.waveT = 2;
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: 'Pako Blaster', sub: 'Chat: !spawn goblin', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Pako Blaster'), sub: tr('Chat: !spawn goblin'), tone: 'info' });
   }
 
   private startWave(): void {
@@ -96,7 +97,7 @@ export class BlasterGame extends BaseGame {
       const pool = this.wave < 2 ? KINDS.slice(0, 2) : this.wave < 4 ? KINDS.slice(0, 3) : KINDS;
       this.toSpawn.push({ kind: pool[Math.floor(this.rand() * pool.length)]!, owner: null });
     }
-    this.emit({ type: 'banner', title: `Wave ${this.wave}`, sub: `${n} monsters`, tone: 'info' });
+    this.emit({ type: 'banner', title: tr("Wave {wave}", { wave: this.wave }), sub: `${n} monsters`, tone: 'info' });
     this.sfx('boss');
   }
 
@@ -202,7 +203,7 @@ export class BlasterGame extends BaseGame {
 
     if (!h.alive) {
       const top = this.spawners.top(3);
-      this.finish(`Survived ${this.wave} waves`, [`Score ${this.score.toLocaleString('en-US')} · ${this.kills} kills`, ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} hits on PIXPAKO`)], this.wave >= 5);
+      this.finish(tr("Survived {wave} waves", { wave: this.wave }), [tr("Score {v} · {kills} kills", { v: this.score.toLocaleString('en-US'), kills: this.kills }), ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} hits on PIXPAKO`)], this.wave >= 5);
     }
   }
 
@@ -216,7 +217,7 @@ export class BlasterGame extends BaseGame {
     this.emit({ type: 'burst', x: e.x, y: e.y + 0.5, kind: 'puff', size: 14 });
     this.sfx('pop');
     if (this.combo > 0 && this.combo % 10 === 0) {
-      this.emit({ type: 'banner', title: `${this.combo} kill streak!`, tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{combo} kill streak!", { combo: this.combo }), tone: 'gold' });
       this.sfx('combo');
       this.emit({ type: 'hitstop', ms: 80 });
     }
@@ -245,12 +246,12 @@ export class BlasterGame extends BaseGame {
       }
       this.toSpawn = this.toSpawn.filter((s) => s.owner);
       this.emit({ type: 'flash', color: 'rgba(255,255,255,0.7)', ms: 400 });
-      this.emit({ type: 'banner', title: `${name}: NUKE!`, sub: 'Screen cleared', tone: 'gold' });
+      this.emit({ type: 'banner', title: tr("{name}: NUKE!", { name }), sub: tr('Screen cleared'), tone: 'gold' });
       this.shake(0.8);
     } else {
       const kind = powers[Math.min(2, t)]!;
       this.power = { kind, t: 8 + t * 4 };
-      this.emit({ type: 'banner', title: `${name}: ${kind.toUpperCase()}!`, sub: `${8 + t * 4}s power-up`, tone: 'gold' });
+      this.emit({ type: 'banner', title: `${name}: ${kind.toUpperCase()}!`, sub: tr("{v}s power-up", { v: 8 + t * 4 }), tone: 'gold' });
     }
     if (t >= 1) this.hero.shield = Math.max(this.hero.shield, 3 + t * 2);
     if (t >= 2) this.hero.heal(20);
@@ -268,17 +269,17 @@ export class BlasterGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Wave', value: String(this.wave) },
-        { label: 'Score', value: this.score.toLocaleString('en-US') },
-        { label: 'Kills', value: String(this.kills) },
-        { label: 'Streak', value: String(this.combo) },
+        { label: tr('Wave'), value: String(this.wave) },
+        { label: tr('Score'), value: this.score.toLocaleString('en-US') },
+        { label: tr('Kills'), value: String(this.kills) },
+        { label: tr('Streak'), value: String(this.combo) },
       ],
       bars: [
-        { label: 'PIXPAKO', value: this.hero.hp / this.hero.maxHp, color: 'linear-gradient(90deg,#69db7c,#38d9a9)', right: this.hero.shield > 0 ? 'Shield' : String(this.hero.hp) },
+        { label: 'PIXPAKO', value: this.hero.hp / this.hero.maxHp, color: 'linear-gradient(90deg,#69db7c,#38d9a9)', right: this.hero.shield > 0 ? tr('Shield') : String(this.hero.hp) },
         ...(this.power ? [{ label: this.power.kind.toUpperCase(), value: Math.min(1, this.power.t / 24), color: 'linear-gradient(90deg,#5c7cfa,#66d9e8)', right: `${Math.ceil(this.power.t)}s` }] : []),
       ],
-      board: { title: 'Monster senders', rows: this.spawners.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      chatHint: 'Chat: !spawn goblin · mushroom · skeleton · eye',
+      board: { title: tr('Monster senders'), rows: this.spawners.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      chatHint: tr('Chat: !spawn goblin · mushroom · skeleton · eye'),
     };
   }
 }

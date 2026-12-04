@@ -1,6 +1,7 @@
 import type { GiftResult } from '../../../gifts/GiftEngine';
 import { BaseGame, cleanName, clock, command, Cooldowns, Scores } from '../base';
 import type { ActorModel, ArcadeInput, BoxModel, HudModel, RenderModel } from '../types';
+import { tr } from '../../../i18n';
 
 export type Team = 'snow' | 'fire';
 const ROUND = 90;
@@ -18,14 +19,14 @@ const ROPE = 9;
 export class TugGame extends BaseGame {
   readonly info = {
     id: 'tug',
-    title: 'Tug-of-War',
-    genre: 'Team rivalry',
+    title: tr('Tug-of-War'),
+    genre: tr('Team rivalry'),
     icon: '🪢',
     art: 'linear-gradient(90deg,#1c7ed6,#4dabf7 45%,#ff8787 55%,#e03131)',
-    pitch: 'Team Snow vs Team Fire. Chat pulls the rope.',
-    chat: '!snow or !fire to join, then !pull',
-    gifts: 'Huge pulls for your team',
-    controls: 'Hold left or right and kick: a surge for that side (every 8 s)',
+    pitch: tr('Team Snow vs Team Fire. Chat pulls the rope.'),
+    chat: tr('!snow or !fire to join, then !pull'),
+    gifts: tr('Huge pulls for your team'),
+    controls: tr('Hold left or right and kick: a surge for that side (every 8 s)'),
     weapons: false,
   };
 
@@ -52,7 +53,7 @@ export class TugGame extends BaseGame {
     this.cd.clear();
     this.time = 0;
     this.running = true;
-    this.emit({ type: 'banner', title: 'Tug-of-War!', sub: 'Chat: !snow or !fire', tone: 'info' });
+    this.emit({ type: 'banner', title: tr('Tug-of-War!'), sub: tr('Chat: !snow or !fire'), tone: 'info' });
   }
 
   count(team: Team): number {
@@ -78,7 +79,7 @@ export class TugGame extends BaseGame {
     const key = name.toLowerCase();
     if (this.teams.get(key) === team) return;
     this.teams.set(key, team);
-    this.feed(`${name} joined Team ${team === 'snow' ? 'Snow' : 'Fire'}`);
+    this.feed(tr("{name} joined Team {v}", { name, v: team === 'snow' ? tr('Snow') : tr('Fire') }));
     this.sfx('join');
   }
 
@@ -104,7 +105,7 @@ export class TugGame extends BaseGame {
       this.surgeCd = 8;
       const team: Team = c.move < 0 ? 'snow' : 'fire';
       this.pull(team, 0.1, 'PIXPAKO');
-      this.emit({ type: 'banner', title: `PIXPAKO surges for ${team === 'snow' ? 'Snow' : 'Fire'}!`, tone: 'info' });
+      this.emit({ type: 'banner', title: tr("PIXPAKO surges for {v}!", { v: team === 'snow' ? tr('Snow') : tr('Fire') }), tone: 'info' });
       this.sfx('whoosh');
     }
     this.prevKick = c.kick;
@@ -117,8 +118,8 @@ export class TugGame extends BaseGame {
       const winner: Team = Math.abs(this.pos) >= 1 ? (this.pos < 0 ? 'snow' : 'fire') : this.pos <= 0 ? 'snow' : 'fire';
       this.pos = Math.max(-1, Math.min(1, this.pos));
       const top = this.pullers.top(3);
-      this.finish(`Team ${winner === 'snow' ? 'Snow' : 'Fire'} wins!`, [
-        `${this.pulls.snow} Snow pulls vs ${this.pulls.fire} Fire pulls`,
+      this.finish(tr("Team {v} wins!", { v: winner === 'snow' ? tr('Snow') : tr('Fire') }), [
+        tr("{snow} Snow pulls vs {fire} Fire pulls", { snow: this.pulls.snow, fire: this.pulls.fire }),
         ...top.map((t, i) => `${i + 1}. ${t.name}: ${t.value} pulls`),
       ], true);
       this.emit({ type: 'burst', x: winner === 'snow' ? -ROPE : ROPE, y: 3, kind: 'fireworks', color: winner === 'snow' ? '#4dabf7' : '#ff6b6b', size: 6 });
@@ -157,7 +158,7 @@ export class TugGame extends BaseGame {
     const s = GIFT_PULL[Math.min(4, r.tierIndex)]!;
     this.pull(team, s, name);
     this.pullers.add(name, Math.round(s * 100));
-    this.emit({ type: 'banner', title: `${name} pulls HARD for ${team === 'snow' ? 'Snow' : 'Fire'}!`, tone: 'gold' });
+    this.emit({ type: 'banner', title: tr("{name} pulls HARD for {v}!", { name, v: team === 'snow' ? tr('Snow') : tr('Fire') }), tone: 'gold' });
     this.emit({ type: 'burst', x: team === 'snow' ? -4 : 4, y: 1.5, kind: r.tierIndex >= 2 ? 'fireworks' : 'sparkle', color: team === 'snow' ? '#4dabf7' : '#ff6b6b', size: 3 + r.tierIndex });
     this.shake(0.15 + r.tierIndex * 0.08);
     this.sfx('whoosh');
@@ -182,8 +183,8 @@ export class TugGame extends BaseGame {
       { id: 'line-snow', x: -ROPE * 0.6, y: 0.03, z: 0, w: 0.25, h: 0.06, d: 3, color: '#4dabf7', glow: 0.8, flat: true },
       { id: 'line-fire', x: ROPE * 0.6, y: 0.03, z: 0, w: 0.25, h: 0.06, d: 3, color: '#ff6b6b', glow: 0.8, flat: true },
       { id: 'flag', x: off, y: 0.9, z: 0.2, w: 0.12, h: 0.5, d: 0.05, color: '#ffd43b', glow: 0.5 },
-      { id: 'base-snow', x: -ROPE - 1.2, y: 1.5, w: 1.6, h: 3, d: 2, color: '#1c7ed6', glow: this.flash.snow > 0 ? 0.9 : 0.25, label: `Team Snow · ${this.count('snow')}` },
-      { id: 'base-fire', x: ROPE + 1.2, y: 1.5, w: 1.6, h: 3, d: 2, color: '#e03131', glow: this.flash.fire > 0 ? 0.9 : 0.25, label: `Team Fire · ${this.count('fire')}` },
+      { id: 'base-snow', x: -ROPE - 1.2, y: 1.5, w: 1.6, h: 3, d: 2, color: '#1c7ed6', glow: this.flash.snow > 0 ? 0.9 : 0.25, label: tr("Team Snow · {v}", { v: this.count('snow') }) },
+      { id: 'base-fire', x: ROPE + 1.2, y: 1.5, w: 1.6, h: 3, d: 2, color: '#e03131', glow: this.flash.fire > 0 ? 0.9 : 0.25, label: tr("Team Fire · {v}", { v: this.count('fire') }) },
     ];
     return {
       camera: { x: 0, y: 2.2, dist: 18 },
@@ -197,21 +198,21 @@ export class TugGame extends BaseGame {
   hud(): HudModel {
     return {
       stats: [
-        { label: 'Time', value: clock(Math.max(0, ROUND - this.time)) },
-        { label: 'Snow', value: String(this.count('snow')) },
-        { label: 'Fire', value: String(this.count('fire')) },
-        { label: 'Surge', value: this.surgeCd > 0 ? `${Math.ceil(this.surgeCd)}s` : 'ready' },
+        { label: tr('Time'), value: clock(Math.max(0, ROUND - this.time)) },
+        { label: tr('Snow'), value: String(this.count('snow')) },
+        { label: tr('Fire'), value: String(this.count('fire')) },
+        { label: tr('Surge'), value: this.surgeCd > 0 ? `${Math.ceil(this.surgeCd)}s` : 'ready' },
       ],
       bars: [
         {
-          label: 'Rope',
+          label: tr('Rope'),
           value: (1 - this.pos) / 2,
           color: '',
-          versus: { left: `Snow · ${this.pulls.snow} pulls`, right: `Fire · ${this.pulls.fire} pulls`, leftColor: '#4dabf7', rightColor: '#ff6b6b' },
+          versus: { left: tr("Snow · {snow} pulls", { snow: this.pulls.snow }), right: tr("Fire · {fire} pulls", { fire: this.pulls.fire }), leftColor: '#4dabf7', rightColor: '#ff6b6b' },
         },
       ],
-      board: { title: 'Strongest pullers', rows: this.pullers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
-      chatHint: 'Chat: !snow or !fire to pick a team, then !pull',
+      board: { title: tr('Strongest pullers'), rows: this.pullers.top(5).map((t) => ({ name: t.name, value: String(t.value) })) },
+      chatHint: tr('Chat: !snow or !fire to pick a team, then !pull'),
     };
   }
 }
