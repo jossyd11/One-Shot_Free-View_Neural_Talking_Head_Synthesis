@@ -171,7 +171,7 @@ body.pp { overflow: hidden; overscroll-behavior: none; }
 .pp-howto div { display: grid; gap: 1px; font-size: 12px; }
 .pp-howto b { font-weight: 700; }
 .pp-howto span { color: var(--muted); }
-.pp-play { justify-self: center; min-width: 220px; position: sticky; bottom: 0; box-shadow: 0 -12px 24px 6px var(--bg); }
+.pp-play { justify-self: center; min-width: 240px; }
 .pp-rotate { margin: -6px 0 0; text-align: center; font-size: 12px; color: var(--muted); }
 
 .pp-results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 6px 0; }
@@ -321,3 +321,116 @@ body.clean .pp-pause-btn { display: none; }
 .pp-sim .btn { padding: 6px 10px; font-size: 12px; }
 #btn-new-session { margin-top: 10px; }
 @media (max-width: 600px) { .pp-goal { top: calc(max(14px, env(safe-area-inset-top)) + 106px); width: 70%; } .pp-gift-banner b { font-size: 18px; } }
+
+/* ---------- Arcade: picker ---------- */
+.pp-games { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.pp-game {
+  position: relative; display: grid; gap: 2px; align-content: end; min-height: 104px; padding: 10px; border-radius: 16px; text-align: left; overflow: hidden;
+  border: 1px solid var(--line); color: #fff; background: var(--art); transition: transform 0.15s, box-shadow 0.15s; isolation: isolate;
+}
+.pp-game::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.55), transparent 65%); z-index: -1; }
+.pp-game:hover { transform: translateY(-2px) scale(1.02); box-shadow: var(--shadow-md); }
+.pp-game.active { outline: 3px solid var(--accent); outline-offset: 2px; box-shadow: var(--shadow-md); }
+.pp-game-icon { position: absolute; top: 8px; right: 10px; font-size: 30px; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.35)); transition: transform 0.2s; }
+.pp-game:hover .pp-game-icon, .pp-game.active .pp-game-icon { transform: scale(1.18) rotate(-6deg); }
+.pp-game b { font: 700 14px 'Space Grotesk', Inter, sans-serif; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
+.pp-game span { font-size: 11px; opacity: 0.92; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5); }
+.pp-game em { position: absolute; top: 8px; left: 8px; font: 700 9px Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; font-style: normal; padding: 2px 7px; border-radius: 99px; background: rgba(0, 0, 0, 0.45); }
+.pp-game-detail { padding: 14px; border-radius: 16px; background: var(--surface); display: grid; gap: 8px; }
+.pp-pitch { margin: 0; font-weight: 600; }
+.pp-detail-rows { display: grid; gap: 6px; font-size: 12px; }
+.pp-detail-rows div { display: grid; grid-template-columns: 46px 1fr; gap: 8px; }
+.pp-detail-rows i { font-style: normal; font: 700 10px Inter, sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); padding-top: 2px; }
+.pp-done-lines { margin: 4px 0 8px; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.pp-done-lines li:first-child { font-weight: 700; font-size: 16px; }
+
+/* ---------- Arcade: HUD ---------- */
+.pp-stage.arcade .pp-run, .pp-stage.arcade #hud-clock, .pp-stage.arcade #hud-power, .pp-stage.arcade #hud-players-card, .pp-stage.arcade #touch-guide { display: none !important; }
+.pp-stage.arcade .pp-goal { top: auto; bottom: max(14px, env(safe-area-inset-bottom)); }
+.pp-arcade-hud { position: absolute; inset: 0; pointer-events: none; }
+.ah-stats { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
+.ah-bars { position: absolute; left: 50%; top: max(14px, env(safe-area-inset-top)); transform: translateX(-50%); width: min(440px, 46%); display: grid; gap: 6px; }
+.ah-bar { padding: 7px 12px; border-radius: 14px; background: var(--overlay); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.ah-bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; margin-bottom: 5px; }
+.ah-bar-head b { font-weight: 700; letter-spacing: 0.04em; }
+.ah-track { position: relative; display: flex; height: 9px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.ah-track i { display: block; height: 100%; transition: width 0.25s ease; }
+.ah-bar.versus .ah-track em { position: absolute; top: -3px; bottom: -3px; width: 4px; margin-left: -2px; background: #fff; border-radius: 2px; box-shadow: 0 0 6px rgba(0, 0, 0, 0.4); transition: left 0.25s ease; }
+.ah-board { position: absolute; right: max(14px, env(safe-area-inset-right)); top: calc(max(14px, env(safe-area-inset-top)) + 52px); width: 210px; }
+.pp-winners li.hl { font-weight: 700; }
+.ah-center {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); text-align: center; padding: 14px 22px; border-radius: 20px;
+  background: var(--overlay); border: 1px solid var(--line); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); max-width: min(620px, 92%);
+}
+.ah-center h3 { margin: 0; font: 700 26px 'Space Grotesk', Inter, sans-serif; }
+.ah-center p { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.ah-center.quiz { top: 24%; }
+/* The quiz card owns the top of the stage: banners drop below it. */
+.pp-stage:has(.ah-center.quiz) .pp-arcade-banner { top: 50%; }
+.ah-center.quiz h3 { font-size: 20px; }
+.ah-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.ah-opt { display: flex; gap: 8px; align-items: center; text-align: left; padding: 8px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 13px; }
+.ah-opt b { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 12px; }
+.ah-opt.picked { outline: 2px solid var(--accent); }
+.ah-opt.right { background: #2f9e44; color: #fff; border-color: #2f9e44; }
+.ah-opt.wrong { opacity: 0.35; }
+.ah-hint { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(14px, env(safe-area-inset-bottom)); max-width: calc(50% - 200px); padding: 6px 12px; border-radius: 14px; background: var(--accent); color: var(--on-accent); font: 600 12px/1.35 Inter, sans-serif; }
+.pp-stage:not(:has(.pp-goal:not([hidden]))) .ah-hint { max-width: 60%; }
+.pp-cam:not([hidden]) ~ .pp-arcade-hud .ah-hint { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 190px); }
+.pp-pops { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pp-pop { position: absolute; left: 0; top: 0; font: 800 18px 'Space Grotesk', Inter, sans-serif; color: #fff; white-space: nowrap; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.35), 0 0 12px rgba(0, 0, 0, 0.25); animation: popRise 1.05s ease-out forwards; }
+.pp-pop.crit { font-size: 28px; color: #ffd43b; }
+.pp-pop.gold { color: #ffd43b; font-size: 20px; }
+.pp-pop.good { color: #69db7c; }
+.pp-pop.bad { color: #ff6b6b; }
+.pp-pop.info { color: #e7f5ff; font-size: 14px; }
+@keyframes popRise { 0% { opacity: 0; margin-top: 8px; scale: 0.6; } 15% { opacity: 1; scale: 1.15; } 30% { scale: 1; } 100% { opacity: 0; margin-top: -46px; } }
+.pp-arcade-banner {
+  position: absolute; left: 50%; top: 25%; transform: translateX(-50%); display: grid; justify-items: center; gap: 4px; padding: 12px 24px; border-radius: 20px;
+  background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); animation: bannerIn 0.35s cubic-bezier(0.2, 1.4, 0.4, 1); z-index: 4; pointer-events: none; text-align: center;
+}
+.pp-arcade-banner b { font: 800 24px 'Space Grotesk', Inter, sans-serif; letter-spacing: 0.02em; }
+.pp-arcade-banner span { font-size: 13px; opacity: 0.85; }
+.pp-arcade-banner.gold { background: linear-gradient(135deg, #ffd43b, #ff922b); color: #0a0a0a; }
+.pp-arcade-banner.win { background: linear-gradient(135deg, #69db7c, #38d9a9); color: #0a0a0a; }
+.pp-arcade-banner.lose { background: #e03131; color: #fff; }
+.pp-flash { position: absolute; inset: 0; pointer-events: none; opacity: 0; z-index: 3; }
+.pp-tag.pp-note { font-size: 15px; font-weight: 800; padding: 2px 10px; max-width: none; }
+.pp-tag.pp-coord { font-size: 10px; padding: 0 5px; background: transparent; border: 0; color: var(--muted); }
+@media (max-width: 600px) {
+  .ah-bars { width: 70%; top: calc(max(14px, env(safe-area-inset-top)) + 62px); left: auto; right: max(14px, env(safe-area-inset-right)); transform: none; }
+  .ah-board { display: none !important; }
+  .ah-center h3 { font-size: 20px; }
+  .ah-hint { max-width: 70% !important; font-size: 11px; }
+  .pp-stage:has(.pp-goal:not([hidden])) .ah-hint { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 62px); }
+  .ah-options { grid-template-columns: 1fr; }
+  .pp-games { grid-template-columns: repeat(3, 1fr); }
+  .pp-game { min-height: 118px; }
+  .pp-game em { top: 6px; left: 6px; font-size: 8px; padding: 1px 6px; }
+}
+@media (prefers-reduced-motion: reduce) { .pp-pop { animation-duration: 0.01s; } }
+
+/* Platformer name tags hide while an arcade game runs (the arcade draws its own). */
+.pp-stage.arcade .pp-tag.pf { display: none !important; }
+
+/* In arcade games the game's own board takes the right column: supporters move left, under the stats. */
+.pp-stage.arcade .pp-party { left: max(14px, env(safe-area-inset-left)); right: auto; top: calc(max(14px, env(safe-area-inset-top)) + 78px); width: 200px; }
+/* Gift alerts sit in the left column so they never cover the hero or the game's own banners. */
+.pp-stage.arcade .pp-gift-banner {
+  left: max(14px, env(safe-area-inset-left)); top: calc(max(14px, env(safe-area-inset-top)) + 186px); transform: none;
+  max-width: 220px; padding: 12px 18px; animation-name: giftSlideIn;
+}
+.pp-stage.arcade .pp-gift-banner b { font-size: 19px; }
+@keyframes giftSlideIn { from { opacity: 0; transform: translateX(-24px) scale(0.92); } }
+@media (max-width: 640px) {
+  /* Phones: the alert sits above the chat hint and the goal; the feed would only cover them. */
+  .pp-stage.arcade .pp-gift-banner { left: 50%; top: auto; bottom: 120px; transform: translateX(-50%); animation-name: bannerIn; }
+  .pp-stage.arcade .pp-feed { display: none; }
+  .pp-arcade-banner { max-width: 86%; padding: 10px 18px; }
+  .pp-arcade-banner b { font-size: 18px; }
+  .ah-center.quiz { top: 190px; transform: translateX(-50%); width: 92%; padding: 12px 14px; }
+  .ah-center.quiz h3 { font-size: 17px; }
+  .ah-center.quiz .ah-options { grid-template-columns: 1fr 1fr; gap: 6px; }
+  .ah-center.quiz .ah-opt { padding: 7px 9px; font-size: 12px; }
+}
+.pp-tag.pp-coord { font-size: 12px; font-weight: 700; }

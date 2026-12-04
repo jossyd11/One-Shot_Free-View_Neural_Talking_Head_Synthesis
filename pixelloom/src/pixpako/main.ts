@@ -22,6 +22,7 @@ import { formatTime, isBetterRun, PrefStore } from './prefs';
 import { GameView } from './render/GameView';
 import { AdaptiveQuality, initialTier, readDeviceHints, TIERS, useLiteCharacter, type Tier } from './render/quality';
 import { bindGifts } from './ui/gifts';
+import { ADVENTURE, ArcadeMode } from './ui/arcadeMode';
 
 type Mode = 'keys' | 'touch' | 'camera' | 'pad';
 type Phase = 'loading' | 'menu' | 'playing' | 'paused' | 'done';
@@ -40,6 +41,28 @@ const gestures = new GestureRecognizer(() => stage.clientWidth);
 bindTouch(stage, gestures);
 const isCoarse = matchMedia('(pointer: coarse)').matches;
 
+// ---- Arcade ---------------------------------------------------------------------------------
+
+if (params.get('game')) prefs.set('game', params.get('game')!.toLowerCase());
+const arcade = new ArcadeMode(
+  {
+    renderer: view.renderer,
+    sfx: (n) => sfx.play(n),
+    rumble: (st, ms) => gamepad.rumble(st, ms),
+    feed: (t, k) => pushFeed(t, k),
+    onOver: arcadeOver,
+    escapeHtml: (s) => escapeHtml(s),
+  },
+  prefs.value.game,
+);
+function renderPicker(): void {
+  arcade.renderPicker((id) => {
+    prefs.set('game', id);
+    renderLevels();
+  });
+}
+
+
 let phase: Phase = 'loading';
 let mode: Mode = isCoarse ? 'touch' : 'keys';
 let game = newGame(levelById(prefs.value.level).id);
@@ -56,7 +79,11 @@ function newGame(id: string): Game {
 const theme = bindTheme(studio, $('#btn-theme'));
 const currentTheme = (): 'light' | 'dark' => resolveTheme(studio.value.theme, matchMedia('(prefers-color-scheme: dark)').matches);
 view.setTheme(currentTheme());
-new MutationObserver(() => view.setTheme(currentTheme())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+arcade.view.setTheme(currentTheme());
+new MutationObserver(() => {
+  view.setTheme(currentTheme());
+  arcade.view.setTheme(currentTheme());
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 // ---- Camera body control -------------------------------------------------------------------
 
@@ -172,7 +199,9 @@ channelInput.addEventListener('keydown', (e) => e.key === 'Enter' && connectTwit
 
 hub.onMessage((m) => {
   if (!prefs.value.chatPlay) return;
-  game.command(m.user, m.text, m.isHost);
+  // The active game gets the commands: an arcade game, or the platformer's chat racers.
+  if (arcade.active) arcade.chat(m.user, m.text, m.isHost);
+  else game.command(m.user, m.text, m.isHost);
 });
 
 const chatPlay = $<HTMLInputElement>('#chat-play');
@@ -380,29 +409,38 @@ function setPhase(p: Phase): void {
 function play(): void {
   sfx.unlock();
   if (phase === 'menu' || phase === 'done') {
-    if (phase === 'done' || game.hero.won) game.restartHero();
+    if (arcade.selected !== ADVENTURE) {
+      // Starting from the menu always begins a fresh round of the chosen game.
+      if (phase === 'menu' || !arcade.active) arcade.start();
+      else arcade.restart();
+    } else {
+      arcade.stop();
+      if (phase === 'done' || game.hero.won) game.restartHero();
+    }
   }
   setPhase('playing');
   stage.focus({ preventScroll: true });
 }
+/** Play again: the same game from the top. */
+function replay(): void {
+  if (arcade.active) arcade.restart();
+  else game.restartHero();
+  setPhase('playing');
+}
 $('#btn-play').addEventListener('click', play);
 $('#btn-resume').addEventListener('click', () => setPhase('playing'));
 $('#btn-pause').addEventListener('click', () => phase === 'playing' && setPhase('paused'));
-$('#btn-restart').addEventListener('click', () => {
-  game.restartHero();
-  setPhase('playing');
-});
+$('#btn-restart').addEventListener('click', replay);
 const toMenu = (): void => {
   renderLevels();
+  renderPicker();
   setPhase('menu');
 };
 $('#btn-levels').addEventListener('click', toMenu);
 $('#btn-done-levels').addEventListener('click', toMenu);
-$('#btn-replay').addEventListener('click', () => {
-  game.restartHero();
-  setPhase('playing');
-});
+$('#btn-replay').addEventListener('click', replay);
 $('#btn-next').addEventListener('click', () => {
+  if (arcade.active) return replay();
   const i = levelIndex(game.level.id);
   loadLevel(LEVELS[(i + 1) % LEVELS.length]!.id);
   setPhase('playing');
@@ -417,6 +455,7 @@ function finish(time: number, deaths: number, jumps: number): void {
   if (record) prefs.value.best[l.id] = run;
   if (i + 1 < LEVELS.length && prefs.value.unlocked < i + 1) prefs.value.unlocked = i + 1;
   prefs.save();
+  doneLayout(false);
   $('#done-title').textContent = l.name;
   $('#done-time').textContent = formatTime(time);
   $('#done-deaths').textContent = String(deaths);
@@ -426,6 +465,32 @@ function finish(time: number, deaths: number, jumps: number): void {
   $('#btn-next').textContent = i + 1 < LEVELS.length ? 'Next level' : 'Back to level 1';
   renderLevels();
   setPhase('done');
+}
+
+/** The results card shows level stats for Adventure, result lines for arcade games. */
+function doneLayout(arcadeRound: boolean): void {
+  $('#done-results').hidden = arcadeRound;
+  $('#done-best').hidden = arcadeRound;
+  $('#done-lines').hidden = !arcadeRound;
+  $('#btn-replay').hidden = arcadeRound;
+  $('#btn-done-levels').textContent = arcadeRound ? 'All games' : 'Levels';
+}
+
+function arcadeOver(title: string, lines: string[], win: boolean): void {
+  doneLayout(true);
+  $('.pp-small .pp-kicker', $('#ov-done')).textContent = win ? 'Round won' : 'Round over';
+  $('#done-title').textContent = title;
+  const ul = $('#done-lines');
+  ul.replaceChildren(
+    ...lines.map((l) => {
+      const li = document.createElement('li');
+      li.textContent = l;
+      return li;
+    }),
+  );
+  $('#btn-next').textContent = 'Play again';
+  // Let the final hit / fireworks land before the card.
+  setTimeout(() => phase === 'playing' && setPhase('done'), 1400);
 }
 
 // ---- HUD ------------------------------------------------------------------------------------
@@ -650,7 +715,7 @@ document.addEventListener('keydown', (e) => {
       else if (phase === 'paused') setPhase('playing');
       break;
     case 'KeyR':
-      if (phase === 'playing') game.respawnHero();
+      if (phase === 'playing' && !arcade.active) game.respawnHero();
       break;
     case 'KeyM':
       toggleSound();
@@ -682,6 +747,7 @@ const adaptive = new AdaptiveQuality(startTier);
 const FIXED: Record<'low' | 'medium' | 'high', Tier> = { low: 0, medium: 1, high: 2 };
 function applyQuality(t: Tier): void {
   view.setQuality(t);
+  arcade.view.setQuality(TIERS[t]);
   const auto = prefs.value.graphics === 'auto';
   $('#graphics-note').textContent = auto
     ? `Auto: now ${TIERS[t].label.toLowerCase()}. Lowers detail by itself if the game slows down.`
@@ -737,7 +803,10 @@ function onPadAction(a: PadAction): void {
   switch (phase) {
     case 'menu':
       if (a === 'confirm' || a === 'pause') play();
-      else if (a === 'left' || a === 'right') {
+      else if ((a === 'left' || a === 'right') && arcade.selected !== ADVENTURE) {
+        arcade.cycle(a === 'right' ? 1 : -1, (id) => prefs.set('game', id));
+        renderLevels();
+      } else if (a === 'left' || a === 'right') {
         const unlocked = LEVELS.slice(0, prefs.value.unlocked + 1);
         const i = unlocked.findIndex((l) => l.id === game.level.id);
         const next = unlocked[(i + (a === 'right' ? 1 : unlocked.length - 1)) % unlocked.length]!;
@@ -747,7 +816,7 @@ function onPadAction(a: PadAction): void {
       break;
     case 'playing':
       if (a === 'pause') setPhase('paused');
-      else if (a === 'checkpoint') game.respawnHero();
+      else if (a === 'checkpoint' && !arcade.active) game.respawnHero();
       break;
     case 'paused':
       if (a === 'confirm' || a === 'pause') setPhase('playing');
@@ -848,7 +917,7 @@ function celebrate(r: GiftResult): void {
 const giftsUi = bindGifts({
   engine: giftEngine,
   hub,
-  game: () => game,
+  support: (r) => (arcade.active ? arcade.gift(r) : game.support(r.tierIndex, r.gift.user)),
   prefs,
   studio,
   secrets,
@@ -892,6 +961,16 @@ function frame(now: number): void {
     if (t !== null) applyQuality(t);
   }
 
+  if (arcade.active) {
+    // Paused or on the menu: the arcade game is frozen (not just input-less).
+    if (phase === 'playing' || phase === 'done') arcade.step(dt, { controls, motion: motion.reading }, phase === 'playing');
+    arcade.frame(dt);
+    renderCheck();
+    giftsUi.frame(now);
+    requestAnimationFrame(frame);
+    return;
+  }
+
   // The world keeps running behind the results card (chat racers, the victory dance).
   const running = phase === 'playing' || phase === 'done';
   if (running) {
@@ -921,6 +1000,7 @@ function frame(now: number): void {
 
 const resize = (): void => {
   view.resize();
+  arcade.view.resize(stage.clientWidth || 1, stage.clientHeight || 1);
   $('#rotate-hint').hidden = !(isCoarse && innerHeight > innerWidth);
 };
 new ResizeObserver(resize).observe(stage);
@@ -929,12 +1009,15 @@ resize();
 view.setGame(game);
 $('#hud-level').textContent = game.level.name;
 renderLevels();
+renderPicker();
 requestAnimationFrame(frame);
 
-view
-  .load(useLiteCharacter(hints, startTier), (f) => {
+Promise.all([
+  view.load(useLiteCharacter(hints, startTier), (f) => {
     $<HTMLElement>('#pp-loading-bar').style.width = `${Math.round(f * 100)}%`;
-  })
+  }),
+  arcade.view.load(useLiteCharacter(hints, startTier)),
+])
   .then(() => {
     view.setGame(game);
     $('#pp-loading').hidden = true;
@@ -962,6 +1045,7 @@ view
   gestures,
   gifts: giftEngine,
   hub,
+  arcade,
   loadLevel,
   play,
 };

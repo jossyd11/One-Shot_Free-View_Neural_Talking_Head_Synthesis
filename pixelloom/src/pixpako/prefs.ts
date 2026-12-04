@@ -34,6 +34,8 @@ export interface PakoPrefs {
   giftOverlay: boolean;
   /** Last gift bridge address. */
   bridgeUrl: string;
+  /** Selected game: 'adventure' (the platformer) or an arcade game id. */
+  game: string;
 }
 
 export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
@@ -53,6 +55,7 @@ export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
   giftEffects: true,
   giftOverlay: true,
   bridgeUrl: '',
+  game: 'adventure',
 });
 
 const KEY = 'pixpako.prefs.v1';
@@ -65,6 +68,7 @@ export function parsePrefs(raw: unknown): PakoPrefs {
   const r = raw as Record<string, unknown>;
   if (typeof r.level === 'string' && LEVELS.some((l) => l.id === r.level)) p.level = r.level;
   if (typeof r.bridgeUrl === 'string') p.bridgeUrl = r.bridgeUrl.slice(0, 200);
+  if (typeof r.game === 'string' && /^[a-z]{2,20}$/.test(r.game)) p.game = r.game;
   for (const k of ['sound', 'mirror', 'chatPlay', 'heroActive', 'touchGuide', 'giftEffects', 'giftOverlay'] as const) if (typeof r[k] === 'boolean') p[k] = r[k] as boolean;
   if (r.profile === 'stand' || r.profile === 'seat') p.profile = r.profile;
   if (typeof r.maxPlayers === 'number' && Number.isFinite(r.maxPlayers)) p.maxPlayers = clamp(Math.round(r.maxPlayers), 1, 50);

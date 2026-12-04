@@ -2,7 +2,9 @@
  * Tiny synthesized sound effects (no audio files to download). Created on the first user
  * gesture, because browsers only allow audio to start from one.
  */
-export type Sfx = 'jump' | 'power' | 'land' | 'kick' | 'stomp' | 'block' | 'die' | 'checkpoint' | 'win' | 'join' | 'tick';
+export type Sfx =
+  | 'jump' | 'power' | 'land' | 'kick' | 'stomp' | 'block' | 'die' | 'checkpoint' | 'win' | 'join' | 'tick'
+  | 'shoot' | 'hit' | 'crit' | 'boss' | 'combo' | 'miss' | 'perfect' | 'pop' | 'build' | 'coin' | 'whoosh';
 
 export class SoundFx {
   private ctx: AudioContext | null = null;
@@ -84,6 +86,35 @@ export class SoundFx {
         return this.tone(700, 1100, 0.1, 'sine', 0.2);
       case 'tick':
         return this.tone(1800, 1800, 0.03, 'sine', 0.06);
+      case 'shoot':
+        this.tone(900, 300, 0.08, 'square', 0.12);
+        return this.noise(0.05, 2500, 0.12);
+      case 'hit':
+        this.tone(220, 110, 0.09, 'triangle', 0.3);
+        return this.noise(0.06, 900, 0.2);
+      case 'crit':
+        this.tone(1200, 400, 0.18, 'sawtooth', 0.18);
+        return this.noise(0.12, 600, 0.3);
+      case 'boss':
+        return this.tone(90, 45, 0.7, 'sawtooth', 0.25);
+      case 'combo':
+        [660, 880, 1100, 1320].forEach((f, i) => this.tone(f, f, 0.1, 'square', 0.12, i * 0.05));
+        return;
+      case 'miss':
+        return this.tone(180, 120, 0.16, 'square', 0.12);
+      case 'perfect':
+        this.tone(1320, 1320, 0.08, 'triangle', 0.22);
+        return this.tone(1760, 1760, 0.12, 'triangle', 0.2, 0.05);
+      case 'pop':
+        return this.tone(500, 1200, 0.06, 'sine', 0.25);
+      case 'build':
+        this.tone(330, 330, 0.06, 'square', 0.15);
+        return this.tone(495, 495, 0.08, 'square', 0.15, 0.06);
+      case 'coin':
+        this.tone(988, 988, 0.07, 'square', 0.14);
+        return this.tone(1319, 1319, 0.18, 'square', 0.14, 0.07);
+      case 'whoosh':
+        return this.noise(0.25, 700, 0.22);
     }
   }
 }

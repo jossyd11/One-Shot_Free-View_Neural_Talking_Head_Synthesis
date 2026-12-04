@@ -18,7 +18,9 @@ import {
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { WeaponName } from '../arcade/types';
 import type { HeroAnim } from '../core/hero';
+import { makeProp } from './props';
 
 /**
  * The PIXPAKO character (from the project's Google Drive, 38 MB), bundled with meshopt-compressed
@@ -158,6 +160,16 @@ export function prepareClips(all: readonly AnimationClip[]): Map<HeroAnim, Anima
   return out;
 }
 
+/** Grip per prop: rotation (x, y, z) in the hand bone's space and an offset along the fingers (m). */
+const PROP_GRIP: Record<WeaponName, [number, number, number, number]> = {
+  sword: [Math.PI / 2, 0, 0, 0.08],
+  blaster: [Math.PI / 2, 0, 0, 0.08],
+  // Raised, ready to strike.
+  hammer: [0, 0, -Math.PI / 2, 0.08],
+  // Canopy up over the head.
+  umbrella: [0, 0, -Math.PI * 0.75, 0.08],
+};
+
 /** One PIXPAKO in the scene (the hero or a chat racer). */
 export class PakoActor {
   readonly root = new Group();
@@ -169,6 +181,9 @@ export class PakoActor {
   private variant = 0;
   private yaw = Math.PI / 2;
   private readonly materials: MeshStandardMaterial[] = [];
+  private hand: Object3D | null = null;
+  private prop: Object3D | null = null;
+  private propName: WeaponName | null = null;
 
   constructor(
     private readonly asset: PakoAsset,
@@ -195,6 +210,43 @@ export class PakoActor {
     });
     this.root.add(this.model);
     this.mixer = new AnimationMixer(this.model);
+    this.model.traverse((o) => {
+      if (!this.hand && /RightHand$/i.test(o.name)) this.hand = o;
+    });
+  }
+
+  /** Puts a prop (candy-cane sword, blaster, hammer, umbrella) in PIXPAKO's right hand. */
+  setWeapon(name: WeaponName | null): void {
+    if (name === this.propName) return;
+    this.propName = name;
+    if (this.prop) {
+      (this.prop.userData.dispose as (() => void) | undefined)?.();
+      this.prop.removeFromParent();
+      this.prop = null;
+    }
+    if (!name || !this.hand) return;
+    const prop = makeProp(name);
+    // Props are built in metres; undo the bone chain's scale so they stay life size.
+    this.model.updateMatrixWorld(true);
+    const ws = new Vector3();
+    this.hand.getWorldScale(ws);
+    const rs = new Vector3();
+    this.root.getWorldScale(rs);
+    prop.scale.setScalar((rs.x || 1) / (ws.x || 1));
+    // Mixamo hand bones point their Y axis along the fingers; grip the prop across the palm.
+    const grip = PROP_GRIP[name];
+    prop.rotation.set(grip[0], grip[1], grip[2]);
+    prop.position.set(0, grip[3] / (ws.x || 1) * (rs.x || 1), 0);
+    this.hand.add(prop);
+    this.prop = prop;
+  }
+
+  /** Faces any direction (top-down games): radians, 0 = towards the camera. */
+  faceAngle(angle: number, dt: number): void {
+    let d = angle - this.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    this.yaw += d * Math.min(1, dt * 12);
+    this.model.rotation.y = this.yaw;
   }
 
   private action(state: HeroAnim): AnimationAction | null {
@@ -248,6 +300,7 @@ export class PakoActor {
   }
 
   dispose(): void {
+    this.setWeapon(null);
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     this.materials.forEach((m) => m.dispose());

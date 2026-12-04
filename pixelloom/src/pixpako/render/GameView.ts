@@ -150,7 +150,7 @@ export class GameView {
 
   private makeLabel(text: string, cls: string): HTMLElement {
     const el = document.createElement('div');
-    el.className = `pp-tag ${cls}`;
+    el.className = `pp-tag pf ${cls}`;
     el.textContent = text;
     this.labels.append(el);
     return el;

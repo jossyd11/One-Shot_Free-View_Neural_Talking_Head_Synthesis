@@ -82,19 +82,24 @@ export class Effects {
   }
 
   /** A puff of snow: landing, stomping, being caught. */
-  puff(x: number, y: number, count = 18, color = '#e8f1ff', speed = 3): void {
+  puff(x: number, y: number, count = 18, color = '#e8f1ff', speed = 3, z = 0): void {
     for (let k = 0; k < count; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.3 + Math.random() * 0.7);
-      this.emit(x, y, (Math.random() - 0.5) * 0.8, Math.cos(a) * s, Math.abs(Math.sin(a)) * s * 0.8 + 0.5, (Math.random() - 0.5) * s * 0.5, 0.5 + Math.random() * 0.4, color, -6, 2.5);
+      this.emit(x, y, z + (Math.random() - 0.5) * 0.8, Math.cos(a) * s, Math.abs(Math.sin(a)) * s * 0.8 + 0.5, (Math.random() - 0.5) * s * 0.5, 0.5 + Math.random() * 0.4, color, -6, 2.5);
     }
   }
 
-  sparkle(x: number, y: number, color = '#ffe066'): void {
+  sparkle(x: number, y: number, color = '#ffe066', z = 0.2): void {
     for (let k = 0; k < 26; k++) {
       const a = (k / 26) * Math.PI * 2;
-      this.emit(x, y, 0.2, Math.cos(a) * 2.2, Math.sin(a) * 2.2 + 1.5, 0, 0.9, color, -2, 1.5);
+      this.emit(x, y, z, Math.cos(a) * 2.2, Math.sin(a) * 2.2 + 1.5, 0, 0.9, color, -2, 1.5);
     }
+  }
+
+  /** One short-lived particle (projectile trails). */
+  dot(x: number, y: number, z: number, color: string): void {
+    this.emit(x, y, z, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0, 0.25, color, 0, 3);
   }
 
   /** Several bursts of coloured sparks above (x, y). */

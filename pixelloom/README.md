@@ -24,6 +24,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
 | **PIXPAKO game** | A live winter platformer on its own page (`/pixpako/`) starring the PIXPAKO character. Play with your body on camera, the keyboard, touch gestures or a game controller, while chat races along with Twitch Chat Platformer-style commands (`join`, `r 5`, `l 3 2`). See [PIXPAKO](#pixpako-live-game). |
+| **PIXPAKO Arcade** | 12 more live games on the PIXPAKO page: a Krampus boss raid, a snowball duel, a shooter, tower defence, tug-of-war, a stacking game, a rhythm game, sled racing, trivia, a brick-breaker, a box-pushing puzzle and an idle builder. Chat plays with commands, gifts change the game, and four games give PIXPAKO a weapon. See [PIXPAKO Arcade](#pixpako-arcade-12-live-games). |
 | **Gift Engine** | Viewer support from every platform in one place: Twitch Bits and subs, YouTube Super Chats, Super Stickers, Jewels gifts and memberships, plus TikTok, Facebook Stars and tip tools through a local bridge. Gifts are valued, sorted into tiers and counted towards a goal and a top-supporters board, and they trigger effects in the current game. See [Gift Engine](#gift-engine). |
 | **Body tracking** | Arms, torso, hands and fingers from the webcam with MediaPipe Pose and Hands (upper-body mode for desk streaming, full-body mode with legs and root motion after a one-click calibration). One Euro smoothing, Fast / Accurate models, a skeleton overlay on the camera preview, and a choice of whether your arms or the dance lead while music plays. |
 | **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
@@ -198,6 +199,35 @@ The bridge also accepts TikTok-Live-Connector events forwarded as `{ "event": "g
 - **No gambling:** no random paid rewards and no paid betting.
 - **Blocked words:** the studio's blocklist (AI tab) also hides blocked names and gift messages on screen. Those gifts still count.
 - **Saved progress:** totals and supporters survive a page reload. "Start a new stream" clears them.
+
+## PIXPAKO Arcade (12 live games)
+
+The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one is built for a live stream: the streamer plays PIXPAKO with the same controls as the platformer (body on camera, keyboard, touch or controller), chat plays with commands, and gifts from the [Gift Engine](#gift-engine) change the game. Four of them give PIXPAKO a weapon.
+
+| Game | Genre | You | Chat | Gifts | Weapon |
+| --- | --- | --- | --- | --- | --- |
+| Krampus Raid | Co-op boss fight | Kick: sword up close, snowball from range. Jump the ice waves, block to halve damage. | `!hit`, `!heal` | Big strikes, freeze Krampus, finishing move | Candy-cane sword, snowball blaster |
+| Snowball Showdown | Reflex duel | Duck high balls, jump low ones, kick to throw back | `!throw`, `!throw high`, `!throw low`, `!throw lob` | Volleys, a giant snowball, a blizzard | Snowball blaster |
+| Pako Blaster | Arcade shooter | Kick to fire (hold for auto), jump to shoot upward | `!spawn goblin` / `mushroom` / `skeleton` / `eye` | Spread, rapid, laser, shield, nuke | Snowball blaster |
+| Fort Frost | Tower defence | Walk the map and kick to fire | `!build c3 snow` / `ice` / `cannon`, `!upgrade c3` | Gold, snow airstrikes, freeze, avalanche | Snowball blaster |
+| Tug-of-War | Team rivalry | Hold a side and kick for a surge (every 8 s) | `!snow` or `!fire`, then `!pull` | Huge pulls for the gifter's team | |
+| Present Tower | Stacking | Kick or jump to drop the swinging present | `!present` (your name goes on it) | Wide golden presents, super glue, extra lives, instant floors | Umbrella (cosmetic) |
+| Dance-Off | Rhythm | Left, right, jump, crouch and kick on the beat (116 BPM built-in track) | `!hype` | Fever: double points and disco lights | |
+| Sled Derby | Racing | Hold right to push, jump logs and rocks | `!join`, `!boost` | Golden sled and a longer boost, capped at the normal top speed | |
+| Pako Quiz | Trivia (60 built-in questions) | Walk onto an answer platform | `a`, `b`, `c` or `d` (faster scores more) | 50/50 for everyone, double points, golden question | |
+| Ice Breaker | Brick-breaker | Move to bounce the snowball, kick to launch | `!ball`, `!brick` | Multi-ball, giant umbrella, fireball, laser | Umbrella (cosmetic) |
+| Present Push | Puzzle (8 levels) | Push presents onto the gold tiles; block = undo, dance = restart | Vote `u`, `d`, `l`, `r` | Hints, auto-moves, extra undos, skip a level | |
+| Pako's Workshop | Idle builder | Kick to hammer, walk to a machine and jump to buy it | `!work`, `!vote elves` / `belt` / `press` / `sleigh` | Rushes (x2 to x5) and elves | Hammer (cosmetic) |
+
+**Rules shared by every game:**
+- **Fair play:** in competitive games gifts never buy a win. Sled Derby boosts last longer but never go past the normal top speed, and Tug-of-War pulls are scaled by team size (each pull is worth 0.07 / √players).
+- **Rehearsal:** test gifts run every effect but never count towards totals, as in the platformer.
+- **Saved progress:** Pako's Workshop saves to this browser (`pixpako.workshop.v1`) and only makes toys while the game is open (no offline earnings).
+- **Checked levels:** every Present Push level is solved by a search in the tests, so none is impossible.
+
+**OBS.** `/pixpako/?game=raid&clean=1&channel=yourchannel` starts a game straight away without the menu. Game ids: `raid`, `showdown`, `blaster`, `fort`, `tug`, `tower`, `danceoff`, `derby`, `quiz`, `breaker`, `sokoban`, `workshop`.
+
+**How it's built.** Each game is a pure-logic class in `src/pixpako/arcade/games/` that steps at a fixed 120 Hz and returns a render model (actors, boxes, balls, sprites, markers), a HUD model and events (banners, bursts, sounds, rumble, screen shake). One shared renderer (`render/ArcadeView.ts`) and one HUD (`ui/arcadeHud.ts`) draw every game, so the games stay small and testable without a browser (`tests/arcade/arcade.test.ts`). Weapons are small procedural models (`render/props.ts`) attached to the character's right hand.
 
 ## Body tracking (webcam)
 

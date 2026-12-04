@@ -9,7 +9,6 @@ import { simulateGift } from '../../gifts/simulate';
 import type { GiftPlatform } from '../../gifts/types';
 import { DEFAULT_VALUES, formatCents, type ValueTable } from '../../gifts/value';
 import { $, toast } from '../../ui/dom';
-import type { Game } from '../core/Game';
 import type { PrefStore } from '../prefs';
 
 /** What each tier does in PIXPAKO (shown next to the tier editor). */
@@ -38,7 +37,8 @@ const PLATFORM_NAME: Record<GiftPlatform, string> = { twitch: 'Twitch', youtube:
 export interface GiftUiDeps {
   engine: GiftEngine;
   hub: ChatHub;
-  game: () => Game;
+  /** Gameplay effect of a gift (the platformer's shield, or the arcade game's own effect). */
+  support: (r: GiftResult) => void;
   prefs: PrefStore;
   studio: SettingsStore;
   secrets: SecretStore;
@@ -76,7 +76,7 @@ export function bindGifts(d: GiftUiDeps): { frame(now: number): void; sources: (
   hub.onGift((g) => engine.ingest(g));
   engine.onGift((r) => {
     const g = r.gift;
-    if (prefs.value.giftEffects) d.game().support(r.tierIndex, g.user);
+    if (prefs.value.giftEffects) d.support(r);
     const tag = g.test ? ' (test)' : '';
     d.feed(`${shownName(g.user)}: ${g.label}${tag}`, 'gift');
     if (r.goalReached) d.feed(`Goal reached: ${engine.config.goal.label}!`, 'gift');

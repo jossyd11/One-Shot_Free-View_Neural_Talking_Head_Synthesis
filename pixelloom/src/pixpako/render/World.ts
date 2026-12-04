@@ -157,13 +157,26 @@ export class World {
     this.applyPalette();
   }
 
+  /**
+   * An arcade arena: the same sky, mountains, snow and lights, with one flat floor of the given
+   * size (side-view games use the default depth; top-down games pass a deep floor).
+   */
+  buildArena(width: number, depth = DEPTH): void {
+    this.clear();
+    const floor: Box = { x: -width / 2, y: -3, w: width, h: 3 };
+    this.group.add(...this.block(floor, this.mats.rock, depth));
+    this.backdrop({ solids: [floor] } as LevelDef);
+    this.snowfall();
+    this.applyPalette();
+  }
+
   /** A rock (or ice) block with a snow cap, as [body, cap]. */
-  private block(b: Box, mat: Material): Mesh[] {
-    const body = new Mesh(new BoxGeometry(b.w, b.h, DEPTH), mat);
+  private block(b: Box, mat: Material, depth = DEPTH): Mesh[] {
+    const body = new Mesh(new BoxGeometry(b.w, b.h, depth), mat);
     body.position.set(b.x + b.w / 2, b.y + b.h / 2, 0);
     body.receiveShadow = true;
     body.castShadow = true;
-    const cap = new Mesh(new BoxGeometry(b.w + 0.12, 0.16, DEPTH + 0.12), this.mats.snow);
+    const cap = new Mesh(new BoxGeometry(b.w + 0.12, 0.16, depth + 0.12), this.mats.snow);
     cap.position.set(b.x + b.w / 2, b.y + b.h - 0.06, 0);
     cap.receiveShadow = true;
     return [body, cap];

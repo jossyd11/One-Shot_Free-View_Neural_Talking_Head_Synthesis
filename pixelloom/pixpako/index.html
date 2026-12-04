@@ -121,6 +121,17 @@
             <div class="pp-moves" id="cam-moves"></div>
           </div>
 
+          <div class="pp-arcade-hud" id="arcade-hud" hidden>
+            <div class="pp-hud-card ah-stats"><div class="pp-stats" data-part="stats"></div></div>
+            <div class="ah-bars" data-part="bars"></div>
+            <div class="pp-hud-card ah-board" data-part="board" hidden></div>
+            <div class="ah-center" data-part="center" hidden></div>
+            <div class="ah-hint" data-part="hint"></div>
+          </div>
+          <div class="pp-pops" id="pp-pops" aria-hidden="true"></div>
+          <div class="pp-arcade-banner" id="arcade-banner" hidden aria-live="polite"></div>
+          <div class="pp-flash" id="pp-flash" aria-hidden="true"></div>
+
           <div class="pp-touch-guide" id="touch-guide" hidden aria-hidden="true">
             <div><b>◀ Hold</b><span>walk left</span></div>
             <div><b>Hold &amp; release</b><span>power jump</span><b>Tap</b><span>kick</span><b>Swipe ↑</b><span>jump</span></div>
@@ -133,9 +144,12 @@
               <div class="pp-hero-title">
                 <span class="pp-kicker">PIXELLOOM presents</span>
                 <h1>PIX<b>PAKO</b></h1>
-                <p>A winter platformer you play with your <b>body</b>, your <b>keyboard</b>, or <b>touch</b>, while your <b>chat</b> races along.</p>
+                <p>13 live games you play with your <b>body</b>, <b>keyboard</b>, <b>touch</b> or a <b>controller</b>, while your <b>chat</b> plays along and <b>gifts</b> change the game.</p>
               </div>
+              <div class="pp-games" id="game-grid" role="list" aria-label="Choose a game"></div>
+              <div class="pp-game-detail" id="game-detail" hidden></div>
               <div class="pp-levels" id="level-grid" role="list"></div>
+              <button class="btn primary xl pp-play" id="btn-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
               <div class="pp-modes" role="group" aria-label="How do you want to play?">
                 <button class="pp-mode" type="button" data-mode="keys"><svg><use href="#i-key"/></svg><b>Keyboard</b><span>Arrows / WASD</span></button>
                 <button class="pp-mode" type="button" data-mode="touch"><svg><use href="#i-touch"/></svg><b>Touch</b><span>Swipes &amp; taps</span></button>
@@ -143,7 +157,6 @@
                 <button class="pp-mode" type="button" data-mode="pad"><svg><use href="#i-pad"/></svg><b>Controller</b><span id="pad-name">Xbox / PS / Switch</span></button>
               </div>
               <div class="pp-howto" id="howto"></div>
-              <button class="btn primary xl pp-play" id="btn-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
               <p class="pp-rotate" id="rotate-hint" hidden>Tip: turn your phone sideways for a wider view.</p>
             </div>
           </div>
@@ -177,7 +190,8 @@
             <div class="pp-card pp-small">
               <span class="pp-kicker">Level complete</span>
               <h2 class="pp-h" id="done-title">First Snow</h2>
-              <div class="pp-results">
+              <ul class="pp-done-lines" id="done-lines" hidden></ul>
+              <div class="pp-results" id="done-results">
                 <div><i>Time</i><b class="mono" id="done-time">0:00.0</b></div>
                 <div><i>Falls</i><b class="mono" id="done-deaths">0</b></div>
                 <div><i>Jumps</i><b class="mono" id="done-jumps">0</b></div>
