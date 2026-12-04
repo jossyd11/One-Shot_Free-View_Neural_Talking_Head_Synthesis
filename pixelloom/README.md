@@ -23,6 +23,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | Area | What it does |
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
+| **PIXPAKO game** | A live winter platformer on its own page (`/pixpako/`) starring the PIXPAKO character. Play with your body on camera, the keyboard, or touch gestures, while chat races along with Twitch Chat Platformer-style commands (`join`, `r 5`, `l 3 2`). See [PIXPAKO](#pixpako-live-game). |
 | **Body tracking** | Arms, torso, hands and fingers from the webcam with MediaPipe Pose and Hands (upper-body mode for desk streaming, full-body mode with legs and root motion after a one-click calibration). One Euro smoothing, Fast / Accurate models, a skeleton overlay on the camera preview, and a choice of whether your arms or the dance lead while music plays. |
 | **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
@@ -95,6 +96,36 @@ Based on the mechanic of [MJ-Cat-Core](https://github.com/Zane-dev16/MJ-Cat-Core
 4. **Accuracy shown in the UI:** "% right on songs it hasn't seen" is leave-one-*song*-out cross-validation, never split by clip, because overlapping clips from one song would leak.
 5. **Detection:** with **Follow the song** the vibe can change at the drop; with **One per song** each song gets a single vibe. Detection uses hysteresis (enter at 60%, leave below 40%) so reactions don't flicker.
 
+## PIXPAKO (live game)
+
+PIXPAKO is a 2.5D platformer at `/pixpako/`, linked from the studio's top bar. Its mechanics come from [Miziziziz/TwitchChatPlatformer](https://github.com/Miziziziz/TwitchChatPlatformer), a Godot game where viewers control platformer characters from chat. That repo has no licence, so its code was not copied: the rules were re-implemented in TypeScript, and the reference game's chat players were replaced by the PIXPAKO character. The four monster sprite sheets are the only assets taken from it. They are LuizMelo's *Monsters Creatures Fantasy*, released as CC0 (see `public/pixpako/monsters/CREDITS.md`). The repo's Taiga background pack doesn't state a licence on its store page, so it is not used.
+
+**The character.** `pixpako.glb` from Google Drive (38 MB, Mixamo rig, 11 animations) is bundled as `public/avatars/pixpako-v1.glb` (4.8 MB). Its textures were cut from 4096 px PNG to 2048 px WebP with `gltf-transform`, and every animation was kept. The same file is the **PIXPAKO** card in the studio's Avatar tab, where it can follow your body and fingers. The file has no idle clip, and its high kick and backflip both sit inside `Backflip_Sweep_Kick`, so the game plays chosen time ranges of each clip (see `CUTS` in `src/pixpako/render/PakoModel.ts`). These ranges were picked by rendering the clips frame by frame.
+
+**Controls.** All inputs are merged every frame, so you can mix them:
+
+| | Keyboard (Windows, macOS, Linux) | Touch (iOS, iPadOS, Android) | Camera, standing | Camera, seated |
+| --- | --- | --- | --- | --- |
+| Walk / run | ← → or A D, hold Shift to run | Hold the left or right side, drag further to run; or swipe ← → | Step left or right, further to run | Lean |
+| Jump | Space / W / ↑ (hold for higher) | Swipe ↑ (↖ ↗ to steer) | Jump | Raise one hand |
+| Power jump (1-10) | Hold S / ↓, then jump | Hold the middle, then release | Squat, then jump | Duck, then raise a hand |
+| Kick | J / F (or land on a monster) | Tap | Raise a knee or punch sideways | Punch sideways |
+| Block | K / G | Swipe ↓ and hold | Hands in front of your face | Same |
+| Dance | E | Two-finger tap | Both hands over your head | Same |
+
+The camera mode uses the same MediaPipe Pose model as studio body tracking and measures every move in torso lengths, so it works near or far from the camera. It calibrates itself once you stand still, and a lean meter and move labels show what it sees. The video never leaves the device.
+
+**Chat play** follows the original rules:
+- **Commands:** `join` / `join 0-8` (a colour), `r 5` / `l 3` (direction and power 1-10), `r 5 2` (jump when the clock shows 2), chains such as `r 5 l 3`, plus `reset` and `exit`.
+- **The clock:** a 6-second cycle that every lift also follows, so timed jumps are repeatable.
+- **Lobby:** a player limit, and a re-join wait after losing that only applies when fewer than 5 slots are free. The streamer can always join.
+- **Scoreboard:** winners ranked by fewest jumps, a feed of who joined and who fell, and fireworks at the goal.
+- **Without a live channel:** connect Twitch read-only (no login), or use "Try a command as a viewer".
+
+**Streaming.** Turn off "PIXPAKO plays too" for a chat-only party, where the camera follows the leading viewer. For OBS, add a Browser Source with `/pixpako/?clean=1&channel=yourchannel`. It starts on its own with no menu.
+
+**Levels.** There are four levels (First Snow, Icicle Steps, Clockwork Lifts, Frost Peak). Finishing one unlocks the next, and best times and par stars are saved in the browser. A test bot plays every level's main path to check that none is impossible (`tests/pixpako/core.test.ts`).
+
 ## Body tracking (webcam)
 
 Inspired by [MachineLearningBodyTrackingUnity](https://github.com/camiloNemocon/MachineLearningBodyTrackingUnity) (ThreeDPose in Unity/Barracuda). That project's model is licensed for non-commercial use only and needs Unity, so PIXELLOOM re-implements the same idea in the browser:
@@ -159,11 +190,12 @@ See `.env.example` for a copy-paste template.
 
 ```
 pixelloom/
-├── index.html                 Studio markup (six tabs, dock, stage)
+├── index.html                 Studio markup (seven tabs, dock, stage)
+├── pixpako/index.html         PIXPAKO game page
 ├── netlify/
 │   ├── functions/             llm.ts (streaming proxy), tts.ts, config.ts
 │   └── lib/http.ts            Shared validation / auth helpers (not deployed as a function)
-├── public/favicon.svg
+├── public/                    favicon, avatars/ (bundled GLBs), pixpako/monsters/ (CC0 sprites)
 ├── src/
 │   ├── main.ts                Bootstraps Studio, panels, shortcuts
 │   ├── app/                   Studio (composition root), settings, typed events, FrameClock
@@ -174,8 +206,9 @@ pixelloom/
 │   ├── chat/                  ChatHub, TwitchChat, irc parser, YouTubeChat
 │   ├── llm/                   LlmClient, sse, sentences, policy, emotion, StreamerBrain
 │   ├── output/                Compositor, text wrap, Recorder, OutputWindow, WhipPublisher
-│   └── ui/                    Declarative settings binding, DOM helpers, panels/
-└── tests/                     Vitest: tracking, audio, chat, llm, output, app, functions
+│   ├── ui/                    Declarative settings binding, DOM helpers, panels/
+│   └── pixpako/               Game: core/ (simulation, no DOM), input/ (keys, gestures, camera), render/ (three.js), main.ts
+└── tests/                     Vitest: tracking, audio, chat, llm, output, app, functions, body, pixpako
 ```
 
 ## Notes and limits

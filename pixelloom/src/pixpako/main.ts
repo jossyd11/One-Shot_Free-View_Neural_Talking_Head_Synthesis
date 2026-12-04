@@ -1,0 +1,706 @@
+import '../styles.css';
+import './pixpako.css';
+import { SettingsStore } from '../app/settings';
+import { ChatHub, localMessage } from '../chat/ChatHub';
+import { TwitchChat } from '../chat/TwitchChat';
+import { normalizeTwitchChannel } from '../chat/irc';
+import { $, toast } from '../ui/dom';
+import { bindTheme, resolveTheme } from '../ui/theme';
+import { SoundFx } from './audio/sfx';
+import { COMMAND_HELP } from './core/commands';
+import { mergeControls, noControls } from './core/controls';
+import { Game, HERO_ID, STEP, type DeathCause, type GameEvent } from './core/Game';
+import { LEVELS, levelById, levelIndex } from './core/levels';
+import { GestureRecognizer, bindTouch, type GestureName } from './input/gestures';
+import { KeyboardInput } from './input/keyboard';
+import { MotionControl, type CameraState } from './input/MotionControl';
+import type { MotionStatus } from './input/motion';
+import { formatTime, isBetterRun, PrefStore } from './prefs';
+import { GameView } from './render/GameView';
+
+type Mode = 'keys' | 'touch' | 'camera';
+type Phase = 'loading' | 'menu' | 'playing' | 'paused' | 'done';
+
+const params = new URLSearchParams(location.search);
+const studio = new SettingsStore();
+const prefs = new PrefStore();
+const sfx = new SoundFx();
+sfx.enabled = prefs.value.sound;
+
+const stage = $<HTMLElement>('#pp-stage');
+const view = new GameView($<HTMLCanvasElement>('#pp-canvas'), $('#pp-labels'));
+const keyboard = new KeyboardInput();
+const gestures = new GestureRecognizer(() => stage.clientWidth);
+bindTouch(stage, gestures);
+const isCoarse = matchMedia('(pointer: coarse)').matches;
+
+let phase: Phase = 'loading';
+let mode: Mode = isCoarse ? 'touch' : 'keys';
+let game = newGame(levelById(prefs.value.level).id);
+let doneTimer = 0;
+
+function newGame(id: string): Game {
+  const g = new Game(levelById(id), { maxPlayers: prefs.value.maxPlayers, rejoinCooldown: prefs.value.rejoinCooldown });
+  g.heroActive = prefs.value.heroActive;
+  return g;
+}
+
+// ---- Theme ---------------------------------------------------------------------------------
+
+const theme = bindTheme(studio, $('#btn-theme'));
+const currentTheme = (): 'light' | 'dark' => resolveTheme(studio.value.theme, matchMedia('(prefers-color-scheme: dark)').matches);
+view.setTheme(currentTheme());
+new MutationObserver(() => view.setTheme(currentTheme())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+// ---- Camera body control -------------------------------------------------------------------
+
+const camBox = $<HTMLElement>('#pp-cam');
+const motion = new MotionControl($<HTMLVideoElement>('#pp-video'), $<HTMLCanvasElement>('#pp-skel'), onCamState);
+motion.classifier.setProfile(prefs.value.profile);
+motion.classifier.mirror = prefs.value.mirror;
+camBox.classList.toggle('mirror', prefs.value.mirror);
+
+const CAM_STATUS: Record<MotionStatus, string> = {
+  'no-person': 'Step into view',
+  'step-back': 'Step back so your hips are in view',
+  calibrating: 'Stand still… calibrating',
+  ready: 'Ready',
+};
+
+function onCamState(s: CameraState, detail?: string): void {
+  const on = s === 'on';
+  const chip = $('#chip-cam');
+  chip.className = `chip ${on ? 'on' : s === 'error' ? 'err' : s === 'off' ? '' : 'busy'}`;
+  chip.lastChild!.textContent = on ? 'Camera on' : s === 'error' ? 'Camera error' : s === 'off' ? 'Camera off' : 'Camera…';
+  const st = $('#st-cam');
+  st.className = `status ${on ? 'on' : s === 'error' ? 'err' : s === 'off' ? '' : 'busy'}`;
+  st.textContent = on ? 'on' : s === 'loading' ? 'loading' : s === 'starting' ? 'starting' : s === 'error' ? 'error' : 'off';
+  camBox.hidden = s === 'off' || s === 'error';
+  $<HTMLInputElement>('#cam-on').checked = s !== 'off' && s !== 'error';
+  if (s === 'loading') $('#cam-status').textContent = 'Loading pose tracking…';
+  if (s === 'error' && detail) toast(detail, 'error', 6000);
+  updateInputChip();
+}
+
+$<HTMLInputElement>('#cam-on').addEventListener('change', (e) => {
+  if ((e.target as HTMLInputElement).checked) void motion.start();
+  else motion.stop();
+});
+const profileNote = (): string =>
+  prefs.value.profile === 'stand'
+    ? 'Stand back so your whole body shows. Step left/right to walk (further = run), jump to jump, squat then jump for a power jump, raise a knee or punch sideways to kick, hands up in front of your face to block, both hands over your head to dance.'
+    : 'Sit facing the camera. Lean to walk (further = run), raise one hand to jump, duck then raise a hand for a power jump, punch sideways to kick, hands in front of your face to block, both hands up to dance.';
+function syncProfile(): void {
+  document.querySelectorAll<HTMLButtonElement>('#seg-profile button').forEach((b) => b.classList.toggle('active', b.dataset.value === prefs.value.profile));
+  $('#profile-note').textContent = profileNote();
+}
+document.querySelectorAll<HTMLButtonElement>('#seg-profile button').forEach((b) =>
+  b.addEventListener('click', () => {
+    const p = b.dataset.value === 'seat' ? 'seat' : 'stand';
+    prefs.set('profile', p);
+    motion.setProfile(p);
+    syncProfile();
+    renderHowTo();
+  }),
+);
+const mirrorBox = $<HTMLInputElement>('#cam-mirror');
+mirrorBox.checked = prefs.value.mirror;
+mirrorBox.addEventListener('change', () => {
+  prefs.set('mirror', mirrorBox.checked);
+  motion.classifier.mirror = mirrorBox.checked;
+  camBox.classList.toggle('mirror', mirrorBox.checked);
+});
+$('#btn-recal').addEventListener('click', () => {
+  motion.classifier.recalibrate();
+  toast('Stand still in your spot for a second.', 'info');
+});
+syncProfile();
+
+// ---- Chat ----------------------------------------------------------------------------------
+
+const hub = new ChatHub();
+let twitch: TwitchChat | null = null;
+const channelInput = $<HTMLInputElement>('#twitch-channel');
+channelInput.value = params.get('channel') ?? studio.value.twitchChannel;
+
+function setChatState(state: string, detail?: string): void {
+  const on = state === 'connected';
+  $('#chip-chat').className = `chip ${on ? 'on' : state === 'error' ? 'err' : state === 'connecting' ? 'busy' : ''}`;
+  $('#chip-chat').lastChild!.textContent = on ? `Chat ${detail ?? ''}`.trim() : state === 'connecting' ? 'Chat…' : state === 'error' ? 'Chat error' : 'Chat off';
+  const st = $('#st-chat');
+  st.className = `status ${on ? 'on' : state === 'error' ? 'err' : state === 'connecting' ? 'busy' : ''}`;
+  st.textContent = on ? 'live' : state === 'connecting' ? '…' : state === 'error' ? 'error' : 'off';
+  $('#btn-twitch').textContent = on || state === 'connecting' ? 'Disconnect' : 'Connect';
+  if (state === 'error' && detail) toast(detail, 'error');
+}
+hub.onState((p, s, d) => p === 'twitch' && setChatState(s, d));
+
+function connectTwitch(): void {
+  const ch = normalizeTwitchChannel(channelInput.value);
+  if (!ch) return toast('Enter your Twitch channel name.', 'error');
+  studio.set('twitchChannel', ch);
+  twitch = new TwitchChat(ch, hub.eventsFor('twitch'));
+  hub.attach(twitch);
+}
+$('#btn-twitch').addEventListener('click', () => {
+  if (twitch && twitch.state !== 'idle' && twitch.state !== 'error') {
+    hub.detach('twitch');
+    twitch = null;
+    setChatState('idle');
+  } else connectTwitch();
+});
+channelInput.addEventListener('keydown', (e) => e.key === 'Enter' && connectTwitch());
+
+hub.onMessage((m) => {
+  if (!prefs.value.chatPlay) return;
+  game.command(m.user, m.text, m.isHost);
+});
+
+const chatPlay = $<HTMLInputElement>('#chat-play');
+chatPlay.checked = prefs.value.chatPlay;
+chatPlay.addEventListener('change', () => {
+  prefs.set('chatPlay', chatPlay.checked);
+  if (!chatPlay.checked) for (const name of [...game.racers.keys()]) game.removeRacer(name, 'exit');
+});
+const bindRange = (id: string, out: string, key: 'maxPlayers' | 'rejoinCooldown', fmt: (v: number) => string): void => {
+  const input = $<HTMLInputElement>(id);
+  input.value = String(prefs.value[key]);
+  $(out).textContent = fmt(prefs.value[key]);
+  input.addEventListener('input', () => {
+    const v = Number(input.value);
+    prefs.set(key, v);
+    game.options[key] = v;
+    $(out).textContent = fmt(v);
+  });
+};
+bindRange('#max-players', '#out-max', 'maxPlayers', String);
+bindRange('#rejoin', '#out-rejoin', 'rejoinCooldown', (v) => `${v} s`);
+const heroActive = $<HTMLInputElement>('#hero-active');
+heroActive.checked = prefs.value.heroActive;
+heroActive.addEventListener('change', () => {
+  prefs.set('heroActive', heroActive.checked);
+  game.heroActive = heroActive.checked;
+  if (heroActive.checked) game.restartHero();
+});
+
+function sendTest(): void {
+  const user = ($<HTMLInputElement>('#test-user').value.trim() || 'viewer1').toLowerCase().replace(/\s+/g, '_');
+  const msg = $<HTMLInputElement>('#test-msg');
+  const text = msg.value.trim() || 'join';
+  if (!prefs.value.chatPlay) toast('Turn on "Viewers can play" first.', 'error');
+  hub.push(localMessage(text, user, false));
+  msg.value = '';
+  msg.focus();
+}
+$('#btn-test').addEventListener('click', sendTest);
+$<HTMLInputElement>('#test-msg').addEventListener('keydown', (e) => e.key === 'Enter' && sendTest());
+$('#cmd-list').innerHTML = COMMAND_HELP.map((l) => `<span class="mono">${l}</span>`).join('');
+
+// ---- Touch guide, gesture feedback ---------------------------------------------------------
+
+const guideBox = $<HTMLInputElement>('#touch-guide-on');
+guideBox.checked = prefs.value.touchGuide;
+guideBox.addEventListener('change', () => {
+  prefs.set('touchGuide', guideBox.checked);
+  syncGuide();
+});
+let gesturesSeen = 0;
+function syncGuide(): void {
+  $('#touch-guide').hidden = !(mode === 'touch' && prefs.value.touchGuide && phase === 'playing' && gesturesSeen < 4);
+}
+
+const GESTURE_TEXT: Record<GestureName, string> = {
+  'tap-kick': 'Tap · Kick',
+  'two-finger-dance': 'Two-finger tap · Dance',
+  'swipe-jump': 'Swipe ↑ · Jump',
+  'swipe-jump-left': 'Swipe ↖ · Jump left',
+  'swipe-jump-right': 'Swipe ↗ · Jump right',
+  'swipe-run-left': 'Swipe ← · Run',
+  'swipe-run-right': 'Swipe → · Run',
+  'swipe-block': 'Swipe ↓ · Block',
+  'hold-walk-left': 'Hold · Walk left',
+  'hold-walk-right': 'Hold · Walk right',
+  'hold-charge': 'Hold · Charging power…',
+  'release-power-jump': 'Release · Power jump',
+};
+let lastGestureT = 0;
+const flash = $('#gesture-flash');
+function showGesture(): void {
+  const g = gestures.last;
+  if (!g || g.t === lastGestureT) return;
+  lastGestureT = g.t;
+  gesturesSeen++;
+  if (mode !== 'touch') setMode('touch');
+  flash.textContent = GESTURE_TEXT[g.name];
+  flash.classList.remove('show');
+  void flash.offsetWidth;
+  flash.classList.add('show');
+  syncGuide();
+}
+
+// ---- Input mode, how-to ---------------------------------------------------------------------
+
+const HOWTO: Record<Mode, () => string[][]> = {
+  keys: () => [
+    ['← → / A D', 'walk · hold Shift to run'],
+    ['Space / W / ↑', 'jump · hold for higher'],
+    ['S / ↓ then jump', 'power jump'],
+    ['J / F', 'kick · or land on monsters'],
+    ['K / G', 'block'],
+    ['E', 'dance'],
+  ],
+  touch: () => [
+    ['Hold left / right', 'walk · drag further to run'],
+    ['Swipe ↑ (↖ ↗)', 'jump (that way)'],
+    ['Hold middle, release', 'power jump'],
+    ['Tap', 'kick · or land on monsters'],
+    ['Swipe ↓ and hold', 'block'],
+    ['Two-finger tap', 'dance'],
+  ],
+  camera: () =>
+    prefs.value.profile === 'stand'
+      ? [
+          ['Step left / right', 'walk · further to run'],
+          ['Jump!', 'jump'],
+          ['Squat, then jump', 'power jump'],
+          ['Knee up / punch', 'kick'],
+          ['Hands before face', 'block'],
+          ['Both hands up', 'dance'],
+        ]
+      : [
+          ['Lean left / right', 'walk · further to run'],
+          ['Raise one hand', 'jump'],
+          ['Duck, then raise', 'power jump'],
+          ['Punch sideways', 'kick'],
+          ['Hands before face', 'block'],
+          ['Both hands up', 'dance'],
+        ],
+};
+function renderHowTo(): void {
+  $('#howto').innerHTML = HOWTO[mode]()
+    .map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`)
+    .join('');
+}
+function setMode(m: Mode): void {
+  mode = m;
+  document.querySelectorAll<HTMLButtonElement>('.pp-mode').forEach((b) => b.classList.toggle('active', b.dataset.mode === m));
+  renderHowTo();
+  updateInputChip();
+  syncGuide();
+}
+function updateInputChip(): void {
+  $('#chip-input-text').textContent = motion.running ? 'Body + keys' : mode === 'touch' ? 'Touch' : 'Keyboard';
+}
+document.querySelectorAll<HTMLButtonElement>('.pp-mode').forEach((b) =>
+  b.addEventListener('click', () => {
+    const m = b.dataset.mode as Mode;
+    setMode(m);
+    if (m === 'camera' && !motion.running) void motion.start();
+  }),
+);
+setMode(mode);
+
+// ---- Levels ---------------------------------------------------------------------------------
+
+function renderLevels(): void {
+  const grid = $('#level-grid');
+  grid.innerHTML = '';
+  LEVELS.forEach((l, i) => {
+    const locked = i > prefs.value.unlocked;
+    const best = prefs.value.best[l.id];
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `pp-lvl${l.id === game.level.id ? ' active' : ''}${locked ? ' locked' : ''}`;
+    b.disabled = locked;
+    b.setAttribute('role', 'listitem');
+    b.innerHTML = `<i>${i + 1}</i><b>${l.name}</b><span>${locked ? 'Finish the level before' : best ? `Best ${formatTime(best.time)}${best.time <= l.par ? ' ★' : ''}` : l.tagline}</span>`;
+    b.addEventListener('click', () => {
+      loadLevel(l.id);
+      renderLevels();
+    });
+    grid.append(b);
+  });
+}
+
+function loadLevel(id: string): void {
+  const hadRacers = game.racers.size > 0;
+  game = newGame(id);
+  prefs.set('level', game.level.id);
+  view.setGame(game);
+  $('#hud-level').textContent = game.level.name;
+  feed.length = 0;
+  renderFeed();
+  if (hadRacers) toast('New level! Chat: type join to play again.', 'info');
+}
+
+// ---- Phases and overlays ------------------------------------------------------------------
+
+function show(id: string | null): void {
+  for (const ov of ['#ov-start', '#ov-pause', '#ov-done']) $(ov).hidden = ov !== id;
+}
+function setPhase(p: Phase): void {
+  phase = p;
+  show(p === 'menu' ? '#ov-start' : p === 'paused' ? '#ov-pause' : p === 'done' ? '#ov-done' : null);
+  stage.classList.toggle('playing', p === 'playing');
+  syncGuide();
+}
+function play(): void {
+  sfx.unlock();
+  if (phase === 'menu' || phase === 'done') {
+    if (phase === 'done' || game.hero.won) game.restartHero();
+  }
+  setPhase('playing');
+  stage.focus({ preventScroll: true });
+}
+$('#btn-play').addEventListener('click', play);
+$('#btn-resume').addEventListener('click', () => setPhase('playing'));
+$('#btn-pause').addEventListener('click', () => phase === 'playing' && setPhase('paused'));
+$('#btn-restart').addEventListener('click', () => {
+  game.restartHero();
+  setPhase('playing');
+});
+const toMenu = (): void => {
+  renderLevels();
+  setPhase('menu');
+};
+$('#btn-levels').addEventListener('click', toMenu);
+$('#btn-done-levels').addEventListener('click', toMenu);
+$('#btn-replay').addEventListener('click', () => {
+  game.restartHero();
+  setPhase('playing');
+});
+$('#btn-next').addEventListener('click', () => {
+  const i = levelIndex(game.level.id);
+  loadLevel(LEVELS[(i + 1) % LEVELS.length]!.id);
+  setPhase('playing');
+});
+
+function finish(time: number, deaths: number, jumps: number): void {
+  const l = game.level;
+  const i = levelIndex(l.id);
+  const run = { time, deaths, jumps };
+  const prev = prefs.value.best[l.id];
+  const record = isBetterRun(run, prev);
+  if (record) prefs.value.best[l.id] = run;
+  if (i + 1 < LEVELS.length && prefs.value.unlocked < i + 1) prefs.value.unlocked = i + 1;
+  prefs.save();
+  $('#done-title').textContent = l.name;
+  $('#done-time').textContent = formatTime(time);
+  $('#done-deaths').textContent = String(deaths);
+  $('#done-jumps').textContent = String(jumps);
+  const star = time <= l.par ? ` ★ Under ${formatTime(l.par)}!` : ` Beat ${formatTime(l.par)} for a ★`;
+  $('#done-best').textContent = record ? (prev ? `New best! (was ${formatTime(prev.time)})` : 'First clear!') + star : `Best: ${formatTime(prev!.time)}.${star}`;
+  $('#btn-next').textContent = i + 1 < LEVELS.length ? 'Next level' : 'Back to level 1';
+  renderLevels();
+  setPhase('done');
+}
+
+// ---- HUD ------------------------------------------------------------------------------------
+
+const feed: { text: string; t: number }[] = [];
+const CAUSE: Record<DeathCause, string> = {
+  icicles: 'hit the icicles',
+  fell: 'fell',
+  goblin: 'was caught by a goblin',
+  mushroom: 'bumped a mushroom',
+  skeleton: 'met a skeleton',
+  eye: 'was spotted by the eye',
+};
+function pushFeed(text: string): void {
+  feed.push({ text, t: performance.now() });
+  if (feed.length > 5) feed.shift();
+  renderFeed();
+}
+function renderFeed(): void {
+  $('#hud-feed').innerHTML = feed.map((f) => `<div>${escapeHtml(f.text)}</div>`).join('');
+}
+const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+const hud = {
+  time: $('#hud-time'),
+  deaths: $('#hud-deaths'),
+  jumps: $('#hud-jumps'),
+  clock: [...document.querySelectorAll<HTMLElement>('#hud-clock span')],
+  power: $('#hud-power'),
+  powerFill: $<HTMLElement>('#hud-power-fill'),
+  powerVal: $('#hud-power-val'),
+  party: $('#hud-party'),
+  count: $('#hud-count'),
+  players: $('#hud-players'),
+  winnersCard: $('#hud-winners-card'),
+  winners: $('#hud-winners'),
+  camStatus: $('#cam-status'),
+  camMoves: $('#cam-moves'),
+  lean: $<HTMLElement>('#cam-lean'),
+};
+let partyKey = '';
+let lastSlot = -1;
+
+function updateHud(): void {
+  const h = game.hero;
+  hud.time.textContent = formatTime(game.runTime);
+  hud.deaths.textContent = String(h.deaths);
+  hud.jumps.textContent = String(h.jumps);
+  const slot = game.slot;
+  if (slot !== lastSlot) {
+    hud.clock.forEach((s, i) => s.classList.toggle('on', i === slot));
+    lastSlot = slot;
+  }
+  const power = h.chargePower;
+  hud.power.hidden = !(power > 0 && h.crouching) && !(h.charge > 0 && power > 0);
+  if (!hud.power.hidden) {
+    hud.powerFill.style.width = `${power * 10}%`;
+    hud.powerVal.textContent = String(power);
+  }
+
+  const showParty = prefs.value.chatPlay && (game.racers.size > 0 || game.winners.size > 0 || !!twitch);
+  hud.party.hidden = !showParty;
+  if (showParty) {
+    const racers = [...game.racers.values()];
+    const key = racers.map((r) => `${r.name}:${r.won ? 1 : 0}`).join(',') + '|' + game.scoreboard(8).map((w) => `${w.name}${w.jumps}`).join(',');
+    if (key !== partyKey) {
+      partyKey = key;
+      hud.count.textContent = `${racers.length}/${game.options.maxPlayers}`;
+      hud.players.innerHTML = racers.length
+        ? racers
+            .slice(0, 24)
+            .map((r) => `<span class="${r.won ? 'won' : ''}">${escapeHtml(r.name)}</span>`)
+            .join('')
+        : '<span class="muted">Type <b>join</b> in chat</span>';
+      const board = game.scoreboard(8);
+      hud.winnersCard.hidden = board.length === 0;
+      hud.winners.innerHTML = board.map((w) => `<li><span>${escapeHtml(w.name)}</span><b class="mono">${w.jumps}</b></li>`).join('');
+    }
+  }
+
+  const r = motion.reading;
+  if (motion.running) {
+    hud.camStatus.textContent = r ? (r.status === 'ready' && r.moves.length ? r.moves.join(' · ') : CAM_STATUS[r.status]) : 'Step into view';
+    hud.camStatus.className = `pp-cam-status ${r?.status === 'ready' ? 'ok' : ''}`;
+    const o = Math.max(-1.5, Math.min(1.5, r?.offset ?? 0));
+    hud.lean.style.left = `${50 + (o / 1.5) * 50}%`;
+  }
+  const now = performance.now();
+  if (feed.length && now - feed[0]!.t > 7000) {
+    feed.shift();
+    renderFeed();
+  }
+}
+
+// ---- Events -> sound, feed, results ---------------------------------------------------------
+
+function handle(events: readonly GameEvent[]): void {
+  for (const e of events) {
+    switch (e.type) {
+      case 'jump':
+        if (e.who === HERO_ID) sfx.play(e.power > 0 ? 'power' : 'jump');
+        break;
+      case 'land':
+        if (e.who === HERO_ID && e.hard) sfx.play('land');
+        break;
+      case 'kick':
+        sfx.play('kick');
+        break;
+      case 'monster-down':
+        sfx.play('stomp');
+        if (e.by !== HERO_ID) pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
+        break;
+      case 'blocked':
+        sfx.play('block');
+        break;
+      case 'die':
+        if (e.who === HERO_ID) sfx.play('die');
+        else pushFeed(`${e.who} ${CAUSE[e.cause]}`);
+        break;
+      case 'checkpoint':
+        sfx.play('checkpoint');
+        break;
+      case 'win':
+        sfx.play('win');
+        if (e.who === HERO_ID) doneTimer = 1.8;
+        else pushFeed(`${e.who} made it in ${e.jumps} jumps!`);
+        break;
+      case 'join':
+        sfx.play('join');
+        pushFeed(`${e.who} joined`);
+        break;
+      case 'reject':
+        pushFeed(e.reason === 'full' ? `${e.who}: the game is full` : `${e.who}: wait a few seconds to re-join`);
+        break;
+      case 'leave':
+        if (e.reason === 'afk') pushFeed(`${e.who} left (idle)`);
+        break;
+      default:
+        break;
+    }
+  }
+}
+
+// ---- Global shortcuts ---------------------------------------------------------------------
+
+const toggleSound = (): void => {
+  prefs.set('sound', !prefs.value.sound);
+  sfx.enabled = prefs.value.sound;
+  syncSound();
+};
+function syncSound(): void {
+  const b = $('#btn-sound');
+  b.setAttribute('aria-pressed', String(prefs.value.sound));
+  b.setAttribute('aria-label', prefs.value.sound ? 'Sound on' : 'Sound off');
+  b.classList.toggle('off', !prefs.value.sound);
+}
+$('#btn-sound').addEventListener('click', toggleSound);
+syncSound();
+
+const toggleClean = (): void => {
+  document.body.classList.toggle('clean');
+  setTimeout(() => view.resize(), 0);
+};
+$('#btn-clean').addEventListener('click', toggleClean);
+
+const panelBtn = $('#btn-panel');
+panelBtn.addEventListener('click', () => {
+  const open = document.body.classList.toggle('panel-open');
+  panelBtn.setAttribute('aria-expanded', String(open));
+});
+
+const fullBtn = $<HTMLButtonElement>('#btn-full');
+if (!document.fullscreenEnabled) fullBtn.hidden = true;
+fullBtn.addEventListener('click', () => {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void stage.requestFullscreen?.().catch(() => toast('Full screen is not available here.', 'error'));
+});
+document.addEventListener('fullscreenchange', () => setTimeout(() => view.resize(), 50));
+
+document.addEventListener('keydown', (e) => {
+  const t = e.target as HTMLElement;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  sfx.unlock();
+  if (mode !== 'keys' && !e.repeat && ['ArrowLeft', 'ArrowRight', 'Space', 'KeyA', 'KeyD', 'KeyW'].includes(e.code)) setMode('keys');
+  switch (e.code) {
+    case 'Escape':
+    case 'KeyP':
+      if (phase === 'playing') setPhase('paused');
+      else if (phase === 'paused') setPhase('playing');
+      else if (document.body.classList.contains('clean')) toggleClean();
+      break;
+    case 'Enter':
+      if (phase === 'menu') play();
+      else if (phase === 'done') $<HTMLButtonElement>('#btn-next').click();
+      else if (phase === 'paused') setPhase('playing');
+      break;
+    case 'KeyR':
+      if (phase === 'playing') game.respawnHero();
+      break;
+    case 'KeyM':
+      toggleSound();
+      break;
+    case 'KeyT':
+      theme.toggle();
+      break;
+    case 'KeyC':
+      toggleClean();
+      break;
+  }
+});
+stage.addEventListener('pointerdown', (e) => {
+  sfx.unlock();
+  // Clicking the game takes keyboard focus away from the panel's text fields.
+  if (!(e.target as HTMLElement).closest('button, input, a')) stage.focus({ preventScroll: true });
+});
+document.addEventListener('visibilitychange', () => document.hidden && phase === 'playing' && setPhase('paused'));
+
+// ---- Loop -----------------------------------------------------------------------------------
+
+const controls = noControls();
+const scratch = noControls();
+let acc = 0;
+let last = performance.now();
+
+function frame(now: number): void {
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  motion.frame(now);
+  gestures.update(now);
+
+  // Inputs are merged: a player can walk with the keyboard and jump for real at the same time.
+  Object.assign(controls, noControls());
+  for (const sample of [
+    (c: typeof scratch) => keyboard.sample(c),
+    (c: typeof scratch) => gestures.sample(c, now),
+    (c: typeof scratch) => motion.sample(c),
+  ]) {
+    Object.assign(scratch, noControls());
+    sample(scratch);
+    mergeControls(controls, scratch);
+  }
+  showGesture();
+
+  // The world keeps running behind the results card (chat racers, the victory dance).
+  const running = phase === 'playing' || phase === 'done';
+  if (running) {
+    acc += dt;
+    const input = phase === 'playing' ? controls : noControls();
+    while (acc >= STEP) {
+      game.step(input);
+      acc -= STEP;
+    }
+  } else acc = 0;
+
+  const events = game.drainEvents();
+  handle(events);
+  for (const e of events) {
+    if (e.type === 'tick' && running && game.level.movers.length && prefs.value.chatPlay && game.racers.size) sfx.play('tick');
+  }
+  if (doneTimer > 0 && (doneTimer -= dt) <= 0 && phase === 'playing') finish(game.runTime, game.hero.deaths, game.hero.jumps);
+  view.frame(game, events, dt, prefs.value.chatPlay);
+  updateHud();
+  requestAnimationFrame(frame);
+}
+
+// ---- Boot -----------------------------------------------------------------------------------
+
+const resize = (): void => {
+  view.resize();
+  $('#rotate-hint').hidden = !(isCoarse && innerHeight > innerWidth);
+};
+new ResizeObserver(resize).observe(stage);
+addEventListener('orientationchange', () => setTimeout(resize, 200));
+resize();
+view.setGame(game);
+$('#hud-level').textContent = game.level.name;
+renderLevels();
+requestAnimationFrame(frame);
+
+view
+  .load((f) => {
+    $<HTMLElement>('#pp-loading-bar').style.width = `${Math.round(f * 100)}%`;
+  })
+  .then(() => {
+    view.setGame(game);
+    $('#pp-loading').hidden = true;
+    // OBS browser source: ?clean=1 skips the menu and starts straight away.
+    if (params.get('clean') === '1') {
+      document.body.classList.add('clean');
+      setTimeout(() => view.resize(), 0);
+      phase = 'menu';
+      play();
+    } else setPhase('menu');
+    if (params.get('channel')) connectTwitch();
+  })
+  .catch((err: unknown) => {
+    $('#pp-loading-text').textContent = `Could not load PIXPAKO: ${err instanceof Error ? err.message : String(err)}`;
+    $('#pp-loading').classList.add('err');
+  });
+
+// Debug / automation hook, like window.pixelloom in the studio.
+(window as unknown as { pixpako: unknown }).pixpako = {
+  get game() {
+    return game;
+  },
+  view,
+  motion,
+  gestures,
+  loadLevel,
+  play,
+};

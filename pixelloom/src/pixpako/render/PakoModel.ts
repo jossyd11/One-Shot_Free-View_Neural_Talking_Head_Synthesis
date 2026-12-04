@@ -1,0 +1,232 @@
+import {
+  AnimationAction,
+  AnimationClip,
+  AnimationMixer,
+  AnimationUtils,
+  LoopPingPong,
+  Box3,
+  Color,
+  Group,
+  LoopOnce,
+  LoopRepeat,
+  Mesh,
+  MeshStandardMaterial,
+  Object3D,
+  Vector3,
+  VectorKeyframeTrack,
+  type Material,
+} from 'three';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { HeroAnim } from '../core/hero';
+
+/** The PIXPAKO character (from the project's Google Drive), bundled with textures cut to 2048 px WebP. */
+export const PAKO_URL = '/avatars/pixpako-v1.glb';
+
+/** Colours for chat racers, picked with "join 0" … "join 8" (0 keeps the original look). */
+export const SKIN_TINTS: readonly string[] = ['#ffffff', '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
+
+/**
+ * Which clip plays for each state. Names are matched exactly first, then by pattern, so a
+ * re-exported character with similar Mixamo clip names still works.
+ */
+const CLIP_RULES: Record<HeroAnim, { names: string[]; pattern: RegExp }> = {
+  idle: { names: ['Idle', 'Superlove_Pop_Dance'], pattern: /idle|breath/i },
+  walk: { names: ['Walking'], pattern: /^walk(ing)?$/i },
+  run: { names: ['Running'], pattern: /run/i },
+  jump: { names: ['Back_Jump_inplace'], pattern: /jump/i },
+  flip: { names: ['Backflip_Sweep_Kick_inplace'], pattern: /flip/i },
+  fall: { names: ['Back_Jump_inplace'], pattern: /jump|fall/i },
+  kick: { names: ['Backflip_Sweep_Kick_inplace', 'Step_in_High_Kick'], pattern: /kick/i },
+  block: { names: ['Block5'], pattern: /block/i },
+  crouch: { names: ['Block5'], pattern: /crouch|block/i },
+  dance: { names: ['ymca_dance', 'Superlove_Pop_Dance'], pattern: /dance/i },
+  hurt: { names: ['Stumble_Walk_inplace'], pattern: /stumble|hit|hurt/i },
+  win: { names: ['Superlove_Pop_Dance', 'ymca_dance'], pattern: /dance|cheer|victory/i },
+};
+
+/**
+ * Per-state playback: which part of the clip to use (seconds), speed, and looping. Chosen by
+ * rendering PIXPAKO's clips frame by frame: the file has no idle clip, its high kick and its
+ * backflip both live inside "Backflip_Sweep_Kick", and "Block5" curls up (used for crouching).
+ */
+interface ClipCut {
+  from?: number;
+  to?: number;
+  speed?: number;
+  loop?: boolean;
+  /** Hold the last frame instead of looping (one-shot poses such as the jump). */
+  hold?: boolean;
+  /** Loop back and forth (turns a short neutral stretch into a breathing idle). */
+  pingPong?: boolean;
+  /** Use only the first clip listed for the state (cuts are timed for it). */
+  first?: boolean;
+}
+const CUTS: Partial<Record<HeroAnim, ClipCut>> = {
+  idle: { from: 0, to: 0.25, speed: 0.12, pingPong: true, first: true },
+  jump: { from: 0.18, to: 0.45, speed: 0.9, hold: true },
+  fall: { from: 0.45, to: 0.7, speed: 0.6, hold: true },
+  flip: { from: 1.95, to: 3.3, speed: 1.5, hold: true },
+  kick: { from: 0.6, to: 1.4, speed: 1.6, first: true },
+  block: { from: 0.3, to: 0.7, speed: 0.8, hold: true },
+  crouch: { from: 0.3, to: 0.7, speed: 0.8, hold: true },
+  hurt: { from: 0, to: 0.8, speed: 1.4, hold: true },
+};
+
+export interface PakoAsset {
+  gltf: GLTF;
+  /** Prepared clips per state (cut, in place). */
+  clips: Map<HeroAnim, AnimationClip[]>;
+  height: number;
+}
+
+let assetPromise: Promise<PakoAsset> | null = null;
+
+export function loadPako(onProgress?: (f: number) => void): Promise<PakoAsset> {
+  assetPromise ??= (async () => {
+    const loader = new GLTFLoader();
+    loader.setMeshoptDecoder(MeshoptDecoder);
+    const gltf = await loader.loadAsync(PAKO_URL, (e) => e.total && onProgress?.(e.loaded / e.total));
+    const height = new Box3().setFromObject(gltf.scene).getSize(new Vector3()).y;
+    return { gltf, clips: prepareClips(gltf.animations), height: height || 1.7 };
+  })();
+  assetPromise.catch(() => (assetPromise = null));
+  return assetPromise;
+}
+
+/** Keeps every clip in place: hip x/z translation (root motion) is pinned to its first value. */
+function inPlace(clip: AnimationClip): AnimationClip {
+  const c = clip.clone();
+  for (const t of c.tracks) {
+    if (!(t instanceof VectorKeyframeTrack) || !/hips\.position$/i.test(t.name)) continue;
+    const v = t.values;
+    const x0 = v[0]!;
+    const z0 = v[2]!;
+    for (let i = 0; i < v.length; i += 3) {
+      v[i] = x0;
+      v[i + 2] = z0;
+    }
+  }
+  return c;
+}
+
+function cut(clip: AnimationClip, from = 0, to = clip.duration): AnimationClip {
+  if (from <= 0 && to >= clip.duration) return clip;
+  const fps = 30;
+  const sub = AnimationUtils.subclip(clip, `${clip.name}@${from}`, Math.round(from * fps), Math.round(Math.min(to, clip.duration) * fps), fps);
+  return sub.duration > 0.05 ? sub : clip;
+}
+
+export function prepareClips(all: readonly AnimationClip[]): Map<HeroAnim, AnimationClip[]> {
+  const out = new Map<HeroAnim, AnimationClip[]>();
+  const byName = new Map(all.map((c) => [c.name, c]));
+  const walk = all.find((c) => CLIP_RULES.walk.pattern.test(c.name)) ?? all[0];
+  for (const [state, rule] of Object.entries(CLIP_RULES) as [HeroAnim, (typeof CLIP_RULES)[HeroAnim]][]) {
+    let found = rule.names.map((n) => byName.get(n)).filter((c): c is AnimationClip => !!c);
+    if (!found.length) found = all.filter((c) => rule.pattern.test(c.name)).slice(0, 2);
+    if (!found.length && walk) found = [walk];
+    const c = CUTS[state];
+    if (c?.first) found = found.slice(0, 1);
+    out.set(
+      state,
+      found.map((clip) => {
+        const prepared = cut(inPlace(clip), c?.from, c?.to);
+        prepared.name = `${state}:${clip.name}`;
+        return prepared;
+      }),
+    );
+  }
+  return out;
+}
+
+/** One PIXPAKO in the scene (the hero or a chat racer). */
+export class PakoActor {
+  readonly root = new Group();
+  private readonly model: Object3D;
+  private readonly mixer: AnimationMixer;
+  private readonly actions = new Map<string, AnimationAction>();
+  private current: AnimationAction | null = null;
+  private state: HeroAnim | null = null;
+  private variant = 0;
+  private yaw = Math.PI / 2;
+  private readonly materials: MeshStandardMaterial[] = [];
+
+  constructor(
+    private readonly asset: PakoAsset,
+    height = 1.6,
+    tint?: string,
+  ) {
+    this.model = cloneSkinned(asset.gltf.scene);
+    const s = height / asset.height;
+    this.model.scale.setScalar(s);
+    this.model.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.frustumCulled = false;
+      if (tint && tint !== '#ffffff') {
+        const mats = (Array.isArray(m.material) ? m.material : [m.material]).map((mat: Material) => {
+          const c = mat.clone() as MeshStandardMaterial;
+          c.color = new Color(tint).lerp(new Color('#ffffff'), 0.35);
+          this.materials.push(c);
+          return c;
+        });
+        m.material = Array.isArray(m.material) ? mats : mats[0]!;
+      }
+    });
+    this.root.add(this.model);
+    this.mixer = new AnimationMixer(this.model);
+  }
+
+  private action(state: HeroAnim): AnimationAction | null {
+    const list = this.asset.clips.get(state);
+    if (!list?.length) return null;
+    const clip = list[this.variant % list.length]!;
+    let a = this.actions.get(clip.name);
+    if (!a) {
+      a = this.mixer.clipAction(clip);
+      const c = CUTS[state];
+      const once = c?.hold || (c && c.loop === false) || state === 'kick';
+      a.setLoop(once ? LoopOnce : c?.pingPong ? LoopPingPong : LoopRepeat, once ? 1 : Infinity);
+      a.clampWhenFinished = !!c?.hold;
+      this.actions.set(clip.name, a);
+    }
+    a.timeScale = CUTS[state]?.speed ?? 1;
+    return a;
+  }
+
+  /** Switches animation state with a short cross-fade. `speed` scales walk/run to the movement. */
+  play(state: HeroAnim, speed = 1): void {
+    if (state !== this.state) {
+      if (state === 'dance' || state === 'win') this.variant++;
+      const next = this.action(state);
+      if (next && next !== this.current) {
+        next.reset().setEffectiveWeight(1).play();
+        const fade = state === 'kick' || state === 'jump' || state === 'flip' ? 0.08 : 0.18;
+        if (this.current) next.crossFadeFrom(this.current, fade, false);
+        this.current = next;
+      } else if (next) next.reset().play();
+      this.state = state;
+    }
+    if (this.current && (state === 'walk' || state === 'run')) this.current.timeScale = speed;
+  }
+
+  /** Faces left or right, turned a little towards the camera so the face stays visible. */
+  face(dir: number, dt: number): void {
+    const target = dir >= 0 ? Math.PI / 2 - 0.4 : -(Math.PI / 2 - 0.4);
+    this.yaw += (target - this.yaw) * Math.min(1, dt * 12);
+    this.model.rotation.y = this.yaw;
+  }
+
+  update(dt: number): void {
+    this.mixer.update(dt);
+  }
+
+  dispose(): void {
+    this.mixer.stopAllAction();
+    this.mixer.uncacheRoot(this.model);
+    this.materials.forEach((m) => m.dispose());
+    this.root.removeFromParent();
+  }
+}

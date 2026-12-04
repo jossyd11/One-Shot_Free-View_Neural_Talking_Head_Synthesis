@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <script>
+      // Same pre-paint theme script as the studio (shared setting), so there's no flash.
+      (function () {
+        var t = 'light';
+        try { t = JSON.parse(localStorage.getItem('pixelloom.settings.v1') || '{}').theme || 'light'; } catch (e) {}
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+      })();
+    </script>
+    <meta name="description" content="PIXPAKO: a live platformer by PIXELLOOM. Play with your body on camera, the keyboard, or touch gestures, while your chat plays along." />
+    <title>PIXPAKO · PIXELLOOM</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="pp">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3z"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm12.5-1.8a6 6 0 0 1 0 9.6l-1.2-1.6a4 4 0 0 0 0-6.4z"/></symbol>
+      <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zm11.3.7 1.4-1.4L19 10.6l2.3-2.3 1.4 1.4-2.3 2.3 2.3 2.3-1.4 1.4-2.3-2.3-2.3 2.3-1.4-1.4 2.3-2.3z"/></symbol>
+      <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-1-6h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1zm14.9 14.9 2.1 2.1-1.4 1.4-2.1-2.1zM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1zM17.7 4.9l2.1-2.1 1.4 1.4-2.1 2.1z"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M14.5 2.5A9.5 9.5 0 1 0 21.5 15 7.5 7.5 0 0 1 14.5 2.5z"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 7a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2v2.4l4.2-2.5a.8.8 0 0 1 1.2.7v9.8a.8.8 0 0 1-1.2.7L15 14.6V17a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm2 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/></symbol>
+      <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 2a4 4 0 0 1 4 4h-2a2 2 0 1 0-4 0H5a4 4 0 0 1 4-4zm0 5a1.5 1.5 0 0 1 1.5 1.5V13l1-.1a1.5 1.5 0 0 1 1.5-1.3h.5a1.5 1.5 0 0 1 1.4 1l.1.3a1.5 1.5 0 0 1 2.3.7l.2.6a1.5 1.5 0 0 1 2 1.4V18a5 5 0 0 1-5 5h-2.6a5 5 0 0 1-4-2l-3.6-4.8a1.5 1.5 0 0 1 2.1-2.1l1.1.9V8.5A1.5 1.5 0 0 1 9 7z"/></symbol>
+      <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></symbol>
+      <symbol id="i-clean" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></symbol>
+    </svg>
+
+    <div class="pp-app" id="pp-app">
+      <header class="topbar pp-top">
+        <div class="pp-brand">
+          <a class="brand pp-home" href="/" title="Back to the PIXELLOOM studio">
+            <svg class="pp-back"><use href="#i-back"/></svg>
+            <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="brand-name pp-hide-sm">PIXEL<b>LOOM</b></span>
+          </a>
+          <span class="pp-slash pp-hide-sm" aria-hidden="true">/</span>
+          <span class="pp-title">PIX<b>PAKO</b></span>
+          <span class="badge">Game</span>
+        </div>
+        <div class="chips" aria-live="polite">
+          <span class="chip on" id="chip-input"><i class="dot"></i><span id="chip-input-text">Keyboard</span></span>
+          <span class="chip" id="chip-cam"><i class="dot"></i>Camera off</span>
+          <span class="chip" id="chip-chat"><i class="dot"></i>Chat off</span>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" id="btn-sound" type="button" title="Sound (M)" aria-label="Sound on" aria-pressed="true"><svg class="i-on"><use href="#i-sound"/></svg><svg class="i-off"><use href="#i-mute"/></svg></button>
+          <button class="icon-btn" id="btn-full" type="button" title="Full screen" aria-label="Full screen"><svg><use href="#i-full"/></svg></button>
+          <button class="icon-btn theme-toggle" id="btn-theme" type="button" aria-pressed="false"><svg class="i-moon"><use href="#i-moon"/></svg><svg class="i-sun"><use href="#i-sun"/></svg></button>
+          <button class="icon-btn pp-menu-btn" id="btn-panel" type="button" title="Settings" aria-label="Settings" aria-expanded="false" aria-controls="pp-panel"><svg><use href="#i-menu"/></svg></button>
+        </div>
+      </header>
+
+      <main class="pp-main">
+        <section class="pp-stage" id="pp-stage" aria-label="PIXPAKO game" tabindex="-1">
+          <canvas id="pp-canvas"></canvas>
+          <div class="pp-labels" id="pp-labels" aria-hidden="true"></div>
+
+          <div class="pp-hud" id="pp-hud" aria-live="off">
+            <div class="pp-hud-card pp-run">
+              <div class="pp-level" id="hud-level">First Snow</div>
+              <div class="pp-stats">
+                <span title="Time"><i>Time</i><b id="hud-time" class="mono">0:00.0</b></span>
+                <span title="Lives lost"><i>Falls</i><b id="hud-deaths" class="mono">0</b></span>
+                <span title="Jumps"><i>Jumps</i><b id="hud-jumps" class="mono">0</b></span>
+              </div>
+            </div>
+            <div class="pp-clock" id="hud-clock" title="The clock: lifts and timed chat jumps follow it" aria-label="Clock">
+              <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+            </div>
+            <button class="icon-btn pp-pause-btn" id="btn-pause" type="button" title="Pause (Esc)" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
+            <div class="pp-power" id="hud-power" hidden><div class="pp-power-bar"><i id="hud-power-fill"></i></div><span>Power <b id="hud-power-val">1</b></span></div>
+            <div class="pp-party" id="hud-party" hidden>
+              <div class="pp-hud-card">
+                <div class="pp-party-head"><b>Chat players</b><span id="hud-count" class="mono">0/20</span></div>
+                <div class="pp-plist" id="hud-players"></div>
+              </div>
+              <div class="pp-hud-card" id="hud-winners-card" hidden>
+                <div class="pp-party-head"><b>Winners</b><span class="muted">fewest jumps</span></div>
+                <ol class="pp-winners" id="hud-winners"></ol>
+              </div>
+            </div>
+            <div class="pp-feed" id="hud-feed"></div>
+          </div>
+
+          <div class="pp-cam" id="pp-cam" hidden>
+            <video id="pp-video" muted playsinline></video>
+            <canvas id="pp-skel" width="320" height="240"></canvas>
+            <div class="pp-lean" aria-hidden="true"><i id="cam-lean"></i></div>
+            <div class="pp-cam-status" id="cam-status">Starting camera…</div>
+            <div class="pp-moves" id="cam-moves"></div>
+          </div>
+
+          <div class="pp-touch-guide" id="touch-guide" hidden aria-hidden="true">
+            <div><b>◀ Hold</b><span>walk left</span></div>
+            <div><b>Hold &amp; release</b><span>power jump</span><b>Tap</b><span>kick</span><b>Swipe ↑</b><span>jump</span></div>
+            <div><b>Hold ▶</b><span>walk right</span></div>
+          </div>
+          <div class="pp-gesture" id="gesture-flash" aria-hidden="true"></div>
+
+          <div class="pp-overlay" id="ov-start">
+            <div class="pp-card pp-start">
+              <div class="pp-hero-title">
+                <span class="pp-kicker">PIXELLOOM presents</span>
+                <h1>PIX<b>PAKO</b></h1>
+                <p>A winter platformer you play with your <b>body</b>, your <b>keyboard</b>, or <b>touch</b>, while your <b>chat</b> races along.</p>
+              </div>
+              <div class="pp-levels" id="level-grid" role="list"></div>
+              <div class="pp-modes" role="group" aria-label="How do you want to play?">
+                <button class="pp-mode" type="button" data-mode="keys"><svg><use href="#i-key"/></svg><b>Keyboard</b><span>Arrows / WASD</span></button>
+                <button class="pp-mode" type="button" data-mode="touch"><svg><use href="#i-touch"/></svg><b>Touch</b><span>Swipes &amp; taps</span></button>
+                <button class="pp-mode" type="button" data-mode="camera"><svg><use href="#i-cam"/></svg><b>Camera</b><span>Move your body</span></button>
+              </div>
+              <div class="pp-howto" id="howto"></div>
+              <button class="btn primary xl pp-play" id="btn-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
+              <p class="pp-rotate" id="rotate-hint" hidden>Tip: turn your phone sideways for a wider view.</p>
+            </div>
+          </div>
+
+          <div class="pp-overlay" id="ov-pause" hidden>
+            <div class="pp-card pp-small">
+              <h2 class="pp-h">Paused</h2>
+              <button class="btn primary xl wide" id="btn-resume" type="button"><svg><use href="#i-play"/></svg>Resume</button>
+              <button class="btn wide" id="btn-restart" type="button">Restart level</button>
+              <button class="btn wide" id="btn-levels" type="button">Levels</button>
+            </div>
+          </div>
+
+          <div class="pp-overlay" id="ov-done" hidden>
+            <div class="pp-card pp-small">
+              <span class="pp-kicker">Level complete</span>
+              <h2 class="pp-h" id="done-title">First Snow</h2>
+              <div class="pp-results">
+                <div><i>Time</i><b class="mono" id="done-time">0:00.0</b></div>
+                <div><i>Falls</i><b class="mono" id="done-deaths">0</b></div>
+                <div><i>Jumps</i><b class="mono" id="done-jumps">0</b></div>
+              </div>
+              <p class="pp-best" id="done-best"></p>
+              <button class="btn primary xl wide" id="btn-next" type="button">Next level</button>
+              <button class="btn wide" id="btn-replay" type="button">Play again</button>
+              <button class="btn wide" id="btn-done-levels" type="button">Levels</button>
+            </div>
+          </div>
+
+          <div class="pp-loading" id="pp-loading">
+            <div class="spinner"></div>
+            <span id="pp-loading-text">Loading PIXPAKO…</span>
+            <div class="pp-progress"><i id="pp-loading-bar"></i></div>
+          </div>
+        </section>
+
+        <aside class="panel pp-panel" id="pp-panel" aria-label="PIXPAKO settings">
+          <div class="pp-panel-body">
+            <h2>Camera control <span class="status" id="st-cam">off</span></h2>
+            <label class="row"><span>Play with your body <small class="muted">(webcam)</small></span><span class="switch big"><input type="checkbox" id="cam-on" /><i></i></span></label>
+            <div class="seg cols-2" id="seg-profile" aria-label="Camera control style">
+              <button type="button" data-value="stand">Standing</button>
+              <button type="button" data-value="seat">Seated</button>
+            </div>
+            <p class="note" id="profile-note"></p>
+            <label class="row"><span>Mirror (selfie view)</span><span class="switch"><input type="checkbox" id="cam-mirror" /><i></i></span></label>
+            <button class="btn wide" id="btn-recal" type="button">Recalibrate: stand still in your spot</button>
+            <p class="note">The video stays on this device. Pose tracking (MediaPipe, ~6 MB) downloads the first time.</p>
+
+            <h2>Touch &amp; keyboard</h2>
+            <label class="row"><span>Show the touch guide</span><span class="switch"><input type="checkbox" id="touch-guide-on" /><i></i></span></label>
+            <div class="pp-keys">
+              <span><kbd>←</kbd><kbd>→</kbd> / <kbd>A</kbd><kbd>D</kbd></span><span>Walk</span>
+              <span><kbd>Shift</kbd></span><span>Run</span>
+              <span><kbd>Space</kbd> / <kbd>W</kbd> / <kbd>↑</kbd></span><span>Jump (hold for higher)</span>
+              <span><kbd>S</kbd> / <kbd>↓</kbd>, then jump</span><span>Power jump</span>
+              <span><kbd>J</kbd> / <kbd>F</kbd></span><span>Kick</span>
+              <span><kbd>K</kbd> / <kbd>G</kbd></span><span>Block</span>
+              <span><kbd>E</kbd></span><span>Dance</span>
+              <span><kbd>R</kbd></span><span>Back to checkpoint</span>
+              <span><kbd>Esc</kbd></span><span>Pause</span>
+            </div>
+
+            <h2>Play from chat <span class="status" id="st-chat">off</span></h2>
+            <label class="row"><span>Viewers can play</span><span class="switch"><input type="checkbox" id="chat-play" /><i></i></span></label>
+            <div class="inline">
+              <input type="text" id="twitch-channel" placeholder="Twitch channel" autocomplete="off" spellcheck="false" aria-label="Twitch channel" />
+              <button class="btn" id="btn-twitch" type="button">Connect</button>
+            </div>
+            <p class="note">Read-only, no login. Viewers type <b>join</b>, then <b>r 5</b> or <b>l 3</b> to jump.</p>
+            <label class="row stack"><span>Max players <output id="out-max" class="mono">20</output></span><input type="range" id="max-players" min="1" max="50" step="1" /></label>
+            <label class="row stack"><span>Re-join wait after losing <output id="out-rejoin" class="mono">10 s</output></span><input type="range" id="rejoin" min="0" max="60" step="1" /></label>
+            <label class="row"><span>PIXPAKO plays too <small class="muted">(off = chat-only party)</small></span><span class="switch"><input type="checkbox" id="hero-active" /><i></i></span></label>
+            <div class="pp-test">
+              <span class="muted">Try a command as a viewer</span>
+              <div class="inline">
+                <input type="text" id="test-user" class="short" placeholder="viewer1" aria-label="Test viewer name" />
+                <input type="text" id="test-msg" placeholder="join" aria-label="Test chat message" />
+                <button class="btn" id="btn-test" type="button">Send</button>
+              </div>
+            </div>
+            <div class="pp-cmds" id="cmd-list"></div>
+
+            <h2>Stream</h2>
+            <button class="btn wide" id="btn-clean" type="button"><svg><use href="#i-clean"/></svg>Clean view for OBS (C)</button>
+            <p class="note">For OBS, add a Browser Source with this page's address plus <span class="mono">?clean=1&amp;channel=yourchannel</span>: it starts on its own and lets chat play.</p>
+
+            <h2>Character</h2>
+            <p class="note">PIXPAKO is also in the studio's Avatar tab, where it can mirror your face and body live.</p>
+            <a class="btn wide" href="/">Open PIXELLOOM Studio</a>
+          </div>
+        </aside>
+      </main>
+    </div>
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script type="module" src="/src/pixpako/main.ts"></script>
+  </body>
+</html>

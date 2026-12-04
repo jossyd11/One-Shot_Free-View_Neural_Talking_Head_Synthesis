@@ -34,6 +34,15 @@ export const PRESETS: readonly AvatarEntry[] = Object.freeze([
     removable: false,
     persona: 'Pizzarophuges',
   },
+  {
+    // From Google Drive (pixpako.glb, 38 MB) with textures cut to 2048 px WebP. Also the PIXPAKO game hero.
+    id: 'bundled:pixpako',
+    label: 'PIXPAKO',
+    source: '/avatars/pixpako-v1.glb',
+    note: 'Bundled · 5 MB · body & fingers',
+    removable: false,
+    persona: 'Pako',
+  },
   // Same file as chagy-lipsync-v3.glb from Google Drive (identical SHA-256).
   ipfsPreset('bafybeib2tclwf2hghd5vzxopbysajvlry4f4m4gm7xdmkud5mbseb7gdfm', 'Chagy', 'IPFS · 27 MB · talks & gestures', 'Chagy'),
   ipfsPreset('bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4', 'Chagy (idle)', 'IPFS · 26 MB · idle only', 'Chagy'),

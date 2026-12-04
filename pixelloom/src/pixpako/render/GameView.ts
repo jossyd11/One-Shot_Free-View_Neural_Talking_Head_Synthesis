@@ -1,0 +1,260 @@
+import { ACESFilmicToneMapping, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import type { Game, GameEvent } from '../core/Game';
+import { HERO_ID } from '../core/Game';
+import { HERO } from '../core/hero';
+import { RACER } from '../core/racer';
+import type { LevelDef } from '../core/types';
+import { Effects } from './Effects';
+import { MonsterSprites } from './MonsterSprites';
+import { loadPako, PakoActor, SKIN_TINTS, type PakoAsset } from './PakoModel';
+import { PALETTES, World } from './World';
+
+interface RacerView {
+  actor: PakoActor;
+  label: HTMLElement;
+}
+
+const tmp = new Vector3();
+
+/** Renders a Game with three.js: level, PIXPAKO actors, monsters, effects and name tags. */
+export class GameView {
+  readonly renderer: WebGLRenderer;
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(36, 16 / 9, 0.1, 400);
+  readonly world: World;
+  readonly effects: Effects;
+  private readonly monsters: MonsterSprites;
+  private asset: PakoAsset | null = null;
+  private hero: PakoActor | null = null;
+  private heroLabel: HTMLElement | null = null;
+  private readonly racers = new Map<string, RacerView>();
+  private level: LevelDef | null = null;
+  private camX = 0;
+  private camY = 2;
+  private shake = 0;
+  private deathSpin = 0;
+  private theme: 'light' | 'dark' = 'light';
+
+  constructor(
+    private readonly canvas: HTMLCanvasElement,
+    private readonly labels: HTMLElement,
+  ) {
+    this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+    this.renderer.outputColorSpace = SRGBColorSpace;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.world = new World(this.scene);
+    this.effects = new Effects(this.scene);
+    this.monsters = new MonsterSprites(this.scene);
+  }
+
+  /** Loads the PIXPAKO character and the monster sprites. */
+  async load(onProgress?: (f: number) => void): Promise<void> {
+    const [asset] = await Promise.all([loadPako(onProgress), this.monsters.load()]);
+    this.asset = asset;
+    this.hero = new PakoActor(asset, HERO.h + 0.1);
+    this.scene.add(this.hero.root);
+    this.heroLabel = this.makeLabel('PIXPAKO', 'is-hero');
+  }
+
+  get loaded(): boolean {
+    return this.asset !== null;
+  }
+
+  setTheme(theme: 'light' | 'dark'): void {
+    this.theme = theme;
+    this.world.setTheme(theme);
+    this.effects.setTheme(theme === 'dark', PALETTES[theme].sky);
+  }
+
+  /** Builds the scene for a level (call after creating a new Game for it). */
+  setGame(game: Game): void {
+    this.level = game.level;
+    this.world.build(game.level);
+    this.world.setTheme(this.theme);
+    this.monsters.setMonsters(game.monsters);
+    for (const name of [...this.racers.keys()]) this.removeRacer(name);
+    const f = game.focus();
+    this.camX = f.x;
+    this.camY = f.y + 2;
+  }
+
+  setHeroName(name: string): void {
+    if (this.heroLabel) this.heroLabel.textContent = name;
+  }
+
+  resize(): void {
+    const w = this.canvas.clientWidth || 1;
+    const h = this.canvas.clientHeight || 1;
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    // Portrait phones: pull back so there's room to see ahead.
+    this.camera.fov = w / h < 1 ? 50 : 36;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private makeLabel(text: string, cls: string): HTMLElement {
+    const el = document.createElement('div');
+    el.className = `pp-tag ${cls}`;
+    el.textContent = text;
+    this.labels.append(el);
+    return el;
+  }
+
+  private removeRacer(name: string): void {
+    const v = this.racers.get(name);
+    if (!v) return;
+    v.actor.dispose();
+    v.label.remove();
+    this.racers.delete(name);
+  }
+
+  /** Turns game events into effects. */
+  private react(events: readonly GameEvent[], game: Game): void {
+    const pal = PALETTES[this.theme];
+    for (const e of events) {
+      switch (e.type) {
+        case 'land':
+          if (e.who === HERO_ID && e.hard) this.effects.puff(e.x, e.y + 0.05, 14, pal.puff, 2.5);
+          break;
+        case 'jump':
+          if (e.who === HERO_ID && e.power > 0) this.effects.puff(e.x, e.y + 0.05, 10 + e.power * 2, pal.puff, 2 + e.power * 0.3);
+          break;
+        case 'monster-down':
+          this.effects.puff(e.x, e.y, 26, pal.puff, 4);
+          if (e.by === HERO_ID) this.shake = 0.18;
+          break;
+        case 'blocked':
+          this.effects.sparkle(e.x, e.y, '#ffffff');
+          this.shake = 0.1;
+          break;
+        case 'die':
+          this.effects.puff(e.x, e.y + 0.8, 40, e.who === HERO_ID ? '#ff6b6b' : pal.puff, 5);
+          if (e.who === HERO_ID) {
+            this.shake = 0.35;
+            this.deathSpin = 0;
+          }
+          break;
+        case 'checkpoint':
+          this.effects.sparkle(e.x, e.y + 1.7, pal.lantern);
+          break;
+        case 'win':
+          if (e.first) this.effects.fireworks(game.level.goal.x + game.level.goal.w / 2, game.level.goal.y, e.who === HERO_ID ? 6 : 3);
+          break;
+        case 'leave':
+          this.removeRacer(e.who);
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  /** Syncs the scene to the game state and draws a frame. */
+  frame(game: Game, events: readonly GameEvent[], dt: number, chatBoard: boolean): void {
+    if (!this.level || !this.asset) {
+      this.renderer.render(this.scene, this.camera);
+      return;
+    }
+    this.react(events, game);
+
+    // Hero.
+    const hero = this.hero!;
+    const h = game.hero;
+    hero.root.visible = game.heroActive;
+    if (game.heroActive) {
+      const b = h.body;
+      hero.root.position.set(b.x, b.y, 0);
+      const anim = h.anim();
+      const speed = Math.abs(b.vx);
+      hero.play(anim, anim === 'run' ? speed / 5.2 : anim === 'walk' ? speed / 1.9 : 1);
+      hero.face(h.facing, dt);
+      // Losing a life: spin and shrink into the snow puff, then pop back at the checkpoint.
+      if (!h.alive) {
+        this.deathSpin = Math.min(1, this.deathSpin + dt * 3);
+        hero.root.scale.setScalar(Math.max(0.001, 1 - this.deathSpin));
+        hero.root.rotation.y += dt * 14;
+      } else {
+        const blink = h.invulnerable > 0 && Math.floor(h.invulnerable * 12) % 2 === 0;
+        hero.root.visible = !blink;
+        hero.root.rotation.y = 0;
+        const s = hero.root.scale.x;
+        hero.root.scale.setScalar(s < 1 ? Math.min(1, s + dt * 5) : 1);
+      }
+      hero.update(dt);
+    }
+
+    // Chat racers.
+    for (const [name, r] of game.racers) {
+      let v = this.racers.get(name);
+      if (!v) {
+        const actor = new PakoActor(this.asset, RACER.h + 0.08, SKIN_TINTS[r.skin % SKIN_TINTS.length]);
+        this.scene.add(actor.root);
+        v = { actor, label: this.makeLabel(name, 'is-racer') };
+        this.racers.set(name, v);
+      }
+      const b = r.body;
+      v.actor.root.position.set(b.x, b.y, -0.55);
+      v.actor.play(b.grounded ? 'idle' : b.vy > 0 ? 'jump' : 'fall');
+      v.actor.face(r.facing, dt);
+      v.actor.update(dt);
+      v.label.classList.toggle('won', r.won);
+    }
+    for (const name of [...this.racers.keys()]) if (!game.racers.has(name)) this.removeRacer(name);
+
+    this.monsters.update(game.monsters, dt);
+    this.world.setBoardVisible(chatBoard);
+
+    // Camera: follow with a little look-ahead, clamped to the level.
+    const f = game.focus();
+    const ahead = game.heroActive ? h.facing * 1.6 + h.body.vx * 0.25 : 2;
+    const xs = this.level.solids.map((s) => s.x + s.w / 2);
+    const minX = Math.min(...xs) + 4;
+    const maxX = Math.max(...xs) - 4;
+    const tx = Math.min(maxX, Math.max(minX, f.x + ahead));
+    const ty = f.y + 2;
+    const k = 1 - Math.exp(-dt * 4);
+    this.camX += (tx - this.camX) * k;
+    this.camY += (ty - this.camY) * (1 - Math.exp(-dt * 3));
+    this.shake = Math.max(0, this.shake - dt);
+    const sx = (Math.random() - 0.5) * this.shake * 0.8;
+    const sy = (Math.random() - 0.5) * this.shake * 0.8;
+    const dist = this.camera.aspect < 1 ? 19 : 16;
+    this.camera.position.set(this.camX + sx, this.camY + 1.6 + sy, dist);
+    this.camera.lookAt(this.camX, this.camY - 0.2, 0);
+
+    this.world.update(dt, game.moverBoxes, game.checkpoint, this.camX, this.camY);
+    this.effects.update(dt);
+    this.renderer.render(this.scene, this.camera);
+    this.placeLabels(game);
+  }
+
+  /** Name tags above heads, projected to screen space (crisp HTML text). */
+  private placeLabels(game: Game): void {
+    const w = this.canvas.clientWidth;
+    const hgt = this.canvas.clientHeight;
+    const place = (el: HTMLElement, x: number, y: number, z: number, show: boolean): void => {
+      tmp.set(x, y, z).project(this.camera);
+      const visible = show && tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+      el.style.display = visible ? '' : 'none';
+      if (visible) el.style.transform = `translate(${((tmp.x + 1) / 2) * w}px, ${((1 - tmp.y) / 2) * hgt}px) translate(-50%, -100%)`;
+    };
+    const b = game.hero.body;
+    if (this.heroLabel) place(this.heroLabel, b.x, b.y + HERO.h + 0.45, 0, game.heroActive && game.hero.alive);
+    for (const [name, v] of this.racers) {
+      const r = game.racers.get(name);
+      if (r) place(v.label, r.body.x, r.body.y + RACER.h + 0.35, -0.55, true);
+    }
+  }
+
+  dispose(): void {
+    for (const name of [...this.racers.keys()]) this.removeRacer(name);
+    this.hero?.dispose();
+    this.heroLabel?.remove();
+    this.world.clear();
+    this.monsters.clear();
+    this.renderer.dispose();
+  }
+}

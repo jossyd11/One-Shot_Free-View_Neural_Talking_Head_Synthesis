@@ -109,6 +109,10 @@ svg { width: 20px; height: 20px; fill: currentColor; flex: none; }
 .chip.rec, .chip.live { color: var(--danger); background: var(--danger-soft); border-color: var(--danger); font-weight: 700; }
 .chip.rec .dot, .chip.live .dot { background: var(--danger); animation: pulse 1s infinite; }
 .top-actions { display: flex; gap: 8px; }
+/* Link to the PIXPAKO game page. */
+.btn.pp-link { padding: 0 12px; height: 34px; border-radius: 10px; gap: 8px; font: 700 12px 'Space Grotesk', Inter, sans-serif; letter-spacing: 0.1em; color: var(--text); text-decoration: none; }
+.btn.pp-link svg { width: 18px; height: 18px; }
+@media (max-width: 560px) { .btn.pp-link span { display: none; } }
 .icon-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); font-weight: 700; transition: background 0.15s; }
 .icon-btn:hover { background: var(--surface-2); }
 .icon-btn svg { width: 18px; height: 18px; }
