@@ -36,7 +36,7 @@ export function parseAvatarSource(raw: string): AvatarSource | null {
     return path === null ? null : { kind: 'ipfs', cid: bare[1]!, path };
   }
 
-  // Files bundled with the site, e.g. "/avatars/pizzarophuges-v1.glb" (same origin, no CORS).
+  // Files bundled with the site, e.g. "/avatars/pizzarophuges-v2.glb" (same origin, no CORS).
   if (/^\/(?!\/)/.test(input)) {
     const path = input.split(/[?#]/)[0]!;
     return /^(\/[\w.\-~]+)+$/.test(path) && !path.split('/').includes('..') ? { kind: 'url', url: path } : null;

@@ -103,9 +103,16 @@ export async function fetchAvatarBytes(src: AvatarSource, opts: FetchOptions): P
     return { bytes: cached, cached: true, url: 'cache' };
   }
   const errors: string[] = [];
-  for (const url of candidateUrls(src, opts.gateway)) {
+  const urls = candidateUrls(src, opts.gateway);
+  // Files on this site get a second try: a dropped mobile connection shouldn't mean "failed".
+  if (urls.length === 1 && urls[0]!.startsWith('/')) urls.push(urls[0]!);
+  for (const [i, url] of urls.entries()) {
     if (opts.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const host = url.startsWith('/') ? 'this site' : new URL(url).host;
+    if (i > 0 && url === urls[i - 1]) {
+      if (/HTTP 4\d\d/.test(errors.at(-1) ?? '')) break; // missing, not flaky
+      await new Promise((r) => setTimeout(r, 800));
+    }
     try {
       const bytes = await download(url, opts.signal, opts.maxBytes ?? MAX_AVATAR_BYTES, (loaded, total) =>
         opts.onProgress?.({ loaded, total, host, cached: false }),

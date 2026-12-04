@@ -26,7 +26,7 @@
   [headers.values]
     Cache-Control = "public, max-age=31536000, immutable"
 
-# Bundled avatars use versioned file names (pizzarophuges-v1.glb), so they can be cached for good.
+# Bundled avatars use versioned file names (pizzarophuges-v2.glb, chagy-v1.glb), so they can be cached for good.
 [[headers]]
   for = "/avatars/*"
   [headers.values]

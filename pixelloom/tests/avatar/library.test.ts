@@ -10,13 +10,17 @@ class MemoryStorage {
 }
 
 const CID = 'bafybeiaxfru4l24hawqchhrsf6nt4c7ed5qux3k77aip4hq5z7quifqoi4';
+const CHAGY_CID = 'bafybeib2tclwf2hghd5vzxopbysajvlry4f4m4gm7xdmkud5mbseb7gdfm';
 const NEW_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi';
 
 describe('AvatarLibrary', () => {
-  it('ships the bundled Pizzarophuges and the Chagy IPFS presets', () => {
+  it('ships Pizzarophuges and Chagy with the site, with Chagy also on IPFS as a backup', () => {
     expect(PRESETS.find((p) => p.id === `ipfs:${CID}`)!.persona).toBe('Chagy');
     const pizza = PRESETS.find((p) => p.id === 'bundled:pizzarophuges')!;
-    expect(pizza).toMatchObject({ source: '/avatars/pizzarophuges-v1.glb', persona: 'Pizzarophuges', removable: false });
+    expect(pizza).toMatchObject({ source: '/avatars/pizzarophuges-v2.glb', persona: 'Pizzarophuges', removable: false });
+    // Chagy keeps its old id (the CID), so a saved choice still finds it.
+    const chagy = PRESETS.find((p) => p.id === `ipfs:${CHAGY_CID}`)!;
+    expect(chagy).toMatchObject({ label: 'Chagy', source: '/avatars/chagy-v1.glb', fallback: `ipfs://${CHAGY_CID}`, removable: false });
   });
 
   it('accepts same-site avatar paths', () => {

@@ -47,11 +47,14 @@ Built-in characters:
 
 | Card | Where it loads from | Notes |
 | --- | --- | --- |
-| Pizzarophuges | `public/avatars/pizzarophuges-v1.glb` (served by Netlify) | 16 ARKit mouth shapes, head/neck, Idle. Textures were cut from 4096 px PNG to 2048 px WebP (37 MB → 10 MB). |
-| Chagy | IPFS `…gdfm` | Lip-sync, 3 talk clips, wave / cheer / clap |
+| Pizzarophuges | `public/avatars/pizzarophuges-v2.glb` (served by the site) | 16 ARKit mouth shapes, head/neck, Idle and 20 more clips. 2048 px WebP textures and meshopt compression (37 MB original → 1.9 MB). |
+| PIXPAKO | `public/avatars/pixpako-v2.glb` (served by the site) | Body and fingers; also the PIXPAKO game hero. 2.2 MB. |
+| Chagy | `public/avatars/chagy-v1.glb` (served by the site), with IPFS `…gdfm` as a backup | Lip-sync, 3 talk clips, wave / cheer / clap, 29 clips. Meshopt compression (27 MB → 2.2 MB). |
 | Chagy (idle) | IPFS `…qoi4` | Lip-sync, idle only |
 
-To add more bundled characters, put a versioned file (for example `name-v1.glb`) in `public/avatars/` and add a preset in `src/avatar/library.ts`. Pick a character in the Avatar tab, or paste one or more CIDs, `ipfs://` links, gateway URLs, or HTTPS `.glb` links into **Add from IPFS or URL**.
+The bundled files load from the site itself, so they don't depend on public IPFS gateways (which often answer "429 Too Many Requests"). A failed download from the site is retried once, and Chagy then falls back to IPFS. `tests/avatar/bundled.test.ts` checks that every bundled file exists, is a valid skinned GLB under 5 MB, only needs extensions the loader supports, and keeps its mouth shapes and clips.
+
+To add more bundled characters, compress the file (`npx @gltf-transform/cli resample in.glb a.glb && npx @gltf-transform/cli meshopt a.glb name-v1.glb`), put it in `public/avatars/` under a versioned name (the folder is cached for a year), and add a preset in `src/avatar/library.ts`. Pick a character in the Avatar tab, or paste one or more CIDs, `ipfs://` links, gateway URLs, or HTTPS `.glb` links into **Add from IPFS or URL**.
 
 - **Gateways:** downloads try the preferred gateway first (default `https://amber-above-tern-129.mypinata.cloud`, changeable under **IPFS gateway**), then gateway.pinata.cloud, ipfs.io and dweb.link.
 - **Caching and checks:** IPFS files are cached in the browser after the first download (CIDs are immutable). The header is checked before anything is parsed, and files are capped at 150 MB. The selected avatar is remembered and restored on reload.

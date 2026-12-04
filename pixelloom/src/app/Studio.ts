@@ -7,7 +7,7 @@ import { mixFrame } from '../tracking/mixFrame';
 import { EMPTY_FRAME, type TrackingFrame } from '../tracking/types';
 import { AvatarStage } from '../avatar/AvatarStage';
 import { ProceduralAvatar } from '../avatar/ProceduralAvatar';
-import { createAvatar, fetchAvatarBytes } from '../avatar/AvatarLoader';
+import { createAvatar, fetchAvatarBytes, type LoadProgress } from '../avatar/AvatarLoader';
 import { AvatarLibrary } from '../avatar/library';
 import { parseAvatarSource } from '../avatar/assetSource';
 import { isGreeting } from '../avatar/rig';
@@ -227,22 +227,31 @@ export class Studio {
     const entry = this.library.get(id);
     const src = entry?.source ? parseAvatarSource(entry.source) : null;
     if (!entry || !src) throw new Error('Unknown avatar.');
+    const fallback = entry.fallback ? parseAvatarSource(entry.fallback) : null;
     const ctrl = new AbortController();
     this.avatarLoad = ctrl;
     const what = src.kind === 'ipfs' ? 'from IPFS' : '';
     this.events.emit('loading', { text: `Downloading ${entry.label} ${what}…`, progress: 0 });
+    const opts = {
+      gateway: this.store.value.ipfsGateway,
+      signal: ctrl.signal,
+      onProgress: (p: LoadProgress): void => {
+        const mb = (n: number): string => (n / 1e6).toFixed(1);
+        const text = p.cached
+          ? `Loading ${entry.label} from cache…`
+          : `Downloading ${entry.label} · ${mb(p.loaded)}${p.total ? ` / ${mb(p.total)}` : ''} MB · ${p.host}`;
+        this.events.emit('loading', { text, progress: p.total && p.loaded <= p.total ? p.loaded / p.total : null });
+      },
+    };
     try {
-      const { bytes } = await fetchAvatarBytes(src, {
-        gateway: this.store.value.ipfsGateway,
-        signal: ctrl.signal,
-        onProgress: (p) => {
-          const mb = (n: number): string => (n / 1e6).toFixed(1);
-          const text = p.cached
-            ? `Loading ${entry.label} from cache…`
-            : `Downloading ${entry.label} · ${mb(p.loaded)}${p.total ? ` / ${mb(p.total)}` : ''} MB · ${p.host}`;
-          this.events.emit('loading', { text, progress: p.total ? p.loaded / p.total : null });
-        },
-      });
+      // Try the main copy, then the backup (e.g. IPFS for a bundled file). Both have to fail to fail.
+      let bytes: ArrayBuffer;
+      try {
+        bytes = (await fetchAvatarBytes(src, opts)).bytes;
+      } catch (err) {
+        if (!fallback || ctrl.signal.aborted) throw err;
+        bytes = (await fetchAvatarBytes(fallback, opts)).bytes;
+      }
       this.events.emit('loading', { text: `Preparing ${entry.label}…`, progress: null });
       const avatar = await createAvatar(bytes);
       if (ctrl.signal.aborted) return avatar.dispose();
