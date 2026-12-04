@@ -221,8 +221,10 @@ export class GestureRecognizer {
 /** Binds a GestureRecognizer to pointer events on an element (touch and pen only). */
 export function bindTouch(el: HTMLElement, rec: GestureRecognizer): () => void {
   const isTouch = (e: PointerEvent): boolean => e.pointerType === 'touch' || e.pointerType === 'pen';
+  // Buttons and other controls on top of the game (pause, HUD) are taps on them, not kicks.
+  const onControl = (e: PointerEvent): boolean => e.target instanceof Element && !!e.target.closest('button, a, input, select, textarea, label, [data-no-gesture]');
   const down = (e: PointerEvent): void => {
-    if (!isTouch(e)) return;
+    if (!isTouch(e) || onControl(e)) return;
     e.preventDefault();
     try {
       el.setPointerCapture(e.pointerId);

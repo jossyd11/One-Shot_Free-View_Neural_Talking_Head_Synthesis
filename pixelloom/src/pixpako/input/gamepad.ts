@@ -40,6 +40,9 @@ export type PadAction = 'confirm' | 'back' | 'pause' | 'checkpoint' | 'left' | '
 export const DEADZONE = 0.25;
 /** Stick pushed this far counts as running. */
 export const RUN_TILT = 0.88;
+/** Analog walking: the slowest step (fraction of walking speed) and where full walking speed starts. */
+export const MIN_WALK = 0.45;
+export const FULL_WALK = 0.7;
 /** Stick pushed down this far crouches (charges a power jump). */
 export const CROUCH_TILT = 0.6;
 
@@ -60,10 +63,14 @@ export function stick(x: number, y: number, dead = DEADZONE): { x: number; y: nu
 export function padToControls(p: PadLike, out: Controls): void {
   const s = stick(p.axes[0] ?? 0, p.axes[1] ?? 0);
   const dpad = (pressed(p, BTN.RIGHT) ? 1 : 0) - (pressed(p, BTN.LEFT) ? 1 : 0);
-  // Digital move like the keyboard: walk past the dead zone, run at full tilt or with X / RT.
-  const move = dpad !== 0 ? dpad : Math.abs(s.x) > 0.05 ? Math.sign(s.x) : 0;
+  const tiltRun = Math.abs(p.axes[0] ?? 0) >= RUN_TILT;
+  // Analog walking: a gentle push creeps (from 45% speed), most of the way is a full walk, full
+  // tilt runs. The D-pad is digital like the keyboard.
+  const ax = Math.abs(s.x);
+  const analog = ax > 0.05 ? Math.sign(s.x) * (tiltRun ? 1 : MIN_WALK + (1 - MIN_WALK) * Math.min(1, ax / FULL_WALK)) : 0;
+  const move = dpad !== 0 ? dpad : analog;
   if (move !== 0 && Math.abs(move) >= Math.abs(out.move)) out.move = move;
-  out.run ||= Math.abs(p.axes[0] ?? 0) >= RUN_TILT || pressed(p, BTN.X) || pressed(p, BTN.RT) || pressed(p, BTN.LT);
+  out.run ||= tiltRun || pressed(p, BTN.X) || pressed(p, BTN.RT) || pressed(p, BTN.LT);
   out.jump ||= pressed(p, BTN.A);
   out.crouch ||= pressed(p, BTN.DOWN) || (s.y > CROUCH_TILT && Math.abs(s.x) < 0.5);
   out.kick ||= pressed(p, BTN.B);

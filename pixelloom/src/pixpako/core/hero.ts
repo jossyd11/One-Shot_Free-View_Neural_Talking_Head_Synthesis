@@ -24,6 +24,13 @@ export const HERO = Object.freeze({
   jumpCut: 0.45,
   coyote: 0.1,
   buffer: 0.14,
+  /** A kick pressed this long before the current one ends still comes out (combos feel fair). */
+  kickBuffer: 0.15,
+  /** Reversing on the ground uses accel + decel, so turning around is snappy. */
+  turnBoost: true,
+  /** Near the top of a held jump gravity eases off, for a moment of air control. */
+  apexSpeed: 1.2,
+  apexGravity: 0.55,
   /** Seconds of crouching for a full power-10 jump. */
   chargeTime: 0.8,
   /** Less crouching than this is a normal jump. */
@@ -78,6 +85,7 @@ export class Hero {
 
   private coyote = 0;
   private buffer = 0;
+  private kickBuffered = 0;
   private graceLeft = 0;
   private prevJump = false;
   private prevKick = false;
@@ -129,21 +137,27 @@ export class Hero {
     if (stunned) this.stun -= dt;
     const input = stunned ? NO_INPUT : c;
 
-    const jumpPressed = input.jump && !this.prevJump;
-    const kickPressed = input.kick && !this.prevKick;
-    const dancePressed = input.dance && !this.prevDance;
-    this.prevJump = input.jump;
-    this.prevKick = input.kick;
-    this.prevDance = input.dance;
-    this.buffer = jumpPressed ? HERO.buffer : this.buffer - dt;
+    // Edges come from the real buttons even while stunned, so a jump held through a knock-back
+    // doesn't fire by itself when the stun ends (a press during the stun is still buffered).
+    const jumpEdge = c.jump && !this.prevJump;
+    const kickEdge = c.kick && !this.prevKick;
+    const danceEdge = c.dance && !this.prevDance;
+    this.prevJump = c.jump;
+    this.prevKick = c.kick;
+    this.prevDance = c.dance;
+    const jumpPressed = jumpEdge && !stunned;
+    const dancePressed = danceEdge && !stunned;
+    this.buffer = jumpEdge ? HERO.buffer : this.buffer - dt;
+    this.kickBuffered = kickEdge ? HERO.kickBuffer : this.kickBuffered - dt;
 
-    // Kick.
+    // Kick (buffered: pressed just before the last one finished still counts).
     if (this.kickT >= 0) {
       this.kickT += dt;
       if (this.kickT > HERO.kickTime) this.kickT = -1;
     }
-    if (kickPressed && this.kickT < 0) {
+    if (this.kickBuffered > 0 && this.kickT < 0 && !stunned) {
       this.kickT = 0;
+      this.kickBuffered = 0;
       this.dancing = false;
       events.push({ type: 'kick' });
     }
@@ -168,7 +182,8 @@ export class Hero {
     const held = this.blocking || this.crouching;
     let target = held ? 0 : Math.max(-1, Math.min(1, input.move)) * (input.run ? HERO.run : HERO.walk);
     if (this.kickT >= 0 && grounded) target *= 0.3;
-    const rate = grounded ? (target === 0 ? HERO.decel : HERO.accel) : HERO.airAccel;
+    const turning = target !== 0 && this.ownVx !== 0 && Math.sign(target) !== Math.sign(this.ownVx);
+    const rate = grounded ? (target === 0 ? HERO.decel : turning && HERO.turnBoost ? HERO.accel + HERO.decel : HERO.accel) : HERO.airAccel;
     // Platform momentum adds on top of the player's own speed and fades slowly in the air.
     this.momentum = grounded ? 0 : approach(this.momentum, 0, 3 * dt);
     if (stunned) this.ownVx = b.vx - this.momentum;
@@ -178,7 +193,7 @@ export class Hero {
     if (input.move !== 0 && !held && this.kickT < 0) this.facing = input.move > 0 ? 1 : -1;
 
     // Jump (with coyote time and input buffering).
-    if (this.buffer > 0 && this.coyote > 0 && !this.blocking) {
+    if (this.buffer > 0 && this.coyote > 0 && !this.blocking && !stunned) {
       const power = this.chargePower;
       b.vy = power ? HERO.powerMinV + ((HERO.powerMaxV - HERO.powerMinV) * (power - 1)) / 9 : HERO.jumpV;
       this.jumpPower = power;
@@ -194,12 +209,15 @@ export class Hero {
       b.vy *= HERO.jumpCut;
       this.cut = true;
     }
-    this.gravity(dt);
+    this.gravity(dt, input.jump && !grounded);
   }
 
-  private gravity(dt: number): void {
+  private gravity(dt: number, holdingJump = false): void {
     const b = this.body;
-    b.vy = Math.max(-HERO.maxFall, b.vy - (b.vy > 0 ? HERO.gravity : HERO.fallGravity) * dt);
+    let g = b.vy > 0 ? HERO.gravity : HERO.fallGravity;
+    // Apex hang: a short floaty moment at the top of a held jump (more time to aim the landing).
+    if (holdingJump && Math.abs(b.vy) < HERO.apexSpeed) g *= HERO.apexGravity;
+    b.vy = Math.max(-HERO.maxFall, b.vy - g * dt);
   }
 
   /** Call after moveBody(): turns ground contact changes into events. */

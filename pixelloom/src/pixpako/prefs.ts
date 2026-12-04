@@ -24,6 +24,8 @@ export interface PakoPrefs {
   best: Record<string, BestRun>;
   /** Touch: show the zone guide over the game. */
   touchGuide: boolean;
+  /** Short phone vibrations on hits and power jumps (touch play). */
+  haptics: boolean;
   /** Camera move sensitivity, 0.6 (big moves) .. 1.6 (small moves). */
   sensitivity: number;
   /** Graphics quality: automatic, or fixed. */
@@ -50,6 +52,7 @@ export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
   unlocked: 0,
   best: {},
   touchGuide: true,
+  haptics: true,
   sensitivity: 1,
   graphics: 'auto',
   giftEffects: true,
@@ -69,7 +72,7 @@ export function parsePrefs(raw: unknown): PakoPrefs {
   if (typeof r.level === 'string' && LEVELS.some((l) => l.id === r.level)) p.level = r.level;
   if (typeof r.bridgeUrl === 'string') p.bridgeUrl = r.bridgeUrl.slice(0, 200);
   if (typeof r.game === 'string' && /^[a-z]{2,20}$/.test(r.game)) p.game = r.game;
-  for (const k of ['sound', 'mirror', 'chatPlay', 'heroActive', 'touchGuide', 'giftEffects', 'giftOverlay'] as const) if (typeof r[k] === 'boolean') p[k] = r[k] as boolean;
+  for (const k of ['sound', 'mirror', 'chatPlay', 'heroActive', 'touchGuide', 'haptics', 'giftEffects', 'giftOverlay'] as const) if (typeof r[k] === 'boolean') p[k] = r[k] as boolean;
   if (r.profile === 'stand' || r.profile === 'seat') p.profile = r.profile;
   if (typeof r.maxPlayers === 'number' && Number.isFinite(r.maxPlayers)) p.maxPlayers = clamp(Math.round(r.maxPlayers), 1, 50);
   if (typeof r.rejoinCooldown === 'number' && Number.isFinite(r.rejoinCooldown)) p.rejoinCooldown = clamp(r.rejoinCooldown, 0, 120);

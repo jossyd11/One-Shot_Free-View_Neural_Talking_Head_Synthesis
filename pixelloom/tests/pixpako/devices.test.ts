@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { noControls } from '../../src/pixpako/core/controls';
 import { BTN, GamepadInput, padToControls, stick, type PadLike } from '../../src/pixpako/input/gamepad';
+import { KeyboardInput } from '../../src/pixpako/input/keyboard';
+import { Hero, HERO } from '../../src/pixpako/core/hero';
+import { moveBody } from '../../src/pixpako/core/physics';
+import type { Controls } from '../../src/pixpako/core/controls';
 import { AdaptiveQuality, initialTier, useLiteCharacter } from '../../src/pixpako/render/quality';
 
 function pad(o: { axes?: number[]; down?: number[]; index?: number; id?: string } = {}): PadLike {
@@ -17,9 +21,21 @@ describe('game controllers', () => {
   });
 
   it('walks with the stick or D-pad, runs at full tilt or with X / RT', () => {
+    // Analog: a half push creeps, most of the way is a full walk.
+    const creep = noControls();
+    padToControls(pad({ axes: [0.5, 0] }), creep);
+    expect(creep.run).toBe(false);
+    expect(creep.move).toBeGreaterThan(0.6);
+    expect(creep.move).toBeLessThan(0.8);
     const walk = noControls();
-    padToControls(pad({ axes: [0.5, 0] }), walk);
+    padToControls(pad({ axes: [0.8, 0] }), walk);
     expect(walk).toMatchObject({ move: 1, run: false });
+    const edge = noControls();
+    padToControls(pad({ axes: [0.27, 0] }), edge);
+    expect(edge.move).toBe(0); // inside 0.05 of the dead zone edge: still nothing
+    const justOut = noControls();
+    padToControls(pad({ axes: [0.32, 0] }), justOut);
+    expect(justOut.move).toBeGreaterThanOrEqual(0.45);
     const tilt = noControls();
     padToControls(pad({ axes: [-0.95, 0] }), tilt);
     expect(tilt).toMatchObject({ move: -1, run: true });
@@ -53,10 +69,10 @@ describe('game controllers', () => {
   });
 
   it('merges several controllers', () => {
-    const g = new GamepadInput(() => [pad({ index: 0, down: [BTN.A] }), pad({ index: 1, axes: [-0.6, 0] }), null]);
+    const g = new GamepadInput(() => [pad({ index: 0, down: [BTN.A] }), pad({ index: 1, axes: [-0.9, 0] }), null]);
     const c = noControls();
     g.sample(c);
-    expect(c).toMatchObject({ jump: true, move: -1 });
+    expect(c).toMatchObject({ jump: true, move: -1, run: true });
     expect(g.connected).toHaveLength(2);
   });
 
@@ -65,6 +81,110 @@ describe('game controllers', () => {
       throw new Error('not supported');
     });
     expect(g.sample(noControls())).toEqual([]);
+  });
+});
+
+/** A tiny event target standing in for window. */
+class Keys {
+  private l = new Map<string, ((e: unknown) => void)[]>();
+  addEventListener(t: string, f: (e: unknown) => void): void {
+    this.l.set(t, [...(this.l.get(t) ?? []), f]);
+  }
+  removeEventListener(): void {}
+  fire(t: 'keydown' | 'keyup', code: string, repeat = false): void {
+    for (const f of this.l.get(t) ?? []) f({ code, repeat, target: null, metaKey: false, ctrlKey: false, altKey: false, preventDefault() {} });
+  }
+}
+
+describe('keyboard', () => {
+  (globalThis as { document?: unknown }).document ??= { addEventListener() {}, removeEventListener() {} };
+
+  it('the last direction pressed wins when left and right are both held', () => {
+    const k = new Keys();
+    const kb = new KeyboardInput(k as never);
+    const move = (): number => {
+      const c = noControls();
+      kb.sample(c);
+      return c.move;
+    };
+    k.fire('keydown', 'ArrowLeft');
+    expect(move()).toBe(-1);
+    k.fire('keydown', 'ArrowRight');
+    expect(move()).toBe(1);
+    k.fire('keydown', 'ArrowLeft', true); // auto-repeat doesn't steal the direction back
+    expect(move()).toBe(1);
+    k.fire('keyup', 'ArrowRight');
+    expect(move()).toBe(-1);
+  });
+
+  it('two keys for the same button: letting go of one keeps it held', () => {
+    const k = new Keys();
+    const kb = new KeyboardInput(k as never);
+    k.fire('keydown', 'KeyA');
+    k.fire('keydown', 'ArrowLeft');
+    k.fire('keyup', 'KeyA');
+    const c = noControls();
+    kb.sample(c);
+    expect(c.move).toBe(-1);
+  });
+});
+
+describe('hero feel', () => {
+  const floor = [{ x: -50, y: -1, w: 100, h: 1 }];
+  const step = (h: Hero, c: Partial<Controls>, dt = 1 / 120): void => {
+    h.control({ ...noControls(), ...c }, dt, []);
+    moveBody(h.body, dt, floor);
+    h.afterMove([]);
+  };
+
+  it('a jump held through a knock-back does not fire by itself when the stun ends', () => {
+    const h = new Hero(0, 0);
+    for (let i = 0; i < 30; i++) step(h, {});
+    h.knockBack(1);
+    for (let i = 0; i < 240; i++) step(h, { jump: true });
+    expect(h.jumps).toBe(0);
+    // Releasing and pressing again jumps as normal.
+    step(h, {});
+    step(h, { jump: true });
+    expect(h.jumps).toBe(1);
+  });
+
+  it('a kick pressed just before the last one ends still comes out', () => {
+    const h = new Hero(0, 0);
+    const kicks: string[] = [];
+    const run = (c: Partial<Controls>, n: number): void => {
+      for (let i = 0; i < n; i++) {
+        const ev: { type: string }[] = [];
+        h.control({ ...noControls(), ...c }, 1 / 120, ev as never);
+        moveBody(h.body, 1 / 120, floor);
+        kicks.push(...ev.filter((e) => e.type === 'kick').map((e) => e.type));
+      }
+    };
+    run({}, 20);
+    run({ kick: true }, 2);
+    run({}, Math.round((HERO.kickTime - 0.08) * 120));
+    run({ kick: true }, 2); // 0.08 s early
+    run({}, 40);
+    expect(kicks).toHaveLength(2);
+  });
+
+  it('turning around on the ground is snappier than starting from a stop', () => {
+    const turn = new Hero(0, 0);
+    for (let i = 0; i < 120; i++) step(turn, { move: 1 });
+    let t = 0;
+    while (turn.body.vx > -HERO.walk + 0.01 && t < 2) {
+      step(turn, { move: -1 });
+      t += 1 / 120;
+    }
+    const start = new Hero(0, 0);
+    for (let i = 0; i < 30; i++) step(start, {});
+    let t2 = 0;
+    while (start.body.vx > -HERO.walk + 0.01 && t2 < 2) {
+      step(start, { move: -1 });
+      t2 += 1 / 120;
+    }
+    // Reversing covers twice the speed change, in well under twice the time.
+    expect(t).toBeLessThan(t2 * 1.5);
   });
 });
 

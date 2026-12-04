@@ -54,7 +54,7 @@ const arcade = new ArcadeMode(
   {
     renderer: view.renderer,
     sfx: (n) => sfx.play(n),
-    rumble: (st, ms) => gamepad.rumble(st, ms),
+    rumble: (st, ms) => rumble(st, ms),
     feed: (t, k) => pushFeed(t, k),
     onOver: arcadeOver,
     escapeHtml: (s) => escapeHtml(s),
@@ -252,6 +252,11 @@ $('#cmd-list').innerHTML = COMMAND_HELP.map((l) => `<span class="mono">${l}</spa
 
 // ---- Touch guide, gesture feedback ---------------------------------------------------------
 
+const hapticsBox = $<HTMLInputElement>('#haptics-on');
+hapticsBox.checked = prefs.value.haptics;
+hapticsBox.addEventListener('change', () => prefs.set('haptics', hapticsBox.checked));
+// Only shown where the browser can vibrate (Android); iPhones and desktops have no API for it.
+$('#haptics-row').hidden = typeof navigator.vibrate !== 'function' || !isCoarse;
 const guideBox = $<HTMLInputElement>('#touch-guide-on');
 guideBox.checked = prefs.value.touchGuide;
 guideBox.addEventListener('change', () => {
@@ -407,6 +412,8 @@ function show(id: string | null): void {
   for (const ov of ['#ov-start', '#ov-pause', '#ov-done']) $(ov).hidden = ov !== id;
 }
 function setPhase(p: Phase): void {
+  // The press that started or resumed the game (A, Enter, a tap) must not also jump or kick.
+  if (p === 'playing' && phase !== 'playing') gateArmed = true;
   phase = p;
   show(p === 'menu' ? '#ov-start' : p === 'paused' ? '#ov-pause' : p === 'done' ? '#ov-done' : null);
   stage.classList.toggle('playing', p === 'playing');
@@ -607,12 +614,12 @@ function handle(events: readonly GameEvent[]): void {
     switch (e.type) {
       case 'jump':
         if (e.who === HERO_ID) sfx.play(e.power > 0 ? 'power' : 'jump');
-        if (e.who === HERO_ID && e.power > 0) gamepad.rumble(0.25 + e.power * 0.04, 120);
+        if (e.who === HERO_ID && e.power > 0) rumble(0.25 + e.power * 0.04, 120);
         break;
       case 'land':
         if (e.who === HERO_ID && e.hard) {
           sfx.play('land');
-          gamepad.rumble(0.3, 60);
+          rumble(0.3, 60);
         }
         break;
       case 'kick':
@@ -620,7 +627,7 @@ function handle(events: readonly GameEvent[]): void {
         break;
       case 'monster-down':
         sfx.play('stomp');
-        if (e.by === HERO_ID) gamepad.rumble(0.5, 90);
+        if (e.by === HERO_ID) rumble(0.5, 90);
         if (e.by !== HERO_ID && e.how === 'stomp') pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
         break;
       case 'support':
@@ -632,7 +639,7 @@ function handle(events: readonly GameEvent[]): void {
       case 'die':
         if (e.who === HERO_ID) {
           sfx.play('die');
-          gamepad.rumble(0.9, 280);
+          rumble(0.9, 280);
         } else pushFeed(`${e.who} ${CAUSE[e.cause]}`);
         break;
       case 'checkpoint':
@@ -642,7 +649,7 @@ function handle(events: readonly GameEvent[]): void {
         sfx.play('win');
         if (e.who === HERO_ID) {
           doneTimer = 1.8;
-          gamepad.rumble(0.6, 400);
+          rumble(0.6, 400);
         }
         else pushFeed(`${e.who} made it in ${e.jumps} jumps!`);
         break;
@@ -716,6 +723,8 @@ document.addEventListener('keydown', (e) => {
       else if (document.body.classList.contains('clean')) toggleClean();
       break;
     case 'Enter':
+      // A focused button or link handles Enter itself; doing both would start the game twice.
+      if (t.closest('button, a, summary, [role="button"]')) break;
       if (phase === 'menu') play();
       else if (phase === 'done') $<HTMLButtonElement>('#btn-next').click();
       else if (phase === 'paused') setPhase('playing');
@@ -918,7 +927,7 @@ $('#btn-check-save').addEventListener('click', () => {
 /** Sound and controller rumble scale with the gift tier. */
 function celebrate(r: GiftResult): void {
   sfx.play(r.goalReached || r.tierIndex >= 2 ? 'win' : r.tierIndex === 1 ? 'checkpoint' : 'join');
-  if (r.tierIndex >= 1) gamepad.rumble(Math.min(1, 0.3 + r.tierIndex * 0.15), 150 + r.tierIndex * 80);
+  if (r.tierIndex >= 1) rumble(Math.min(1, 0.3 + r.tierIndex * 0.15), 150 + r.tierIndex * 80);
 }
 const giftsUi = bindGifts({
   engine: giftEngine,
@@ -936,6 +945,36 @@ const giftsUi = bindGifts({
 
 const controls = noControls();
 const scratch = noControls();
+
+// ---- Input gate and haptics ------------------------------------------------------------------
+
+const GATED = ['jump', 'kick', 'dance', 'block', 'crouch'] as const;
+let gateArmed = false;
+const gated = new Set<(typeof GATED)[number]>();
+/** Masks buttons that were already down when the game started or resumed, until let go. */
+function applyGate(c: typeof controls): void {
+  if (gateArmed) {
+    gateArmed = false;
+    gated.clear();
+    for (const b of GATED) if (c[b]) gated.add(b);
+  }
+  for (const b of gated) {
+    if (c[b]) c[b] = false;
+    else gated.delete(b);
+  }
+}
+
+/** Controller rumble, plus a short phone vibration when playing by touch (Android; iOS has no API). */
+function rumble(strength: number, ms: number): void {
+  gamepad.rumble(strength, ms);
+  if (mode === 'touch' && prefs.value.haptics && strength >= 0.3 && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate(Math.round(Math.min(ms, 140) * Math.min(1, 0.4 + strength * 0.6)));
+    } catch {
+      /* blocked until the first tap, or not allowed: haptics are optional */
+    }
+  }
+}
 let acc = 0;
 let last = performance.now();
 
@@ -959,6 +998,7 @@ function frame(now: number): void {
   Object.assign(scratch, noControls());
   const padActions = gamepad.sample(scratch);
   mergeControls(controls, scratch);
+  applyGate(controls);
   syncPads();
   for (const a of padActions) onPadAction(a);
   showGesture();
