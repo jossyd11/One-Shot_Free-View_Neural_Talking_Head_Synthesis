@@ -24,6 +24,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
 | **PIXPAKO game** | A live winter platformer on its own page (`/pixpako/`) starring the PIXPAKO character. Play with your body on camera, the keyboard, touch gestures or a game controller, while chat races along with Twitch Chat Platformer-style commands (`join`, `r 5`, `l 3 2`). See [PIXPAKO](#pixpako-live-game). |
+| **Gift Engine** | Viewer support from every platform in one place: Twitch Bits and subs, YouTube Super Chats, Super Stickers, Jewels gifts and memberships, plus TikTok, Facebook Stars and tip tools through a local bridge. Gifts are valued, sorted into tiers and counted towards a goal and a top-supporters board, and they trigger effects in the current game. See [Gift Engine](#gift-engine). |
 | **Body tracking** | Arms, torso, hands and fingers from the webcam with MediaPipe Pose and Hands (upper-body mode for desk streaming, full-body mode with legs and root motion after a one-click calibration). One Euro smoothing, Fast / Accurate models, a skeleton overlay on the camera preview, and a choice of whether your arms or the dance lead while music plays. |
 | **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
@@ -154,6 +155,50 @@ PIXPAKO is a 2.5D platformer at `/pixpako/`, linked from the studio's top bar. I
 
 **Levels.** There are four levels (First Snow, Icicle Steps, Clockwork Lifts, Frost Peak). Finishing one unlocks the next, and best times and par stars are saved in the browser. A test bot plays every level's main path to check that none is impossible (`tests/pixpako/core.test.ts`).
 
+## Gift Engine
+
+`src/gifts/` is shared by every PIXPAKO game. Each paid event is turned into one `GiftEvent` with an approximate value in US cents of viewer spend. That way one tier list, one goal and one leaderboard work across platforms.
+
+| Source | Events | How |
+| --- | --- | --- |
+| Twitch | Bits, subs, resubs, gifted subs, community gifts, Prime upgrades | The anonymous IRC chat connection already used for chat (no login). A community gift of N subs counts once, not N + 1 times. |
+| YouTube | Super Chats, Super Stickers, Jewels gifts (combos count only their growth), memberships, milestones, gifted memberships | The YouTube Data API live chat poll that also reads commands. USD amounts are exact; other currencies are valued by YouTube's tier, so no exchange rates are needed. |
+| TikTok, Facebook Stars, tip services | Gifts, coins, Stars, tips, plus chat (so those viewers can play) | **Gift bridge:** a WebSocket (`ws://localhost:PORT` or `wss://`) that a tool you run sends JSON to. TikTok has no official LIVE gift API, so TikTok tools are unofficial and can stop working. |
+
+**Bridge message format** (one JSON object per message):
+
+```json
+{ "type": "gift", "platform": "tiktok", "kind": "coins", "user": "ana", "amount": 30, "count": 5, "giftName": "Rose" }
+{ "type": "gift", "platform": "facebook", "kind": "stars", "user": "ben", "amount": 200 }
+{ "type": "gift", "platform": "other", "kind": "donation", "user": "cy", "usd": 5, "message": "for cocoa" }
+{ "type": "chat", "platform": "tiktok", "user": "ana", "text": "join" }
+```
+
+The bridge also accepts TikTok-Live-Connector events forwarded as `{ "event": "gift" | "chat", "data": { ... } }`. A streak gift counts once, when the streak ends. Messages are size-limited and validated, and a single event is capped at $10,000, so a misconfigured tool can't wreck the totals.
+
+**Tiers.** Names and minimum amounts can be edited in the PIXPAKO panel. The defaults and what each tier does in the platformer:
+
+| Tier | From | PIXPAKO |
+| --- | --- | --- |
+| Snowflake | $0.01 | Sparkle and a thank-you in the feed |
+| Snowball | $1 | 4 s ice shield |
+| Present | $5 | 8 s shield, and a snowstorm clears monsters within 15 m. A centre banner appears from this tier up. |
+| Blizzard | $20 | 12 s shield, clears every monster, fireworks |
+| Avalanche | $100 | 15 s shield, clears every monster, big fireworks |
+
+**On screen:** a goal bar, the top five supporters this stream, a feed line per gift, and a centre banner for Present and above.
+- **Banners:** shown one at a time, biggest waiting gift first. Quick repeats from one supporter merge into a combo ("Rose x12").
+- **Rewards:** sound and controller rumble scale with the tier.
+
+**Values per platform unit** (bits, subs, memberships, Jewels, coins, Stars) are rough defaults and can be edited, because prices vary by country.
+
+**Rules built in:**
+- **Rehearsal:** test gifts from the simulator (single tier, or a burst of 12) run the full effect path but never count towards totals, the goal or the leaderboard.
+- **Fair play:** gameplay effects help the streamer's hero or the whole lobby, and never pick winners among chat players. A gifter's racer only gets a cosmetic supporter star. "Gifts help PIXPAKO" can be switched off to keep alerts only.
+- **No gambling:** no random paid rewards and no paid betting.
+- **Blocked words:** the studio's blocklist (AI tab) also hides blocked names and gift messages on screen. Those gifts still count.
+- **Saved progress:** totals and supporters survive a page reload. "Start a new stream" clears them.
+
 ## Body tracking (webcam)
 
 Inspired by [MachineLearningBodyTrackingUnity](https://github.com/camiloNemocon/MachineLearningBodyTrackingUnity) (ThreeDPose in Unity/Barracuda). That project's model is licensed for non-commercial use only and needs Unity, so PIXELLOOM re-implements the same idea in the browser:
@@ -234,9 +279,10 @@ pixelloom/
 │   ├── chat/                  ChatHub, TwitchChat, irc parser, YouTubeChat
 │   ├── llm/                   LlmClient, sse, sentences, policy, emotion, StreamerBrain
 │   ├── output/                Compositor, text wrap, Recorder, OutputWindow, WhipPublisher
+│   ├── gifts/                 Gift Engine: platform parsers, bridge, tiers/goal/leaderboard, alert queue, simulator
 │   ├── ui/                    Declarative settings binding, DOM helpers, panels/
 │   └── pixpako/               Game: core/ (simulation, no DOM), input/ (keys, gestures, camera), render/ (three.js), main.ts
-└── tests/                     Vitest: tracking, audio, chat, llm, output, app, functions, body, pixpako
+└── tests/                     Vitest: tracking, audio, chat, llm, output, app, functions, body, pixpako, gifts
 ```
 
 ## Notes and limits

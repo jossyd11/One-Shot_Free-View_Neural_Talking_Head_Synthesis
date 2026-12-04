@@ -22,6 +22,8 @@ export class Racer {
   queue: JumpCommand[] = [];
   jumps = 0;
   won = false;
+  /** Supported the stream this session (shown as a gold star; purely cosmetic). */
+  supporter = false;
   lastActive: number;
 
   constructor(

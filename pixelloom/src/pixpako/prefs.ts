@@ -28,6 +28,12 @@ export interface PakoPrefs {
   sensitivity: number;
   /** Graphics quality: automatic, or fixed. */
   graphics: 'auto' | 'low' | 'medium' | 'high';
+  /** Viewer gifts trigger gameplay help (shield, snowstorm), not just alerts. */
+  giftEffects: boolean;
+  /** Goal bar and top supporters on the game screen. */
+  giftOverlay: boolean;
+  /** Last gift bridge address. */
+  bridgeUrl: string;
 }
 
 export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
@@ -44,6 +50,9 @@ export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
   touchGuide: true,
   sensitivity: 1,
   graphics: 'auto',
+  giftEffects: true,
+  giftOverlay: true,
+  bridgeUrl: '',
 });
 
 const KEY = 'pixpako.prefs.v1';
@@ -55,7 +64,8 @@ export function parsePrefs(raw: unknown): PakoPrefs {
   if (!raw || typeof raw !== 'object') return p;
   const r = raw as Record<string, unknown>;
   if (typeof r.level === 'string' && LEVELS.some((l) => l.id === r.level)) p.level = r.level;
-  for (const k of ['sound', 'mirror', 'chatPlay', 'heroActive', 'touchGuide'] as const) if (typeof r[k] === 'boolean') p[k] = r[k] as boolean;
+  if (typeof r.bridgeUrl === 'string') p.bridgeUrl = r.bridgeUrl.slice(0, 200);
+  for (const k of ['sound', 'mirror', 'chatPlay', 'heroActive', 'touchGuide', 'giftEffects', 'giftOverlay'] as const) if (typeof r[k] === 'boolean') p[k] = r[k] as boolean;
   if (r.profile === 'stand' || r.profile === 'seat') p.profile = r.profile;
   if (typeof r.maxPlayers === 'number' && Number.isFinite(r.maxPlayers)) p.maxPlayers = clamp(Math.round(r.maxPlayers), 1, 50);
   if (typeof r.rejoinCooldown === 'number' && Number.isFinite(r.rejoinCooldown)) p.rejoinCooldown = clamp(r.rejoinCooldown, 0, 120);

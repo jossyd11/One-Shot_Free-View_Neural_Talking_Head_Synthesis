@@ -1,11 +1,12 @@
 import '../styles.css';
 import './pixpako.css';
-import { SettingsStore } from '../app/settings';
+import { SecretStore, SettingsStore } from '../app/settings';
 import { ChatHub, localMessage } from '../chat/ChatHub';
 import { TwitchChat } from '../chat/TwitchChat';
 import { normalizeTwitchChannel } from '../chat/irc';
 import { $, toast } from '../ui/dom';
 import { bindTheme, resolveTheme } from '../ui/theme';
+import { GiftEngine, type GiftResult } from '../gifts/GiftEngine';
 import { SoundFx } from './audio/sfx';
 import { COMMAND_HELP } from './core/commands';
 import { mergeControls, noControls } from './core/controls';
@@ -20,6 +21,7 @@ import { adviceFor } from './input/setupCheck';
 import { formatTime, isBetterRun, PrefStore } from './prefs';
 import { GameView } from './render/GameView';
 import { AdaptiveQuality, initialTier, readDeviceHints, TIERS, useLiteCharacter, type Tier } from './render/quality';
+import { bindGifts } from './ui/gifts';
 
 type Mode = 'keys' | 'touch' | 'camera' | 'pad';
 type Phase = 'loading' | 'menu' | 'playing' | 'paused' | 'done';
@@ -133,6 +135,8 @@ syncProfile();
 // ---- Chat ----------------------------------------------------------------------------------
 
 const hub = new ChatHub();
+const giftEngine = new GiftEngine();
+const secrets = new SecretStore();
 let twitch: TwitchChat | null = null;
 const channelInput = $<HTMLInputElement>('#twitch-channel');
 channelInput.value = params.get('channel') ?? studio.value.twitchChannel;
@@ -153,7 +157,8 @@ function connectTwitch(): void {
   const ch = normalizeTwitchChannel(channelInput.value);
   if (!ch) return toast('Enter your Twitch channel name.', 'error');
   studio.set('twitchChannel', ch);
-  twitch = new TwitchChat(ch, hub.eventsFor('twitch'));
+  // The same connection carries bits and subs to the Gift Engine.
+  twitch = new TwitchChat(ch, hub.eventsFor('twitch'), () => giftEngine.values);
   hub.attach(twitch);
 }
 $('#btn-twitch').addEventListener('click', () => {
@@ -425,7 +430,7 @@ function finish(time: number, deaths: number, jumps: number): void {
 
 // ---- HUD ------------------------------------------------------------------------------------
 
-const feed: { text: string; t: number }[] = [];
+const feed: { text: string; t: number; kind?: 'gift' }[] = [];
 const CAUSE: Record<DeathCause, string> = {
   icicles: 'hit the icicles',
   fell: 'fell',
@@ -434,13 +439,13 @@ const CAUSE: Record<DeathCause, string> = {
   skeleton: 'met a skeleton',
   eye: 'was spotted by the eye',
 };
-function pushFeed(text: string): void {
-  feed.push({ text, t: performance.now() });
+function pushFeed(text: string, kind?: 'gift'): void {
+  feed.push({ text, t: performance.now(), kind });
   if (feed.length > 5) feed.shift();
   renderFeed();
 }
 function renderFeed(): void {
-  $('#hud-feed').innerHTML = feed.map((f) => `<div>${escapeHtml(f.text)}</div>`).join('');
+  $('#hud-feed').innerHTML = feed.map((f) => `<div class="${f.kind ?? ''}">${escapeHtml(f.text)}</div>`).join('');
 }
 const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
@@ -483,7 +488,9 @@ function updateHud(): void {
   }
 
   const showParty = prefs.value.chatPlay && (game.racers.size > 0 || game.winners.size > 0 || !!twitch);
-  hud.party.hidden = !showParty;
+  const showSupporters = prefs.value.giftOverlay && giftEngine.top(1).length > 0;
+  hud.party.hidden = !showParty && !showSupporters;
+  $('#hud-players-card').hidden = !showParty;
   if (showParty) {
     const racers = [...game.racers.values()];
     const key = racers.map((r) => `${r.name}:${r.won ? 1 : 0}`).join(',') + '|' + game.scoreboard(8).map((w) => `${w.name}${w.jumps}`).join(',');
@@ -543,7 +550,10 @@ function handle(events: readonly GameEvent[]): void {
       case 'monster-down':
         sfx.play('stomp');
         if (e.by === HERO_ID) gamepad.rumble(0.5, 90);
-        if (e.by !== HERO_ID) pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
+        if (e.by !== HERO_ID && e.how === 'stomp') pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
+        break;
+      case 'support':
+        if (e.cleared) pushFeed(`${e.user}'s snowstorm cleared ${e.cleared} monster${e.cleared === 1 ? '' : 's'}!`, 'gift');
         break;
       case 'blocked':
         sfx.play('block');
@@ -565,10 +575,14 @@ function handle(events: readonly GameEvent[]): void {
         }
         else pushFeed(`${e.who} made it in ${e.jumps} jumps!`);
         break;
-      case 'join':
+      case 'join': {
         sfx.play('join');
         pushFeed(`${e.who} joined`);
+        // Viewers who already supported the stream get their star when they join.
+        const r = game.racers.get(e.who);
+        if (r && giftEngine.top(500).some((s) => s.user.toLowerCase() === e.who.toLowerCase())) r.supporter = true;
         break;
+      }
       case 'reject':
         pushFeed(e.reason === 'full' ? `${e.who}: the game is full` : `${e.who}: wait a few seconds to re-join`);
         break;
@@ -824,6 +838,25 @@ $('#btn-check-save').addEventListener('click', () => {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 });
 
+// ---- Gifts ----------------------------------------------------------------------------------
+
+/** Sound and controller rumble scale with the gift tier. */
+function celebrate(r: GiftResult): void {
+  sfx.play(r.goalReached || r.tierIndex >= 2 ? 'win' : r.tierIndex === 1 ? 'checkpoint' : 'join');
+  if (r.tierIndex >= 1) gamepad.rumble(Math.min(1, 0.3 + r.tierIndex * 0.15), 150 + r.tierIndex * 80);
+}
+const giftsUi = bindGifts({
+  engine: giftEngine,
+  hub,
+  game: () => game,
+  prefs,
+  studio,
+  secrets,
+  feed: pushFeed,
+  celebrate,
+  escapeHtml,
+});
+
 // ---- Loop -----------------------------------------------------------------------------------
 
 const controls = noControls();
@@ -880,6 +913,7 @@ function frame(now: number): void {
   view.frame(game, events, dt, prefs.value.chatPlay && (twitch?.state === 'connected' || game.racers.size > 0));
   updateHud();
   renderCheck();
+  giftsUi.frame(now);
   requestAnimationFrame(frame);
 }
 
@@ -926,6 +960,8 @@ view
   view,
   motion,
   gestures,
+  gifts: giftEngine,
+  hub,
   loadLevel,
   play,
 };

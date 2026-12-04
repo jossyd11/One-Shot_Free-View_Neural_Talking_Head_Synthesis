@@ -1,4 +1,16 @@
-import { ACESFilmicToneMapping, PCFSoftShadowMap, PerspectiveCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer } from 'three';
+import {
+  ACESFilmicToneMapping,
+  AdditiveBlending,
+  Mesh,
+  MeshBasicMaterial,
+  PCFSoftShadowMap,
+  PerspectiveCamera,
+  Scene,
+  SphereGeometry,
+  SRGBColorSpace,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
 import type { Game, GameEvent } from '../core/Game';
 import { HERO_ID } from '../core/Game';
 import { HERO } from '../core/hero';
@@ -40,6 +52,11 @@ export class GameView {
   private tier: Tier = 2;
   private bounds = { minX: 0, maxX: 0 };
   private frameNo = 0;
+  /** The support shield bubble around PIXPAKO (from viewer gifts). */
+  private readonly shieldMesh = new Mesh(
+    new SphereGeometry(1.15, 32, 20),
+    new MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.22, blending: AdditiveBlending, depthWrite: false }),
+  );
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -62,6 +79,11 @@ export class GameView {
     this.asset = asset;
     this.hero = new PakoActor(asset, HERO.h + 0.1);
     this.scene.add(this.hero.root);
+    this.shieldMesh.position.y = 0.85;
+    this.shieldMesh.scale.set(0.85, 1.05, 0.85);
+    this.shieldMesh.visible = false;
+    this.shieldMesh.renderOrder = 4;
+    this.hero.root.add(this.shieldMesh);
     this.heroLabel = this.makeLabel('PIXPAKO', 'is-hero');
   }
 
@@ -177,6 +199,13 @@ export class GameView {
         case 'leave':
           this.removeRacer(e.who);
           break;
+        case 'support':
+          // Bigger gifts, bigger show: sparkle, snow burst, storm, fireworks.
+          this.effects.sparkle(e.x, e.y + 1.6, e.tier >= 1 ? '#7fd4ff' : '#ffe066');
+          if (e.tier >= 1) this.effects.puff(e.x, e.y + 0.8, 20 + e.tier * 15, pal.puff, 3 + e.tier);
+          if (e.tier >= 2) this.shake = 0.25;
+          if (e.tier >= 3) this.effects.fireworks(e.x, e.y, 3 + e.tier);
+          break;
         default:
           break;
       }
@@ -215,6 +244,10 @@ export class GameView {
         hero.root.scale.setScalar(s < 1 ? Math.min(1, s + dt * 5) : 1);
       }
       hero.update(dt);
+      // Support shield: pulses, and flickers in its last second so the player knows it's ending.
+      const sh = h.shield;
+      this.shieldMesh.visible = sh > 0 && h.alive && (sh > 1 || Math.floor(sh * 10) % 2 === 0);
+      if (this.shieldMesh.visible) (this.shieldMesh.material as MeshBasicMaterial).opacity = 0.16 + Math.sin(this.frameNo * 0.2) * 0.06;
     }
 
     // Chat racers.
@@ -237,6 +270,7 @@ export class GameView {
       const onScreen = Math.abs(b.x - this.camX) < viewHalf + 2 && Math.abs(b.y - this.camY) < viewHalf;
       v.actor.root.visible = onScreen;
       v.label.classList.toggle('won', r.won);
+      v.label.classList.toggle('supporter', r.supporter);
       v.pending += dt;
       if (!onScreen) continue;
       v.actor.play(b.grounded ? 'idle' : b.vy > 0 ? 'jump' : 'fall');

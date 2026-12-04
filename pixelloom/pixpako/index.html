@@ -86,9 +86,13 @@
             <button class="icon-btn pp-pause-btn" id="btn-pause" type="button" title="Pause (Esc)" aria-label="Pause"><svg><use href="#i-pause"/></svg></button>
             <div class="pp-power" id="hud-power" hidden><div class="pp-power-bar"><i id="hud-power-fill"></i></div><span>Power <b id="hud-power-val">1</b></span></div>
             <div class="pp-party" id="hud-party" hidden>
-              <div class="pp-hud-card">
+              <div class="pp-hud-card" id="hud-players-card">
                 <div class="pp-party-head"><b>Chat players</b><span id="hud-count" class="mono">0/20</span></div>
                 <div class="pp-plist" id="hud-players"></div>
+              </div>
+              <div class="pp-hud-card" id="hud-supporters" hidden>
+                <div class="pp-party-head"><b>Top supporters</b><span class="muted">this stream</span></div>
+                <ol class="pp-winners" id="sup-list"></ol>
               </div>
               <div class="pp-hud-card" id="hud-winners-card" hidden>
                 <div class="pp-party-head"><b>Winners</b><span class="muted">fewest jumps</span></div>
@@ -96,6 +100,16 @@
               </div>
             </div>
             <div class="pp-feed" id="hud-feed"></div>
+            <div class="pp-goal" id="hud-goal" hidden>
+              <div class="pp-goal-head"><b id="goal-label">Stream goal</b><span class="mono" id="goal-amount">$0 / $50</span></div>
+              <div class="pp-goal-bar"><i id="goal-fill"></i></div>
+            </div>
+            <div class="pp-gift-banner" id="gift-banner" hidden aria-live="polite">
+              <span class="pp-gift-tier" id="gb-tier">Present</span>
+              <b id="gb-user"></b>
+              <span id="gb-label"></span>
+              <q id="gb-msg" hidden></q>
+            </div>
           </div>
 
           <div class="pp-cam" id="pp-cam" hidden>
@@ -253,6 +267,56 @@
               </div>
             </div>
             <div class="pp-cmds" id="cmd-list"></div>
+
+            <h2>Gifts &amp; support <span class="status" id="st-gifts">off</span></h2>
+            <p class="note" id="gift-total">No gifts yet this stream.</p>
+            <p class="note">Twitch bits, subs and gifted subs come in automatically with the Twitch connection above.</p>
+            <div class="inline-stack">
+              <input type="text" id="yt-video" placeholder="YouTube live URL or video ID" autocomplete="off" spellcheck="false" aria-label="YouTube live URL or video ID" />
+              <div class="inline">
+                <input type="password" id="yt-key" placeholder="YouTube Data API key" autocomplete="off" aria-label="YouTube Data API key" />
+                <button class="btn" id="btn-yt" type="button">Connect</button>
+              </div>
+              <p class="note">YouTube: Super Chats, Super Stickers, Jewels gifts and memberships, plus chat commands. Each poll uses ~5 units of your API quota; the key stays in this browser tab.</p>
+              <div class="inline">
+                <input type="text" id="bridge-url" placeholder="ws://localhost:21213" autocomplete="off" spellcheck="false" aria-label="Gift bridge address" />
+                <button class="btn" id="btn-bridge" type="button">Connect</button>
+              </div>
+              <p class="note">TikTok, Facebook Stars and tip services: connect a bridge tool that you run. TikTok has no official LIVE gift API, so TikTok tools are unofficial and can break. The message format is in the README.</p>
+            </div>
+            <label class="row"><span>Gifts help PIXPAKO <small class="muted">(shield, snowstorm)</small></span><span class="switch"><input type="checkbox" id="gift-effects" /><i></i></span></label>
+            <label class="row"><span>Show goal and top supporters</span><span class="switch"><input type="checkbox" id="gift-overlay" /><i></i></span></label>
+            <div class="inline">
+              <input type="text" id="goal-name" placeholder="Goal name" maxlength="40" aria-label="Goal name" />
+              <input type="text" id="goal-target" class="short" inputmode="decimal" placeholder="$50" aria-label="Goal amount in dollars" />
+              <button class="btn" id="btn-goal" type="button">Set goal</button>
+            </div>
+            <details class="pp-details">
+              <summary>Tiers and what they do</summary>
+              <div class="pp-tier-rows" id="tier-rows"></div>
+              <button class="btn wide" id="btn-tiers" type="button">Save tiers</button>
+            </details>
+            <details class="pp-details">
+              <summary>Value per platform unit</summary>
+              <p class="note">Rough US-cent values of what viewers spend. Prices vary by country, so adjust them to match your audience.</p>
+              <div class="pp-value-rows" id="value-rows"></div>
+              <button class="btn ghost" id="btn-values-reset" type="button">Reset to defaults</button>
+            </details>
+            <div class="pp-test">
+              <span class="muted">Test gifts: show the effects, never counted</span>
+              <div class="inline">
+                <select id="sim-platform" aria-label="Test platform">
+                  <option value="twitch">Twitch</option>
+                  <option value="youtube">YouTube</option>
+                  <option value="tiktok">TikTok</option>
+                  <option value="facebook">Facebook</option>
+                  <option value="other">Tip</option>
+                </select>
+                <button class="btn" id="btn-sim-burst" type="button">Burst ×12</button>
+              </div>
+              <div class="pp-sim" id="sim-buttons"></div>
+            </div>
+            <button class="btn ghost" id="btn-new-session" type="button">Start a new stream (clears totals and supporters)</button>
 
             <h2>Stream</h2>
             <button class="btn wide" id="btn-clean" type="button"><svg><use href="#i-clean"/></svg>Clean view for OBS (C)</button>

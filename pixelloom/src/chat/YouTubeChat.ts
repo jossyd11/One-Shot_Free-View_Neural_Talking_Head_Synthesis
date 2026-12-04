@@ -1,3 +1,5 @@
+import { youtubeGift, type YouTubeChatItem } from '../gifts/platforms';
+import { DEFAULT_VALUES, type ValueTable } from '../gifts/value';
 import type { ChatMessage, ChatSource, ChatSourceEvents, ConnectionState } from './types';
 
 const API = 'https://www.googleapis.com/youtube/v3';
@@ -39,6 +41,7 @@ export class YouTubeChat implements ChatSource {
     private readonly videoInput: string,
     private readonly apiKey: string,
     private readonly events: ChatSourceEvents,
+    private readonly values: () => ValueTable = () => DEFAULT_VALUES,
   ) {}
 
   get state(): ConnectionState {
@@ -100,6 +103,10 @@ export class YouTubeChat implements ChatSource {
       if (!skip) for (const item of r.items) {
         const msg = toChat(item);
         if (msg) this.events.onMessage(msg);
+        if (this.events.onGift && item.snippet.type !== 'textMessageEvent') {
+          const gift = youtubeGift(item as unknown as YouTubeChatItem, this.values());
+          if (gift) this.events.onGift(gift);
+        }
       }
       if (this._state !== 'connected') this.setState('connected', 'YouTube live chat');
     } catch (err) {

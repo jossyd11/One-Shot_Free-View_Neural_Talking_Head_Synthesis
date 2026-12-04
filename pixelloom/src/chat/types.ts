@@ -1,4 +1,7 @@
-export type ChatPlatform = 'twitch' | 'youtube' | 'local';
+import type { GiftEvent } from '../gifts/types';
+
+/** 'bridge' = TikTok / Facebook / other tools connected through the gift bridge. */
+export type ChatPlatform = 'twitch' | 'youtube' | 'local' | 'bridge';
 
 export interface ChatMessage {
   id: string;
@@ -27,4 +30,6 @@ export interface ChatSource {
 export interface ChatSourceEvents {
   onMessage: (msg: ChatMessage) => void;
   onState: (state: ConnectionState, detail?: string) => void;
+  /** Paid events (bits, subs, Super Chats, gifts...). Optional: sources without them never call it. */
+  onGift?: (gift: GiftEvent) => void;
 }

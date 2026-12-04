@@ -56,6 +56,8 @@ export class Hero {
   won = false;
   deadFor = 0;
   invulnerable = 0;
+  /** Seconds of support shield left (from viewer gifts): icicles and monsters can't hurt. */
+  shield = 0;
   /** Knock-back: input is ignored while > 0. */
   stun = 0;
   jumps = 0;
@@ -111,6 +113,7 @@ export class Hero {
   control(c: Readonly<Controls>, dt: number, events: HeroEvent[]): void {
     const b = this.body;
     if (this.invulnerable > 0) this.invulnerable -= dt;
+    if (this.shield > 0) this.shield = Math.max(0, this.shield - dt);
     if (!this.alive) return;
     const grounded = b.grounded;
     this.coyote = grounded ? HERO.coyote : this.coyote - dt;
@@ -262,6 +265,7 @@ export class Hero {
   reset(x: number, y: number): void {
     this.respawn(x, y);
     this.invulnerable = 0;
+    this.shield = 0;
     this.won = false;
     this.jumps = this.deaths = 0;
     this.facing = 1;

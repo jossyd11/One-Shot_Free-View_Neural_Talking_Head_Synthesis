@@ -14,7 +14,8 @@ export type GameEvent =
   | { type: 'land'; who: string; hard: boolean; x: number; y: number }
   | { type: 'kick'; x: number; y: number }
   | { type: 'dance'; on: boolean }
-  | { type: 'monster-down'; kind: MonsterKind; how: 'kick' | 'stomp'; by: string; x: number; y: number }
+  | { type: 'monster-down'; kind: MonsterKind; how: 'kick' | 'stomp' | 'shield' | 'storm'; by: string; x: number; y: number }
+  | { type: 'support'; tier: number; user: string; shield: number; cleared: number; x: number; y: number }
   | { type: 'blocked'; x: number; y: number }
   | { type: 'die'; who: string; cause: DeathCause; x: number; y: number }
   | { type: 'respawn'; who: string }
@@ -186,7 +187,7 @@ export class Game {
 
     // Hazards.
     if (b.y < this.killY) return this.killHero('fell');
-    if (hero.invulnerable <= 0 && touchesAny(b, this.level.spikes, 0.08)) return this.killHero('icicles');
+    if (hero.invulnerable <= 0 && hero.shield <= 0 && touchesAny(b, this.level.spikes, 0.08)) return this.killHero('icicles');
 
     // Monsters: kick, stomp, block, or get caught.
     const hb = bodyBox(b, tmpA);
@@ -202,6 +203,8 @@ export class Game {
       if (b.vy <= 0 && prevBottom >= mb.y + mb.h * 0.5) {
         this.defeat(m, 'stomp', HERO_ID);
         hero.bounce(c.jump);
+      } else if (hero.shield > 0) {
+        this.defeat(m, 'shield', HERO_ID);
       } else if (hero.blocking) {
         hero.knockBack(b.x < m.x ? -1 : 1);
         m.repel(b.x);
@@ -228,7 +231,7 @@ export class Game {
     if (this.hero.kill()) this.events.push({ type: 'die', who: HERO_ID, cause, x: b.x, y: b.y });
   }
 
-  private defeat(m: Monster, how: 'kick' | 'stomp', by: string): void {
+  private defeat(m: Monster, how: 'kick' | 'stomp' | 'shield' | 'storm', by: string): void {
     m.defeat();
     this.events.push({ type: 'monster-down', kind: m.def.kind, how, by, x: m.x, y: m.y + m.stats.h / 2 });
   }
@@ -277,6 +280,34 @@ export class Game {
         r.won = true;
       }
     }
+  }
+
+  // ---- Viewer support (gifts) ----------------------------------------------------------------
+
+  /**
+   * A viewer's gift helps PIXPAKO, by tier (0 = smallest). Effects are bounded and never pick
+   * winners among chat players: the gifter's racer only gets a cosmetic supporter star.
+   *   tier 1+  shield (4 / 8 / 12 / 15 s): icicles and monsters can't hurt PIXPAKO
+   *   tier 2   a snowstorm defeats monsters within 15 m of PIXPAKO
+   *   tier 3+  the storm clears every monster on the level
+   */
+  support(tier: number, user: string): void {
+    const shield = [0, 4, 8, 12, 15][Math.max(0, Math.min(4, tier))]!;
+    const radius = tier >= 3 ? Infinity : tier === 2 ? 15 : 0;
+    const f = this.focus();
+    let cleared = 0;
+    if (radius > 0) {
+      for (const m of this.monsters) {
+        if (m.alive && Math.abs(m.x - f.x) <= radius) {
+          this.defeat(m, 'storm', user);
+          cleared++;
+        }
+      }
+    }
+    if (this.heroActive && this.hero.alive && shield > 0) this.hero.shield = Math.max(this.hero.shield, shield);
+    const racer = [...this.racers.values()].find((r) => r.name.toLowerCase() === user.toLowerCase());
+    if (racer) racer.supporter = true;
+    this.events.push({ type: 'support', tier, user, shield: this.heroActive ? shield : 0, cleared, x: f.x, y: f.y });
   }
 
   // ---- Chat ---------------------------------------------------------------------------------

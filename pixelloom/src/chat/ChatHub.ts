@@ -1,6 +1,8 @@
+import type { GiftEvent } from '../gifts/types';
 import type { ChatMessage, ChatPlatform, ChatSource, ConnectionState } from './types';
 
 type MessageListener = (msg: ChatMessage) => void;
+type GiftListener = (gift: GiftEvent) => void;
 type StateListener = (platform: ChatPlatform, state: ConnectionState, detail?: string) => void;
 
 /** Fan-in for all chat sources: de-duplicates, keeps a bounded history, and notifies listeners. */
@@ -9,6 +11,7 @@ export class ChatHub {
   private readonly seen = new Set<string>();
   private readonly msgListeners = new Set<MessageListener>();
   private readonly stateListeners = new Set<StateListener>();
+  private readonly giftListeners = new Set<GiftListener>();
   readonly history: ChatMessage[] = [];
 
   constructor(private readonly maxHistory = 200) {}
@@ -18,6 +21,7 @@ export class ChatHub {
     return {
       onMessage: (m: ChatMessage) => this.push(m),
       onState: (s: ConnectionState, d?: string) => this.stateListeners.forEach((l) => l(platform, s, d)),
+      onGift: (g: GiftEvent) => this.pushGift(g),
     };
   }
 
@@ -41,6 +45,16 @@ export class ChatHub {
       dropped.forEach((d) => this.seen.delete(d.id));
     }
     this.msgListeners.forEach((l) => l(msg));
+  }
+
+  /** Paid events are passed straight through (GiftEngine de-duplicates; YouTube reuses ids for combos). */
+  pushGift(gift: GiftEvent): void {
+    this.giftListeners.forEach((l) => l(gift));
+  }
+
+  onGift(fn: GiftListener): () => void {
+    this.giftListeners.add(fn);
+    return () => this.giftListeners.delete(fn);
   }
 
   recent(n: number): ChatMessage[] {

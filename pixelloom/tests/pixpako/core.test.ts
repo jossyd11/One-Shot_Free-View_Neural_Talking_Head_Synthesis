@@ -368,6 +368,52 @@ describe('chat racers and the lobby', () => {
   });
 });
 
+describe('viewer support (gifts)', () => {
+  it('a Snowball shields PIXPAKO from icicles for a few seconds', () => {
+    const g = new Game(flat({ spikes: [{ x: 2, y: 0, w: 6, h: 0.5 }] }));
+    run(g, 0.3);
+    g.support(1, 'ana');
+    expect(g.hero.shield).toBe(4);
+    const events = run(g, 1.5, { move: 1 });
+    expect(events.some((e) => e.type === 'die')).toBe(false);
+    // Still standing on the icicles when the shield runs out (4 s after the gift).
+    const later = run(g, 3);
+    expect(g.hero.shield).toBe(0);
+    expect(later.some((e) => e.type === 'die')).toBe(true);
+  });
+
+  it('shielded PIXPAKO plows through monsters', () => {
+    const g = new Game(flat({ monsters: [{ kind: 'goblin', x: 2, y: 0, range: 0 }] }));
+    run(g, 0.3);
+    g.support(1, 'ana');
+    const events = run(g, 1.5, { move: 1 });
+    expect(events.find((e) => e.type === 'monster-down')).toMatchObject({ how: 'shield' });
+    expect(events.some((e) => e.type === 'die')).toBe(false);
+  });
+
+  it('a Present clears nearby monsters, a Blizzard clears them all', () => {
+    const level = flat({ monsters: [{ kind: 'goblin', x: 5, y: 0, range: 0 }, { kind: 'mushroom', x: 60, y: 0, range: 0 }] });
+    const near = new Game(level);
+    near.support(2, 'bo');
+    expect(near.monsters.map((m) => m.alive)).toEqual([false, true]);
+    const all = new Game(level);
+    all.support(3, 'bo');
+    expect(all.monsters.every((m) => !m.alive)).toBe(true);
+    expect(all.drainEvents().find((e) => e.type === 'support')).toMatchObject({ tier: 3, user: 'bo', cleared: 2, shield: 12 });
+  });
+
+  it("only gives the gifter's chat racer a cosmetic star", () => {
+    const g = new Game(flat());
+    g.command('cara', 'join');
+    const before = { ...g.racers.get('cara')!.body };
+    g.support(4, 'Cara');
+    const r = g.racers.get('cara')!;
+    expect(r.supporter).toBe(true);
+    expect(r.body).toEqual(before);
+    expect(r.queue).toEqual([]);
+  });
+});
+
 describe('levels', () => {
   it.each(LEVELS.map((l) => [l.name, l] as const))('%s is well formed', (_name, level) => {
     const onSolid = (p: { x: number; y: number }): boolean =>

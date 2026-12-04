@@ -1,3 +1,5 @@
+import { twitchGift } from '../gifts/platforms';
+import { DEFAULT_VALUES, type ValueTable } from '../gifts/value';
 import { normalizeTwitchChannel, parseIrcLine, twitchPrivmsgToChat } from './irc';
 import type { ChatSource, ChatSourceEvents, ConnectionState } from './types';
 
@@ -16,7 +18,12 @@ export class TwitchChat implements ChatSource {
   private wanted = false;
   private readonly channel: string;
 
-  constructor(channel: string, private readonly events: ChatSourceEvents) {
+  constructor(
+    channel: string,
+    private readonly events: ChatSourceEvents,
+    /** Values for bits and subs (a getter so edits apply without reconnecting). */
+    private readonly values: () => ValueTable = () => DEFAULT_VALUES,
+  ) {
     this.channel = normalizeTwitchChannel(channel);
   }
 
@@ -62,6 +69,10 @@ export class TwitchChat implements ChatSource {
         } else {
           const chat = twitchPrivmsgToChat(msg);
           if (chat) this.events.onMessage(chat);
+          if (this.events.onGift && (msg.command === 'USERNOTICE' || msg.tags.bits)) {
+            const gift = twitchGift(msg, this.values());
+            if (gift) this.events.onGift(gift);
+          }
         }
       }
     };
