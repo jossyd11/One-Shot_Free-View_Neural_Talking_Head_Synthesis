@@ -123,7 +123,16 @@ export interface LineModel {
 export type CameraStyle = 'side' | 'top';
 
 export interface RenderModel {
-  camera: { x: number; y: number; z?: number; dist?: number; style?: CameraStyle; fov?: number };
+  camera: {
+    x: number;
+    y: number;
+    z?: number;
+    dist?: number;
+    style?: CameraStyle;
+    fov?: number;
+    /** Side view: world-x range that must stay on screen (the view pans, then zooms out, to fit it). */
+    keep?: [number, number];
+  };
   /** Arena floor width (side view) or width x depth (top view). */
   arena: { width: number; depth?: number; floorY?: number };
   actors: ActorModel[];

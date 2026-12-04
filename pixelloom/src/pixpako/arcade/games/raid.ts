@@ -281,7 +281,8 @@ export class RaidGame extends BaseGame {
       facing: -1,
     };
     return {
-      camera: { x: 1.5, y: 2.8, dist: 20 },
+      // Keep PIXPAKO and Krampus on screen: on narrow screens the view pans and zooms out.
+      camera: { x: 1.5, y: 2.8, dist: 20, keep: [Math.min(this.hero.x, BOSS_X - 2) - 1.6, Math.max(this.hero.x, BOSS_X) + 2.6] },
       arena: { width: HALF * 2 + 4 },
       actors: [this.hero.actor()],
       boss,

@@ -57,7 +57,7 @@ export class ArcadeView {
   private readonly lines = new Map<string, Mesh>();
   private readonly tags = new Map<string, Tag>();
   private boss: KrampusMesh | null = null;
-  private cam = { x: 0, y: 2, z: 0 };
+  private cam = { x: 0, y: 2, z: 0, dist: Number.NaN };
   private shake = 0;
   private theme: 'light' | 'dark' = 'light';
   private arenaKey = '';
@@ -413,16 +413,33 @@ export class ArcadeView {
 
     // Camera.
     const c = model.camera;
+    const portrait = this.camera.aspect < 1;
+    const fov = c.fov ?? (portrait ? 46 : 36);
+    let dist = (c.dist ?? 16) * (portrait ? 1.35 : 1);
+    let targetX = c.x;
+    if (c.keep && c.style !== 'top') {
+      // Half the visible width at the action plane (z = 0), for this screen's shape.
+      const perUnit = Math.tan(((fov / 2) * Math.PI) / 180) * this.camera.aspect;
+      const [lo, hi] = c.keep[0] <= c.keep[1] ? c.keep : [c.keep[1], c.keep[0]];
+      const needHalf = (hi - lo) / 2;
+      if (needHalf > dist * perUnit) {
+        dist = Math.min(dist * 2.2, needHalf / perUnit);
+        targetX = (lo + hi) / 2;
+      } else {
+        const half = dist * perUnit;
+        targetX = Math.min(Math.max(targetX, hi - half), lo + half);
+      }
+    }
     const k = 1 - Math.exp(-dt * 4);
-    this.cam.x += (c.x - this.cam.x) * k;
+    this.cam.x += (targetX - this.cam.x) * k;
+    this.cam.dist = Number.isFinite(this.cam.dist) ? this.cam.dist + (dist - this.cam.dist) * k : dist;
+    dist = this.cam.dist;
     this.cam.y += (c.y - this.cam.y) * k;
     this.cam.z += ((c.z ?? 0) - this.cam.z) * k;
     this.shake = Math.max(0, this.shake - dt * 1.5);
     const sx = (Math.random() - 0.5) * this.shake;
     const sy = (Math.random() - 0.5) * this.shake;
-    const portrait = this.camera.aspect < 1;
-    const dist = (c.dist ?? 16) * (portrait ? 1.35 : 1);
-    this.camera.fov = c.fov ?? (portrait ? 46 : 36);
+    this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
     if (c.style === 'top') {
       this.camera.position.set(this.cam.x + sx, dist * 0.95 + sy, this.cam.z + dist * 0.55);

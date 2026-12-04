@@ -262,7 +262,7 @@ export class ShowdownGame extends BaseGame {
       );
     }
     return {
-      camera: { x: (this.hero.x + 6) / 2, y: 2.2, dist: 17 },
+      camera: { x: (this.hero.x + 6) / 2, y: 2.2, dist: 17, keep: [this.hero.x - 1.6, 4.5 + (MAX_SNOWMEN - 1) * 1.5 + 0.8] },
       arena: { width: HALF * 2 + 4 },
       actors: [this.hero.actor()],
       boxes,
