@@ -32,3 +32,16 @@
   [headers.values]
     Content-Type = "model/gltf-binary"
     Cache-Control = "public, max-age=31536000, immutable"
+
+# The service worker must never be cached by the browser, or app updates would be delayed.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+    Service-Worker-Allowed = "/"
+
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
+    Cache-Control = "public, max-age=3600"

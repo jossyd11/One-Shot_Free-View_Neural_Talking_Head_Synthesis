@@ -16,6 +16,22 @@
     <meta name="description" content="PIXELLOOM turns your webcam into a live 3D avatar with AI co-host, lip-sync and chat for streaming." />
     <title>PIXELLOOM · Live Avatar Studio</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="PIXELLOOM" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PIXELLOOM" />
+    <meta property="og:title" content="PIXELLOOM · Live Avatar Studio" />
+    <meta property="og:description" content="Your webcam drives a 3D avatar in real time, with lip-sync, chat and an AI co-host. Everything runs in your browser." />
+    <meta property="og:url" content="%SITE_URL%/" />
+    <meta property="og:image" content="%SITE_URL%/og/pixelloom-studio.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="PIXELLOOM · Live Avatar Studio" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="PIXELLOOM · Live Avatar Studio" />
+    <meta name="twitter:description" content="Your webcam drives a 3D avatar in real time, with lip-sync, chat and an AI co-host. Everything runs in your browser." />
+    <meta name="twitter:image" content="%SITE_URL%/og/pixelloom-studio.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -62,6 +78,7 @@
         </div>
         <div class="top-actions">
           <a class="btn pp-link" href="/pixpako/" title="Play PIXPAKO, the live game"><svg><use href="#i-game"/></svg><span>PIXPAKO</span></a>
+          <button class="btn pp-link install-chip" id="btn-install" type="button" hidden title="Install PIXELLOOM as an app" aria-label="Install PIXELLOOM as an app"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3zM5 18h14v2H5z"/></svg><span>Install</span></button>
           <button class="icon-btn theme-toggle" id="btn-theme" type="button" aria-pressed="false"><svg class="i-moon"><use href="#i-moon"/></svg><svg class="i-sun"><use href="#i-sun"/></svg></button>
           <button class="icon-btn" id="btn-help" title="Shortcuts (?)" aria-label="Help and shortcuts">?</button>
         </div>

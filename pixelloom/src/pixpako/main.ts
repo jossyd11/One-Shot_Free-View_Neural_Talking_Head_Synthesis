@@ -5,6 +5,8 @@ import { ChatHub, localMessage } from '../chat/ChatHub';
 import { TwitchChat } from '../chat/TwitchChat';
 import { normalizeTwitchChannel } from '../chat/irc';
 import { $, toast } from '../ui/dom';
+import { guardGpu, reportUnexpectedErrors } from '../ui/resilience';
+import { setupPwa } from '../ui/pwa';
 import { bindTheme, resolveTheme } from '../ui/theme';
 import { GiftEngine, type GiftResult } from '../gifts/GiftEngine';
 import { SoundFx } from './audio/sfx';
@@ -34,7 +36,11 @@ const sfx = new SoundFx();
 sfx.enabled = prefs.value.sound;
 
 const stage = $<HTMLElement>('#pp-stage');
+reportUnexpectedErrors(toast);
+setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const view = new GameView($<HTMLCanvasElement>('#pp-canvas'), $('#pp-labels'));
+// A graphics reset mid-game pauses the game, so nobody dies while the screen is black.
+guardGpu(view.renderer.domElement, { onLost: () => phase === 'playing' && setPhase('paused') });
 const keyboard = new KeyboardInput();
 const gamepad = new GamepadInput();
 const gestures = new GestureRecognizer(() => stage.clientWidth);

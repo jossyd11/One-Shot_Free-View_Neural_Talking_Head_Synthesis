@@ -288,6 +288,22 @@ output { color: var(--text); font: 600 12px ui-monospace, monospace; }
 .toast.error { background: var(--danger); color: #fff; }
 .toast.ok::before { content: '✓  '; color: var(--ok); font-weight: 700; }
 
+/* Shown while the device has taken the 3D view away (WebGL context lost). */
+.gpu-notice {
+  position: fixed; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; max-width: min(560px, 92vw);
+  padding: 12px 16px; border-radius: 14px; background: var(--overlay); color: var(--text); border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-md); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px;
+}
+.gpu-notice[hidden] { display: none; }
+.gpu-notice .btn { padding: 6px 14px; }
+
+/* Install prompt (PWA): icon only on phones, so the top bar still fits. */
+.install-chip[hidden] { display: none !important; }
+@media (max-width: 600px) { .install-chip { padding: 0; width: 34px; } .install-chip span { display: none; } }
+/* Very narrow phones: drop the "Studio" badge while the install button is showing. */
+@media (max-width: 420px) { .topbar:has(.install-chip:not([hidden])) .brand .badge { display: none; } }
+
 /* ---------- Avatar library ---------- */
 .card-wrap { position: relative; }
 .card-wrap .card { width: 100%; height: 100%; }

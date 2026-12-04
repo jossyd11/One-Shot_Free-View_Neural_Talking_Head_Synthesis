@@ -12,8 +12,14 @@ import { bindTheme } from './ui/theme';
 import { bindMusicPanel } from './ui/panels/musicPanel';
 import { bindVibesPanel } from './ui/panels/vibesPanel';
 import { bindBodyPanel } from './ui/panels/bodyPanel';
+import { guardGpu, reportUnexpectedErrors } from './ui/resilience';
+import { setupPwa } from './ui/pwa';
+import { toast } from './ui/dom';
 
+reportUnexpectedErrors(toast);
+setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const studio = new Studio($<HTMLVideoElement>('#cam'));
+guardGpu(studio.stage.canvas);
 
 bindSettings(studio.store, studio.secrets);
 const theme = bindTheme(studio.store, document.getElementById('btn-theme'));

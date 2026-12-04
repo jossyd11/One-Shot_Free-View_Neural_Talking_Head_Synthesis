@@ -36,6 +36,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | **Dance Studio** | Upload songs (MP3, WAV, OGG, FLAC, M4A; kept in this browser). Each is analysed once in a worker for BPM, beats, downbeats, sections, key, energy, danceability and mood. The avatar then dances on the beat with a rig-independent move library and 8-beat phrases (calmer moves in quiet parts, bigger ones on the drop). Includes Auto / Always / Off modes, a danceability threshold, intensity, beat zoom, music ducking under the AI voice, auto-next, Danceable / Warm-up / BPM sorting, `!dance` for chat, and "now playing" context for the AI. |
 | **Vibes** | Teach the avatar how to react to music: mark songs yes or no for a vibe ("My jam", "Hype", "Chill"…). PIXELLOOM learns the sound with Google's YAMNet audio embeddings and a small on-device classifier, then detects the vibe in any song, including mid-song. It reacts with a dance style, intensity, dancing always or never, a gesture, an emotion and a spoken line, and also tells the AI co-host. |
 | **UX** | Monochrome white-and-black theme with a dark mode (top-bar toggle, `T`, or Output → Appearance: Light / Dark / System), applied before first paint. Six-tab studio, a dock, live status chips, toasts, keyboard shortcuts, persisted settings, and secrets kept in session storage only. Stream overlays stay the same in both themes. |
+| **App & reliability** | Installable on phones and desktops (manifest, icons, an Install button where the browser offers it). Pages you've opened once also open offline, with the characters you've loaded. A graphics reset (common on phones) pauses the game and recovers on its own. Unexpected errors show one calm message instead of a broken page, and links shared on social media show a preview card. See [Install, offline and reliability](#install-offline-and-reliability). |
 
 ### Shortcuts
 
@@ -231,6 +232,15 @@ The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one 
 **OBS.** `/pixpako/?game=raid&clean=1&channel=yourchannel` starts a game straight away without the menu. Game ids: `raid`, `showdown`, `blaster`, `fort`, `tug`, `tower`, `danceoff`, `derby`, `quiz`, `breaker`, `sokoban`, `workshop`.
 
 **How it's built.** Each game is a pure-logic class in `src/pixpako/arcade/games/` that steps at a fixed 120 Hz and returns a render model (actors, boxes, balls, sprites, markers), a HUD model and events (banners, bursts, sounds, rumble, screen shake). One shared renderer (`render/ArcadeView.ts`) and one HUD (`ui/arcadeHud.ts`) draw every game, so the games stay small and testable without a browser (`tests/arcade/arcade.test.ts`). Weapons are small procedural models (`render/props.ts`) attached to the character's right hand.
+
+## Install, offline and reliability
+
+- **Install:** browsers that support it (Chrome, Edge, Android) show an **Install** button in the top bar. On iPhone and iPad use Share → Add to Home Screen. The installed app has shortcuts to the studio and to PIXPAKO.
+- **Offline:** a service worker (`public/sw.js`) keeps the app's files, so pages you've opened once also open with no connection. Pages are fetched from the network first, so a new deploy shows straight away; the saved copy is only used when the network fails or takes more than 6 s. Hashed app files, characters and icons are served from the saved copy. The MediaPipe runtime and models and Google Fonts are served from the saved copy and refreshed in the background. APIs, chat, IPFS, AI providers and audio/video range requests always go to the network. The build writes the list of app files into the service worker (`vite.config.ts`), so all of them are saved when it installs, and files left over from old deploys are trimmed.
+- **Graphics resets:** if the device takes the 3D view away (WebGL context lost), a notice appears and PIXPAKO pauses the game. three.js rebuilds the scene when the view comes back. If it doesn't come back within 5 s, a Reload button appears (`src/ui/resilience.ts`).
+- **Unexpected errors:** uncaught errors show one message at most every 8 s. Cancelled downloads and similar noise are ignored, and the last 20 errors are kept in `window.__pixelloomErrors` for support.
+- **Share previews:** both pages have Open Graph and Twitter card tags with 1200×630 images (`public/og/`). On Netlify the build fills in the site's address so the image links are absolute.
+- **CI:** `.github/workflows/pixelloom.yml` runs `npm ci`, the tests and the build on every push and pull request that touches the app, and adds a bundle-size summary.
 
 ## Body tracking (webcam)
 
