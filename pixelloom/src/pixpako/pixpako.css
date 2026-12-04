@@ -153,7 +153,7 @@ body.pp { overflow: hidden; overscroll-behavior: none; }
 .pp-lvl.locked { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
 .pp-lvl:disabled { pointer-events: none; }
 
-.pp-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.pp-modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .pp-mode {
   display: grid; justify-items: center; gap: 4px; padding: 14px 10px; border-radius: 16px; border: 1px solid var(--line-strong); background: var(--bg);
   transition: transform 0.15s, background 0.15s;
@@ -243,4 +243,45 @@ body.clean .pp-pause-btn { display: none; }
   .pp-howto { grid-template-columns: repeat(3, 1fr); padding: 10px; }
   .pp-cam { width: 150px; }
   .pp-run .pp-level { display: none; }
+}
+
+/* ---------- Camera stats, move check, graphics ---------- */
+.pp-cam-stats { position: absolute; top: 18px; left: 8px; right: 8px; text-align: center; font-size: 9px; color: rgba(255, 255, 255, 0.85); text-shadow: 0 1px 2px #000; }
+.pp-cam-status.warn { color: #ffa94d; }
+.seg.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.pp-check { position: absolute; inset: 60px 0 auto 0; display: grid; justify-items: center; padding: 0 16px; z-index: 6; pointer-events: none; }
+.pp-check-card { pointer-events: auto; width: min(520px, 100%); gap: 10px; text-align: center; }
+.pp-check-card .pp-h { font-size: 24px; margin: 0; }
+.pp-check-bar { height: 6px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.pp-check-bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.1s linear; }
+.pp-check-dots { display: flex; gap: 6px; justify-content: center; }
+.pp-check-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--surface-3); }
+.pp-check-dots i.now { background: var(--accent); }
+.pp-check-dots i.ok { background: var(--ok); }
+.pp-check-dots i.bad { background: var(--danger); }
+.pp-check-results { display: grid; gap: 6px; text-align: left; font-size: 13px; }
+.pp-check-results ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--muted); }
+.pp-check-results .ok { color: var(--ok); }
+.pp-check-results .bad { color: var(--danger); }
+.pp-check-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+@media (max-width: 560px) { .pp-modes { grid-template-columns: repeat(2, 1fr); } }
+@media (max-height: 500px) and (orientation: landscape) { .pp-modes { grid-template-columns: repeat(4, 1fr); } }
+
+/* ---------- Phones held upright: game band on top, thumb pad below ---------- */
+@media (max-width: 600px) {
+  .pp-top .badge { display: none; }
+  .pp-top .top-actions { gap: 6px; }
+  .pp-top .icon-btn { width: 32px; height: 32px; }
+  .pp-brand { gap: 6px; }
+  .pp-clock { top: calc(max(14px, env(safe-area-inset-top)) + 62px); left: max(14px, env(safe-area-inset-left)); transform: none; }
+  .pp-gesture { top: 120px; }
+}
+@media (orientation: portrait) and (pointer: coarse) {
+  /* A side-scroller needs width: the 3D view gets a band, the rest is a touch pad for thumbs. */
+  #pp-canvas { height: min(100%, 118vw); }
+  .pp-touch-guide { inset: min(100%, 118vw) 0 0 0; height: auto; }
+  .pp-touch-guide > div { border-top: 1px solid var(--line-strong); background: var(--surface); }
+  .pp-cam { bottom: auto; top: calc(min(100%, 118vw) - 130px); width: 120px; }
+  .pp-feed { bottom: auto; top: calc(min(100%, 118vw) - 40px); }
+  .pp-power { bottom: auto; top: calc(min(100%, 118vw) + 16px); }
 }

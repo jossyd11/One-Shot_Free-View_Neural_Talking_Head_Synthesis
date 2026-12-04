@@ -23,7 +23,7 @@ Chat (Twitch / YouTube / test) ─► ChatHub ─► StreamerBrain ─► LLM (s
 | Area | What it does |
 | --- | --- |
 | **Tracking** | 52 ARKit blendshapes, head pose and gaze from MediaPipe, with One Euro filtering, a mirror toggle, and strength sliders. Falls back to CPU if the GPU delegate fails. |
-| **PIXPAKO game** | A live winter platformer on its own page (`/pixpako/`) starring the PIXPAKO character. Play with your body on camera, the keyboard, or touch gestures, while chat races along with Twitch Chat Platformer-style commands (`join`, `r 5`, `l 3 2`). See [PIXPAKO](#pixpako-live-game). |
+| **PIXPAKO game** | A live winter platformer on its own page (`/pixpako/`) starring the PIXPAKO character. Play with your body on camera, the keyboard, touch gestures or a game controller, while chat races along with Twitch Chat Platformer-style commands (`join`, `r 5`, `l 3 2`). See [PIXPAKO](#pixpako-live-game). |
 | **Body tracking** | Arms, torso, hands and fingers from the webcam with MediaPipe Pose and Hands (upper-body mode for desk streaming, full-body mode with legs and root motion after a one-click calibration). One Euro smoothing, Fast / Accurate models, a skeleton overlay on the camera preview, and a choice of whether your arms or the dance lead while music plays. |
 | **Avatars** | Built-in "Loomie", any VRM 0.x/1.0, or any rigged **GLB** (Mixamo, Blender, Ready Player Me, Meshy…), loaded from IPFS, an HTTPS URL, or drag-and-drop. Mouth shapes, head/neck/jaw bones and idle/talk/wave/cheer/clap clips are detected from their names. The character talks with its body while speaking, and the AI waves on greetings and cheers when happy. Ships with Pizzarophuges (bundled in `public/avatars/`) and Chagy (on IPFS). |
 | **Audio lip-sync** | Mic visemes (aa/ih/ou/ee/oh) from four-band spectral energy, with a noise gate, sensitivity, and asymmetric smoothing. Modes are Face, Voice (no camera needed), and Hybrid. |
@@ -100,20 +100,48 @@ Based on the mechanic of [MJ-Cat-Core](https://github.com/Zane-dev16/MJ-Cat-Core
 
 PIXPAKO is a 2.5D platformer at `/pixpako/`, linked from the studio's top bar. Its mechanics come from [Miziziziz/TwitchChatPlatformer](https://github.com/Miziziziz/TwitchChatPlatformer), a Godot game where viewers control platformer characters from chat. That repo has no licence, so its code was not copied: the rules were re-implemented in TypeScript, and the reference game's chat players were replaced by the PIXPAKO character. The four monster sprite sheets are the only assets taken from it. They are LuizMelo's *Monsters Creatures Fantasy*, released as CC0 (see `public/pixpako/monsters/CREDITS.md`). The repo's Taiga background pack doesn't state a licence on its store page, so it is not used.
 
-**The character.** `pixpako.glb` from Google Drive (38 MB, Mixamo rig, 11 animations) is bundled as `public/avatars/pixpako-v1.glb` (4.8 MB). Its textures were cut from 4096 px PNG to 2048 px WebP with `gltf-transform`, and every animation was kept. The same file is the **PIXPAKO** card in the studio's Avatar tab, where it can follow your body and fingers. The file has no idle clip, and its high kick and backflip both sit inside `Backflip_Sweep_Kick`, so the game plays chosen time ranges of each clip (see `CUTS` in `src/pixpako/render/PakoModel.ts`). These ranges were picked by rendering the clips frame by frame.
+**The character.** `pixpako.glb` from Google Drive (38 MB, Mixamo rig, 11 animations) is bundled in two sizes, both made with `gltf-transform` (meshopt-compressed geometry and animation, WebP textures, every animation kept):
+- `public/avatars/pixpako-v2.glb` (2.2 MB, 2048 px textures) for computers.
+- `pixpako-lite-v2.glb` (1.3 MB, 1024 px textures) for phones and low-end devices. It needs about 17 MB of GPU memory for textures instead of about 67 MB.
+ The same file is the **PIXPAKO** card in the studio's Avatar tab, where it can follow your body and fingers. The file has no idle clip, and its high kick and backflip both sit inside `Backflip_Sweep_Kick`, so the game plays chosen time ranges of each clip (see `CUTS` in `src/pixpako/render/PakoModel.ts`). These ranges were picked by rendering the clips frame by frame.
 
 **Controls.** All inputs are merged every frame, so you can mix them:
 
-| | Keyboard (Windows, macOS, Linux) | Touch (iOS, iPadOS, Android) | Camera, standing | Camera, seated |
-| --- | --- | --- | --- | --- |
-| Walk / run | ← → or A D, hold Shift to run | Hold the left or right side, drag further to run; or swipe ← → | Step left or right, further to run | Lean |
-| Jump | Space / W / ↑ (hold for higher) | Swipe ↑ (↖ ↗ to steer) | Jump | Raise one hand |
-| Power jump (1-10) | Hold S / ↓, then jump | Hold the middle, then release | Squat, then jump | Duck, then raise a hand |
-| Kick | J / F (or land on a monster) | Tap | Raise a knee or punch sideways | Punch sideways |
-| Block | K / G | Swipe ↓ and hold | Hands in front of your face | Same |
-| Dance | E | Two-finger tap | Both hands over your head | Same |
+| | Keyboard (Windows, macOS, Linux) | Touch (iOS, iPadOS, Android) | Controller (Xbox, PlayStation, Switch Pro) | Camera, standing | Camera, seated |
+| --- | --- | --- | --- | --- | --- |
+| Walk / run | ← → or A D, hold Shift to run | Hold the left or right side, drag further to run; or swipe ← → | Left stick or D-pad; full tilt, X or RT to run | Step left or right, further to run | Lean |
+| Jump | Space / W / ↑ (hold for higher) | Swipe ↑ (↖ ↗ to steer) | A / ✕ (hold for higher) | Jump | Raise one hand |
+| Power jump (1-10) | Hold S / ↓, then jump | Hold the middle, then release | Stick or D-pad down, then A | Squat, then jump | Duck, then raise a hand |
+| Kick | J / F (or land on a monster) | Tap | B / ○ | Raise a knee or punch sideways | Punch sideways |
+| Block | K / G | Swipe ↓ and hold | RB / LB | Hands in front of your face | Same |
+| Dance | E | Two-finger tap | Y / △ | Both hands over your head | Same |
 
-The camera mode uses the same MediaPipe Pose model as studio body tracking and measures every move in torso lengths, so it works near or far from the camera. It calibrates itself once you stand still, and a lean meter and move labels show what it sees. The video never leaves the device.
+**Controllers** use the browser Gamepad API with the standard mapping, over USB or Bluetooth, and several can be connected at once:
+- **Menus:** A confirms, B goes back, Start pauses, and the D-pad or stick picks a level.
+- **Rumble:** controllers that support it rumble on stomps, power jumps and falls (Chrome and Edge).
+
+
+**Camera mode** uses the same MediaPipe Pose model as studio body tracking. The video never leaves the device.
+- **Off the main thread:** pose inference runs in a Web Worker (GPU through OffscreenCanvas, with CPU and main-thread fallbacks). It runs on new camera frames only, with one frame in flight, so slow phones drop frames instead of building up lag. The preview shows the backend, frames per second and measured camera-to-move latency.
+- **Any distance or camera shape:** moves are measured in torso lengths, after correcting for the frame's aspect ratio. MediaPipe normalises x by width and y by height, so without this a portrait phone camera read sideways moves 1.8× larger than a landscape webcam.
+- **Smoothing:** a One Euro filter, so smoothing behaves the same at 15, 30 or 60 fps.
+- **Jumps:** take-off is detected from upward speed, within 40 ms of leaving the ground in tests. A squat must be held for 0.22 s, so the knee dip before a normal jump no longer charges a power jump.
+- **Kicks:** fire once per knee raise or punch, and re-arm when the limb comes back.
+- **Calibration:** automatic once you stand still. It recalibrates by itself if you leave the frame, or move much nearer or farther, and suggests more light when tracking confidence is low.
+- **Sensitivity:** a slider (0.6–1.6) scales every distance threshold.
+- **Phones:** the screen is kept awake (Wake Lock API) while you play with the camera, and inference pauses when the tab is hidden.
+- **Check my moves:** a 40 s guided routine. It prompts each move, shows pass or fail per step with specific advice, and can save the session's tracked points (no video) as JSON.
+
+**Tuning against real bodies.** Saved sessions go into `tests/pixpako/fixtures/`, and every labelled window is replayed in CI:
+- **Real recording:** the repo has one, made with the real MediaPipe model in the worker, of MediaPipe's test photo moved through steps and jumps.
+- **Simulated sessions:** they cover 15/24/30/60 fps, portrait and landscape, near and far, and noise.
+- **Still to add:** recordings of real players. Save a "Check my moves" session and drop it into that folder.
+
+**Phones.**
+- **Graphics:** a quality tier is chosen from the device, then adjusted from measured frame times (Auto, Low, Medium or High in settings). It controls pixel ratio, shadows, snow and racer detail.
+- **Chat racers:** racers off screen skip animation entirely, and those beyond a per-tier budget animate at half rate.
+- **Portrait layout:** the game gets a wide band at the top, with a thumb pad underneath.
+- **Download size:** the game page no longer downloads the VRM or MediaPipe main bundles (about 290 KB less JavaScript).
 
 **Chat play** follows the original rules:
 - **Commands:** `join` / `join 0-8` (a colour), `r 5` / `l 3` (direction and power 1-10), `r 5 2` (jump when the clock shows 2), chains such as `r 5 l 3`, plus `reset` and `exit`.

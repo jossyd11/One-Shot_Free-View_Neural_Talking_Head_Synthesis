@@ -2,7 +2,6 @@ import {
   AnimationAction,
   AnimationClip,
   AnimationMixer,
-  AnimationUtils,
   LoopPingPong,
   Box3,
   Color,
@@ -21,8 +20,12 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { HeroAnim } from '../core/hero';
 
-/** The PIXPAKO character (from the project's Google Drive), bundled with textures cut to 2048 px WebP. */
-export const PAKO_URL = '/avatars/pixpako-v1.glb';
+/**
+ * The PIXPAKO character (from the project's Google Drive, 38 MB), bundled with meshopt-compressed
+ * geometry and animation and WebP textures: 2048 px for computers (2.2 MB), 1024 px for phones
+ * (1.3 MB, about a quarter of the GPU memory).
+ */
+export const PAKO_URLS = { full: '/avatars/pixpako-v2.glb', lite: '/avatars/pixpako-lite-v2.glb' } as const;
 
 /** Colours for chat racers, picked with "join 0" … "join 8" (0 keeps the original look). */
 export const SKIN_TINTS: readonly string[] = ['#ffffff', '#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#38d9a9', '#4dabf7', '#9775fa', '#f783ac'];
@@ -83,11 +86,11 @@ export interface PakoAsset {
 
 let assetPromise: Promise<PakoAsset> | null = null;
 
-export function loadPako(onProgress?: (f: number) => void): Promise<PakoAsset> {
+export function loadPako(lite: boolean, onProgress?: (f: number) => void): Promise<PakoAsset> {
   assetPromise ??= (async () => {
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
-    const gltf = await loader.loadAsync(PAKO_URL, (e) => e.total && onProgress?.(e.loaded / e.total));
+    const gltf = await loader.loadAsync(lite ? PAKO_URLS.lite : PAKO_URLS.full, (e) => e.total && onProgress?.(e.loaded / e.total));
     const height = new Box3().setFromObject(gltf.scene).getSize(new Vector3()).y;
     return { gltf, clips: prepareClips(gltf.animations), height: height || 1.7 };
   })();
@@ -111,11 +114,26 @@ function inPlace(clip: AnimationClip): AnimationClip {
   return c;
 }
 
-function cut(clip: AnimationClip, from = 0, to = clip.duration): AnimationClip {
-  if (from <= 0 && to >= clip.duration) return clip;
+/**
+ * A time range of a clip, re-sampled at 30 fps. Sampling (rather than picking existing keys)
+ * keeps exact poses at the cut points even when the file's keyframes were thinned out.
+ */
+export function cut(clip: AnimationClip, from = 0, to = clip.duration): AnimationClip {
+  const end = Math.min(to, clip.duration);
+  if ((from <= 0 && end >= clip.duration) || end - from < 0.05) return clip;
   const fps = 30;
-  const sub = AnimationUtils.subclip(clip, `${clip.name}@${from}`, Math.round(from * fps), Math.round(Math.min(to, clip.duration) * fps), fps);
-  return sub.duration > 0.05 ? sub : clip;
+  const n = Math.max(2, Math.round((end - from) * fps) + 1);
+  const times = new Float32Array(n);
+  for (let i = 0; i < n; i++) times[i] = (i * (end - from)) / (n - 1);
+  const tracks = clip.tracks.map((track) => {
+    const size = track.getValueSize();
+    const interp = track.createInterpolant();
+    const values = new Float32Array(n * size);
+    for (let i = 0; i < n; i++) values.set(interp.evaluate(from + times[i]!), i * size);
+    const Track = track.constructor as new (name: string, times: Float32Array, values: Float32Array) => typeof track;
+    return new Track(track.name, times, values);
+  });
+  return new AnimationClip(`${clip.name}@${from}`, end - from, tracks);
 }
 
 export function prepareClips(all: readonly AnimationClip[]): Map<HeroAnim, AnimationClip[]> {
@@ -221,6 +239,12 @@ export class PakoActor {
 
   update(dt: number): void {
     this.mixer.update(dt);
+  }
+
+  setShadow(cast: boolean): void {
+    this.model.traverse((o) => {
+      if ((o as Mesh).isMesh) o.castShadow = cast;
+    });
   }
 
   dispose(): void {

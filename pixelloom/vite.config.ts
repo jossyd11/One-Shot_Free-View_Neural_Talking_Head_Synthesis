@@ -18,7 +18,9 @@ export default defineConfig({
         // Separate long-lived vendor chunks so app updates don't bust the 3D/ML caches.
         manualChunks: {
           three: ['three'],
-          vrm: ['@pixiv/three-vrm', 'three/examples/jsm/loaders/GLTFLoader.js'],
+          // GLTFLoader is separate from three-vrm so the PIXPAKO page doesn't download VRM code.
+          gltf: ['three/examples/jsm/loaders/GLTFLoader.js', 'three/examples/jsm/libs/meshopt_decoder.module.js'],
+          vrm: ['@pixiv/three-vrm'],
           mediapipe: ['@mediapipe/tasks-vision'],
         },
       },

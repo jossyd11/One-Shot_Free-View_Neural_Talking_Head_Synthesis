@@ -11,14 +11,17 @@ import { COMMAND_HELP } from './core/commands';
 import { mergeControls, noControls } from './core/controls';
 import { Game, HERO_ID, STEP, type DeathCause, type GameEvent } from './core/Game';
 import { LEVELS, levelById, levelIndex } from './core/levels';
+import { GamepadInput, type PadAction } from './input/gamepad';
 import { GestureRecognizer, bindTouch, type GestureName } from './input/gestures';
 import { KeyboardInput } from './input/keyboard';
 import { MotionControl, type CameraState } from './input/MotionControl';
 import type { MotionStatus } from './input/motion';
+import { adviceFor } from './input/setupCheck';
 import { formatTime, isBetterRun, PrefStore } from './prefs';
 import { GameView } from './render/GameView';
+import { AdaptiveQuality, initialTier, readDeviceHints, TIERS, useLiteCharacter, type Tier } from './render/quality';
 
-type Mode = 'keys' | 'touch' | 'camera';
+type Mode = 'keys' | 'touch' | 'camera' | 'pad';
 type Phase = 'loading' | 'menu' | 'playing' | 'paused' | 'done';
 
 const params = new URLSearchParams(location.search);
@@ -30,6 +33,7 @@ sfx.enabled = prefs.value.sound;
 const stage = $<HTMLElement>('#pp-stage');
 const view = new GameView($<HTMLCanvasElement>('#pp-canvas'), $('#pp-labels'));
 const keyboard = new KeyboardInput();
+const gamepad = new GamepadInput();
 const gestures = new GestureRecognizer(() => stage.clientWidth);
 bindTouch(stage, gestures);
 const isCoarse = matchMedia('(pointer: coarse)').matches;
@@ -58,6 +62,7 @@ const camBox = $<HTMLElement>('#pp-cam');
 const motion = new MotionControl($<HTMLVideoElement>('#pp-video'), $<HTMLCanvasElement>('#pp-skel'), onCamState);
 motion.classifier.setProfile(prefs.value.profile);
 motion.classifier.mirror = prefs.value.mirror;
+motion.classifier.sensitivity = prefs.value.sensitivity;
 camBox.classList.toggle('mirror', prefs.value.mirror);
 
 const CAM_STATUS: Record<MotionStatus, string> = {
@@ -109,6 +114,15 @@ mirrorBox.addEventListener('change', () => {
   prefs.set('mirror', mirrorBox.checked);
   motion.classifier.mirror = mirrorBox.checked;
   camBox.classList.toggle('mirror', mirrorBox.checked);
+});
+const sens = $<HTMLInputElement>('#cam-sens');
+sens.value = String(prefs.value.sensitivity);
+$('#out-sens').textContent = prefs.value.sensitivity.toFixed(2);
+sens.addEventListener('input', () => {
+  const v = Number(sens.value);
+  prefs.set('sensitivity', v);
+  motion.classifier.sensitivity = v;
+  $('#out-sens').textContent = v.toFixed(2);
 });
 $('#btn-recal').addEventListener('click', () => {
   motion.classifier.recalibrate();
@@ -205,8 +219,13 @@ guideBox.addEventListener('change', () => {
   syncGuide();
 });
 let gesturesSeen = 0;
+const portraitPhone = matchMedia('(orientation: portrait) and (pointer: coarse)');
+portraitPhone.addEventListener?.('change', () => syncGuide());
 function syncGuide(): void {
-  $('#touch-guide').hidden = !(mode === 'touch' && prefs.value.touchGuide && phase === 'playing' && gesturesSeen < 4);
+  // Upright phones have a dedicated thumb pad under the game, so its labels stay; elsewhere the
+  // guide fades out after a few gestures.
+  const fresh = gesturesSeen < 4 || portraitPhone.matches;
+  $('#touch-guide').hidden = !(mode === 'touch' && prefs.value.touchGuide && phase === 'playing' && fresh);
 }
 
 const GESTURE_TEXT: Record<GestureName, string> = {
@@ -257,6 +276,14 @@ const HOWTO: Record<Mode, () => string[][]> = {
     ['Swipe ↓ and hold', 'block'],
     ['Two-finger tap', 'dance'],
   ],
+  pad: () => [
+    ['Left stick / D-pad', 'walk · full tilt or X / RT to run'],
+    ['A (✕)', 'jump · hold for higher'],
+    ['Down, then A', 'power jump'],
+    ['B (○)', 'kick · or land on monsters'],
+    ['RB / LB', 'block'],
+    ['Y (△)', 'dance · Start pauses'],
+  ],
   camera: () =>
     prefs.value.profile === 'stand'
       ? [
@@ -289,7 +316,8 @@ function setMode(m: Mode): void {
   syncGuide();
 }
 function updateInputChip(): void {
-  $('#chip-input-text').textContent = motion.running ? 'Body + keys' : mode === 'touch' ? 'Touch' : 'Keyboard';
+  const base = mode === 'touch' ? 'Touch' : mode === 'pad' ? 'Controller' : 'Keyboard';
+  $('#chip-input-text').textContent = motion.running ? (mode === 'camera' ? 'Body' : `Body + ${base}`) : mode === 'camera' ? 'Keyboard' : base;
 }
 document.querySelectorAll<HTMLButtonElement>('.pp-mode').forEach((b) =>
   b.addEventListener('click', () => {
@@ -432,6 +460,7 @@ const hud = {
   camStatus: $('#cam-status'),
   camMoves: $('#cam-moves'),
   lean: $<HTMLElement>('#cam-lean'),
+  camStats: $('#cam-stats'),
 };
 let partyKey = '';
 let lastSlot = -1;
@@ -477,6 +506,12 @@ function updateHud(): void {
   if (motion.running) {
     hud.camStatus.textContent = r ? (r.status === 'ready' && r.moves.length ? r.moves.join(' · ') : CAM_STATUS[r.status]) : 'Step into view';
     hud.camStatus.className = `pp-cam-status ${r?.status === 'ready' ? 'ok' : ''}`;
+    if (r?.hint === 'low-light' && !r.moves.length) {
+      hud.camStatus.textContent = 'Low light: face a lamp or window';
+      hud.camStatus.className = 'pp-cam-status warn';
+    }
+    const st = motion.stats;
+    hud.camStats.textContent = st.backend ? `${st.backend} · ${st.fps} fps · ${Math.round(st.latency)} ms` : '';
     const o = Math.max(-1.5, Math.min(1.5, r?.offset ?? 0));
     hud.lean.style.left = `${50 + (o / 1.5) * 50}%`;
   }
@@ -494,30 +529,40 @@ function handle(events: readonly GameEvent[]): void {
     switch (e.type) {
       case 'jump':
         if (e.who === HERO_ID) sfx.play(e.power > 0 ? 'power' : 'jump');
+        if (e.who === HERO_ID && e.power > 0) gamepad.rumble(0.25 + e.power * 0.04, 120);
         break;
       case 'land':
-        if (e.who === HERO_ID && e.hard) sfx.play('land');
+        if (e.who === HERO_ID && e.hard) {
+          sfx.play('land');
+          gamepad.rumble(0.3, 60);
+        }
         break;
       case 'kick':
         sfx.play('kick');
         break;
       case 'monster-down':
         sfx.play('stomp');
+        if (e.by === HERO_ID) gamepad.rumble(0.5, 90);
         if (e.by !== HERO_ID) pushFeed(`${e.by} stomped a ${e.kind === 'eye' ? 'flying eye' : e.kind}!`);
         break;
       case 'blocked':
         sfx.play('block');
         break;
       case 'die':
-        if (e.who === HERO_ID) sfx.play('die');
-        else pushFeed(`${e.who} ${CAUSE[e.cause]}`);
+        if (e.who === HERO_ID) {
+          sfx.play('die');
+          gamepad.rumble(0.9, 280);
+        } else pushFeed(`${e.who} ${CAUSE[e.cause]}`);
         break;
       case 'checkpoint':
         sfx.play('checkpoint');
         break;
       case 'win':
         sfx.play('win');
-        if (e.who === HERO_ID) doneTimer = 1.8;
+        if (e.who === HERO_ID) {
+          doneTimer = 1.8;
+          gamepad.rumble(0.6, 400);
+        }
         else pushFeed(`${e.who} made it in ${e.jumps} jumps!`);
         break;
       case 'join':
@@ -577,6 +622,7 @@ document.addEventListener('keydown', (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
   sfx.unlock();
   if (mode !== 'keys' && !e.repeat && ['ArrowLeft', 'ArrowRight', 'Space', 'KeyA', 'KeyD', 'KeyW'].includes(e.code)) setMode('keys');
+  if (!checkBox.hidden && e.code === 'Escape') return closeCheck();
   switch (e.code) {
     case 'Escape':
     case 'KeyP':
@@ -608,7 +654,175 @@ stage.addEventListener('pointerdown', (e) => {
   // Clicking the game takes keyboard focus away from the panel's text fields.
   if (!(e.target as HTMLElement).closest('button, input, a')) stage.focus({ preventScroll: true });
 });
-document.addEventListener('visibilitychange', () => document.hidden && phase === 'playing' && setPhase('paused'));
+document.addEventListener('visibilitychange', () => {
+  // Hidden tab: pause the game and stop running the pose model (saves battery on phones).
+  motion.setPaused(document.hidden);
+  if (document.hidden && phase === 'playing') setPhase('paused');
+});
+
+// ---- Graphics quality ----------------------------------------------------------------------
+
+const hints = readDeviceHints();
+const startTier = initialTier(hints);
+const adaptive = new AdaptiveQuality(startTier);
+const FIXED: Record<'low' | 'medium' | 'high', Tier> = { low: 0, medium: 1, high: 2 };
+function applyQuality(t: Tier): void {
+  view.setQuality(t);
+  const auto = prefs.value.graphics === 'auto';
+  $('#graphics-note').textContent = auto
+    ? `Auto: now ${TIERS[t].label.toLowerCase()}. Lowers detail by itself if the game slows down.`
+    : `${TIERS[t].label}${t === 2 && hints.coarse ? ': may run hot on phones' : ''}.`;
+}
+function syncGraphics(): void {
+  document.querySelectorAll<HTMLButtonElement>('#seg-graphics button').forEach((b) => b.classList.toggle('active', b.dataset.value === prefs.value.graphics));
+  const g = prefs.value.graphics;
+  applyQuality(g === 'auto' ? adaptive.tier : FIXED[g]);
+}
+document.querySelectorAll<HTMLButtonElement>('#seg-graphics button').forEach((b) =>
+  b.addEventListener('click', () => {
+    prefs.set('graphics', b.dataset.value as typeof prefs.value.graphics);
+    syncGraphics();
+  }),
+);
+syncGraphics();
+
+// ---- Game controllers -----------------------------------------------------------------------
+
+let padNames = '';
+function syncPads(): void {
+  const names = gamepad.connected.join('|');
+  if (names === padNames) return;
+  const added = gamepad.connected.length > (padNames ? padNames.split('|').length : 0);
+  padNames = names;
+  const n = gamepad.connected.length;
+  const st = $('#st-pad');
+  st.className = `status ${n ? 'on' : ''}`;
+  st.textContent = n ? (n > 1 ? `${n} on` : 'on') : 'none';
+  const short = (id: string): string => id.replace(/\s*\(.*$/, '').trim() || 'Controller';
+  $('#pad-name').textContent = n ? short(gamepad.connected[0]!) : 'Xbox / PS / Switch';
+  $('#pad-note').textContent = n
+    ? `Connected: ${gamepad.connected.map(short).join(', ')}.`
+    : 'Connect an Xbox, PlayStation or Switch Pro controller (USB or Bluetooth) and press any button.';
+  if (added) {
+    toast(`${short(gamepad.connected.at(-1)!)} connected`, 'ok');
+    setMode('pad');
+  } else if (!n && mode === 'pad') setMode(isCoarse ? 'touch' : 'keys');
+}
+addEventListener('gamepadconnected', () => syncPads());
+addEventListener('gamepaddisconnected', () => syncPads());
+
+/** Menu navigation with a controller: A confirms, B goes back, Start pauses, D-pad picks a level. */
+function onPadAction(a: PadAction): void {
+  sfx.unlock();
+  if (mode !== 'pad' && gamepad.connected.length) setMode('pad');
+  if (motion.check || !$('#ov-check').hidden) {
+    if (a === 'back') closeCheck();
+    else if (a === 'confirm' && !$('#check-actions').hidden) closeCheck();
+    return;
+  }
+  switch (phase) {
+    case 'menu':
+      if (a === 'confirm' || a === 'pause') play();
+      else if (a === 'left' || a === 'right') {
+        const unlocked = LEVELS.slice(0, prefs.value.unlocked + 1);
+        const i = unlocked.findIndex((l) => l.id === game.level.id);
+        const next = unlocked[(i + (a === 'right' ? 1 : unlocked.length - 1)) % unlocked.length]!;
+        loadLevel(next.id);
+        renderLevels();
+      }
+      break;
+    case 'playing':
+      if (a === 'pause') setPhase('paused');
+      else if (a === 'checkpoint') game.respawnHero();
+      break;
+    case 'paused':
+      if (a === 'confirm' || a === 'pause') setPhase('playing');
+      else if (a === 'back') toMenu();
+      break;
+    case 'done':
+      if (a === 'confirm') $<HTMLButtonElement>('#btn-next').click();
+      else if (a === 'back') toMenu();
+      break;
+    default:
+      break;
+  }
+}
+
+// ---- Check my moves (camera setup check) ------------------------------------------------------
+
+const checkBox = $('#ov-check');
+let checkRendered = '';
+let phaseBeforeCheck: Phase = 'menu';
+function openCheck(): void {
+  if (!motion.running) {
+    toast('Turn on the camera first.', 'error');
+    return;
+  }
+  // The game waits (and no menu covers the camera view) while the player checks their moves.
+  if (checkBox.hidden) phaseBeforeCheck = phase === 'playing' ? 'paused' : phase;
+  phase = 'paused';
+  show(null);
+  stage.classList.remove('playing');
+  motion.startCheck();
+  checkRendered = '';
+  checkBox.hidden = false;
+  $('#check-results').hidden = true;
+  $('#check-actions').hidden = true;
+  $('#btn-check-cancel').hidden = false;
+  document.body.classList.remove('panel-open');
+}
+function closeCheck(): void {
+  motion.cancelCheck();
+  checkBox.hidden = true;
+  setPhase(phaseBeforeCheck);
+}
+function renderCheck(): void {
+  if (checkBox.hidden) return;
+  const st = motion.checkState;
+  const steps = motion.check?.steps ?? (st?.results.map((r) => r.step) ?? []);
+  if (motion.check && st) {
+    const step = st.step;
+    $('#check-step').textContent = step ? `· ${Math.min(st.index + 1, steps.length)} of ${steps.length}` : '';
+    $('#check-prompt').textContent = step ? step.prompt : 'Done';
+    const total = step?.seconds ?? 1;
+    $<HTMLElement>('#check-bar').style.width = `${Math.round((1 - st.left / total) * 100)}%`;
+    const dots = steps.map((_, i) => (i < st.results.length ? (st.results[i]!.passed ? 'ok' : 'bad') : i === st.index ? 'now' : '')).join(',');
+    if (dots !== checkRendered) {
+      checkRendered = dots;
+      $('#check-dots').innerHTML = dots.split(',').map((c) => `<i class="${c}"></i>`).join('');
+    }
+    return;
+  }
+  // Finished: show results once.
+  const rec = motion.lastRecording;
+  if (!rec || $('#check-results').hidden === false) return;
+  const results = st?.results ?? [];
+  const passed = results.filter((r) => r.passed).length;
+  $('#check-prompt').textContent = passed === results.length ? 'All moves work!' : `${passed} of ${results.length} moves work`;
+  $('#check-step').textContent = '';
+  $<HTMLElement>('#check-bar').style.width = '100%';
+  const tips = adviceFor(results);
+  $('#check-results').innerHTML =
+    results.map((r) => `<div class="${r.passed ? 'ok' : 'bad'}">${r.passed ? '✓' : '✗'} ${escapeHtml(r.step.prompt)}</div>`).join('') +
+    (tips.length ? `<ul>${tips.map((t) => `<li>${escapeHtml(t)}</li>`).join('')}</ul>` : '');
+  $('#check-results').hidden = false;
+  $('#check-actions').hidden = false;
+  $('#btn-check-cancel').hidden = true;
+}
+$('#btn-check').addEventListener('click', openCheck);
+$('#btn-check-cancel').addEventListener('click', closeCheck);
+$('#btn-check-done').addEventListener('click', closeCheck);
+$('#btn-check-again').addEventListener('click', openCheck);
+$('#btn-check-save').addEventListener('click', () => {
+  const rec = motion.lastRecording;
+  if (!rec) return;
+  const blob = new Blob([JSON.stringify(rec)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `pixpako-moves-${rec.profile}-${rec.createdAt.slice(0, 19).replace(/[:T]/g, '-')}.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
 
 // ---- Loop -----------------------------------------------------------------------------------
 
@@ -634,7 +848,16 @@ function frame(now: number): void {
     sample(scratch);
     mergeControls(controls, scratch);
   }
+  Object.assign(scratch, noControls());
+  const padActions = gamepad.sample(scratch);
+  mergeControls(controls, scratch);
+  syncPads();
+  for (const a of padActions) onPadAction(a);
   showGesture();
+  if (prefs.value.graphics === 'auto') {
+    const t = adaptive.sample(dt * 1000);
+    if (t !== null) applyQuality(t);
+  }
 
   // The world keeps running behind the results card (chat racers, the victory dance).
   const running = phase === 'playing' || phase === 'done';
@@ -653,8 +876,10 @@ function frame(now: number): void {
     if (e.type === 'tick' && running && game.level.movers.length && prefs.value.chatPlay && game.racers.size) sfx.play('tick');
   }
   if (doneTimer > 0 && (doneTimer -= dt) <= 0 && phase === 'playing') finish(game.runTime, game.hero.deaths, game.hero.jumps);
-  view.frame(game, events, dt, prefs.value.chatPlay);
+  // The in-world command board only shows once chat play is actually in use.
+  view.frame(game, events, dt, prefs.value.chatPlay && (twitch?.state === 'connected' || game.racers.size > 0));
   updateHud();
+  renderCheck();
   requestAnimationFrame(frame);
 }
 
@@ -673,7 +898,7 @@ renderLevels();
 requestAnimationFrame(frame);
 
 view
-  .load((f) => {
+  .load(useLiteCharacter(hints, startTier), (f) => {
     $<HTMLElement>('#pp-loading-bar').style.width = `${Math.round(f * 100)}%`;
   })
   .then(() => {

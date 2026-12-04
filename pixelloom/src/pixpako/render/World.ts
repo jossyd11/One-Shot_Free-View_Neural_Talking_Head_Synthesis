@@ -23,6 +23,7 @@ import {
   type Scene,
 } from 'three';
 import { COMMAND_HELP } from '../core/commands';
+import type { TierSettings } from './quality';
 import type { Box, LevelDef } from '../core/types';
 
 export interface Palette {
@@ -280,6 +281,18 @@ export class World {
     g.font = '500 36px Inter, sans-serif';
     COMMAND_HELP.forEach((line, i) => g.fillText(line, 48, 170 + i * 66));
     tex.needsUpdate = true;
+  }
+
+  /** Shadow resolution and snow density for the current quality tier. */
+  setQuality(q: TierSettings): void {
+    const shadow = this.sun.shadow;
+    if (shadow.mapSize.x !== q.shadowMapSize) {
+      shadow.mapSize.set(q.shadowMapSize, q.shadowMapSize);
+      shadow.map?.dispose();
+      shadow.map = null as never;
+    }
+    this.sun.castShadow = q.shadows;
+    if (this.snow && this.snowVel) this.snow.geometry.setDrawRange(0, Math.round(this.snowVel.length * q.snow));
   }
 
   setBoardVisible(on: boolean): void {

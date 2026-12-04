@@ -179,7 +179,8 @@ describe('camera body control', () => {
     expect(r.controls.jump).toBe(true);
     for (let k = 6; k < 14; k++) r = m.update(person(), t + k / 30);
     expect(r.controls.jump).toBe(false);
-    for (let k = 14; k < 22; k++) r = m.update(person({ lift: -0.08 }), t + k / 30);
+    // A squat has to be held briefly (the dip before a jump is not a squat).
+    for (let k = 14; k < 32; k++) r = m.update(person({ lift: -0.08 }), t + k / 30);
     expect(r.controls).toMatchObject({ crouch: true, jump: false, kick: false });
   });
 
@@ -189,6 +190,8 @@ describe('camera body control', () => {
     for (let k = 1; k < 4 && !knee.controls.kick; k++) Object.assign(knee, m.update(person({ knee: true }), t + k / 30));
     expect(knee.controls.kick).toBe(true);
     expect(m.update(person({ knee: true }), t + 0.2).controls.kick).toBe(false);
+    // Kicks re-arm once the leg is back down.
+    for (let k = 0; k < 10; k++) m.update(person(), t + 0.4 + k / 30);
     let r = m.update(person({ wrists: 'punch' }), t + 1);
     for (let k = 1; k < 4 && !r.controls.kick; k++) r = m.update(person({ wrists: 'punch' }), t + 1 + k / 30);
     expect(r.moves).toContain('Punch');

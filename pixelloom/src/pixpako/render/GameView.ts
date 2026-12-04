@@ -7,11 +7,14 @@ import type { LevelDef } from '../core/types';
 import { Effects } from './Effects';
 import { MonsterSprites } from './MonsterSprites';
 import { loadPako, PakoActor, SKIN_TINTS, type PakoAsset } from './PakoModel';
+import { TIERS, type Tier } from './quality';
 import { PALETTES, World } from './World';
 
 interface RacerView {
   actor: PakoActor;
   label: HTMLElement;
+  /** Animation time not yet applied (racers off screen or beyond the full-rate budget update less often). */
+  pending: number;
 }
 
 const tmp = new Vector3();
@@ -34,6 +37,9 @@ export class GameView {
   private shake = 0;
   private deathSpin = 0;
   private theme: 'light' | 'dark' = 'light';
+  private tier: Tier = 2;
+  private bounds = { minX: 0, maxX: 0 };
+  private frameNo = 0;
 
   constructor(
     private readonly canvas: HTMLCanvasElement,
@@ -50,9 +56,9 @@ export class GameView {
     this.monsters = new MonsterSprites(this.scene);
   }
 
-  /** Loads the PIXPAKO character and the monster sprites. */
-  async load(onProgress?: (f: number) => void): Promise<void> {
-    const [asset] = await Promise.all([loadPako(onProgress), this.monsters.load()]);
+  /** Loads the PIXPAKO character (the lighter file on phones) and the monster sprites. */
+  async load(lite: boolean, onProgress?: (f: number) => void): Promise<void> {
+    const [asset] = await Promise.all([loadPako(lite, onProgress), this.monsters.load()]);
     this.asset = asset;
     this.hero = new PakoActor(asset, HERO.h + 0.1);
     this.scene.add(this.hero.root);
@@ -61,6 +67,27 @@ export class GameView {
 
   get loaded(): boolean {
     return this.asset !== null;
+  }
+
+  /** Applies a quality tier (pixel ratio, shadows, snow, racer detail). Safe to call any time. */
+  setQuality(tier: Tier): void {
+    this.tier = tier;
+    const q = TIERS[tier];
+    this.renderer.setPixelRatio(Math.min(q.pixelRatio, window.devicePixelRatio || 1));
+    this.resize();
+    const hadShadows = this.renderer.shadowMap.enabled;
+    this.renderer.shadowMap.enabled = q.shadows;
+    this.world.setQuality(q);
+    for (const v of this.racers.values()) v.actor.setShadow(q.racerShadows);
+    // Shader programs depend on whether shadows are on.
+    if (hadShadows !== q.shadows) this.scene.traverse((o) => {
+      const m = (o as { material?: { needsUpdate: boolean } | { needsUpdate: boolean }[] }).material;
+      for (const mat of Array.isArray(m) ? m : m ? [m] : []) mat.needsUpdate = true;
+    });
+  }
+
+  get quality(): Tier {
+    return this.tier;
   }
 
   setTheme(theme: 'light' | 'dark'): void {
@@ -76,6 +103,9 @@ export class GameView {
     this.world.setTheme(this.theme);
     this.monsters.setMonsters(game.monsters);
     for (const name of [...this.racers.keys()]) this.removeRacer(name);
+    const xs = game.level.solids.map((s) => s.x + s.w / 2);
+    this.bounds = { minX: Math.min(...xs) + 4, maxX: Math.max(...xs) - 4 };
+    this.world.setQuality(TIERS[this.tier]);
     const f = game.focus();
     this.camX = f.x;
     this.camY = f.y + 2;
@@ -90,8 +120,9 @@ export class GameView {
     const h = this.canvas.clientHeight || 1;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
-    // Portrait phones: pull back so there's room to see ahead.
-    this.camera.fov = w / h < 1 ? 50 : 36;
+    // Narrow views (phones upright): a wider angle from closer keeps PIXPAKO big enough while
+    // still showing ~4.5 m either side.
+    this.camera.fov = w / h < 1 ? 44 : 36;
     this.camera.updateProjectionMatrix();
   }
 
@@ -187,20 +218,34 @@ export class GameView {
     }
 
     // Chat racers.
+    this.frameNo++;
+    let animated = 0;
+    const dist = this.camDistance();
+    const viewHalf = Math.tan((this.camera.fov * Math.PI) / 360) * dist * Math.max(1, this.camera.aspect);
     for (const [name, r] of game.racers) {
       let v = this.racers.get(name);
       if (!v) {
         const actor = new PakoActor(this.asset, RACER.h + 0.08, SKIN_TINTS[r.skin % SKIN_TINTS.length]);
+        actor.setShadow(TIERS[this.tier].racerShadows);
         this.scene.add(actor.root);
-        v = { actor, label: this.makeLabel(name, 'is-racer') };
+        v = { actor, label: this.makeLabel(name, 'is-racer'), pending: 0 };
         this.racers.set(name, v);
       }
       const b = r.body;
       v.actor.root.position.set(b.x, b.y, -0.55);
+      // Off screen: skip skinning work entirely. Beyond the per-tier budget: animate at half rate.
+      const onScreen = Math.abs(b.x - this.camX) < viewHalf + 2 && Math.abs(b.y - this.camY) < viewHalf;
+      v.actor.root.visible = onScreen;
+      v.label.classList.toggle('won', r.won);
+      v.pending += dt;
+      if (!onScreen) continue;
       v.actor.play(b.grounded ? 'idle' : b.vy > 0 ? 'jump' : 'fall');
       v.actor.face(r.facing, dt);
-      v.actor.update(dt);
-      v.label.classList.toggle('won', r.won);
+      const fullRate = animated++ < TIERS[this.tier].fullRateRacers;
+      if (fullRate || this.frameNo % 2 === 0) {
+        v.actor.update(Math.min(v.pending, 0.25));
+        v.pending = 0;
+      }
     }
     for (const name of [...this.racers.keys()]) if (!game.racers.has(name)) this.removeRacer(name);
 
@@ -210,10 +255,7 @@ export class GameView {
     // Camera: follow with a little look-ahead, clamped to the level.
     const f = game.focus();
     const ahead = game.heroActive ? h.facing * 1.6 + h.body.vx * 0.25 : 2;
-    const xs = this.level.solids.map((s) => s.x + s.w / 2);
-    const minX = Math.min(...xs) + 4;
-    const maxX = Math.max(...xs) - 4;
-    const tx = Math.min(maxX, Math.max(minX, f.x + ahead));
+    const tx = Math.min(this.bounds.maxX, Math.max(this.bounds.minX, f.x + ahead));
     const ty = f.y + 2;
     const k = 1 - Math.exp(-dt * 4);
     this.camX += (tx - this.camX) * k;
@@ -221,14 +263,17 @@ export class GameView {
     this.shake = Math.max(0, this.shake - dt);
     const sx = (Math.random() - 0.5) * this.shake * 0.8;
     const sy = (Math.random() - 0.5) * this.shake * 0.8;
-    const dist = this.camera.aspect < 1 ? 19 : 16;
-    this.camera.position.set(this.camX + sx, this.camY + 1.6 + sy, dist);
+    this.camera.position.set(this.camX + sx, this.camY + 1.6 + sy, this.camDistance());
     this.camera.lookAt(this.camX, this.camY - 0.2, 0);
 
     this.world.update(dt, game.moverBoxes, game.checkpoint, this.camX, this.camY);
     this.effects.update(dt);
     this.renderer.render(this.scene, this.camera);
     this.placeLabels(game);
+  }
+
+  private camDistance(): number {
+    return this.camera.aspect < 1 ? 15 : 16;
   }
 
   /** Name tags above heads, projected to screen space (crisp HTML text). */

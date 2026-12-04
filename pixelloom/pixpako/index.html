@@ -37,6 +37,7 @@
       <symbol id="i-key" viewBox="0 0 24 24"><path d="M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm2 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z"/></symbol>
       <symbol id="i-touch" viewBox="0 0 24 24"><path d="M9 2a4 4 0 0 1 4 4h-2a2 2 0 1 0-4 0H5a4 4 0 0 1 4-4zm0 5a1.5 1.5 0 0 1 1.5 1.5V13l1-.1a1.5 1.5 0 0 1 1.5-1.3h.5a1.5 1.5 0 0 1 1.4 1l.1.3a1.5 1.5 0 0 1 2.3.7l.2.6a1.5 1.5 0 0 1 2 1.4V18a5 5 0 0 1-5 5h-2.6a5 5 0 0 1-4-2l-3.6-4.8a1.5 1.5 0 0 1 2.1-2.1l1.1.9V8.5A1.5 1.5 0 0 1 9 7z"/></symbol>
       <symbol id="i-chat" viewBox="0 0 24 24"><path d="M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H9l-5 4v-4H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z"/></symbol>
+      <symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 0 10c-1.6 0-2.4-.8-3.2-1.7h-3.6C9.4 16.2 8.6 17 7 17A5 5 0 0 1 7 7zm1 2.5v1.7H6.3v1.6H8v1.7h1.6v-1.7h1.7v-1.6H9.6V9.5zm7.2 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></symbol>
       <symbol id="i-clean" viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zm10 0h6v6h-2V6h-4zM4 14h2v4h4v2H4zm14 0h2v6h-6v-2h4z"/></symbol>
     </svg>
 
@@ -101,6 +102,7 @@
             <video id="pp-video" muted playsinline></video>
             <canvas id="pp-skel" width="320" height="240"></canvas>
             <div class="pp-lean" aria-hidden="true"><i id="cam-lean"></i></div>
+            <div class="pp-cam-stats mono" id="cam-stats"></div>
             <div class="pp-cam-status" id="cam-status">Starting camera…</div>
             <div class="pp-moves" id="cam-moves"></div>
           </div>
@@ -124,6 +126,7 @@
                 <button class="pp-mode" type="button" data-mode="keys"><svg><use href="#i-key"/></svg><b>Keyboard</b><span>Arrows / WASD</span></button>
                 <button class="pp-mode" type="button" data-mode="touch"><svg><use href="#i-touch"/></svg><b>Touch</b><span>Swipes &amp; taps</span></button>
                 <button class="pp-mode" type="button" data-mode="camera"><svg><use href="#i-cam"/></svg><b>Camera</b><span>Move your body</span></button>
+                <button class="pp-mode" type="button" data-mode="pad"><svg><use href="#i-pad"/></svg><b>Controller</b><span id="pad-name">Xbox / PS / Switch</span></button>
               </div>
               <div class="pp-howto" id="howto"></div>
               <button class="btn primary xl pp-play" id="btn-play" type="button"><svg><use href="#i-play"/></svg>Play</button>
@@ -137,6 +140,22 @@
               <button class="btn primary xl wide" id="btn-resume" type="button"><svg><use href="#i-play"/></svg>Resume</button>
               <button class="btn wide" id="btn-restart" type="button">Restart level</button>
               <button class="btn wide" id="btn-levels" type="button">Levels</button>
+            </div>
+          </div>
+
+          <div class="pp-check" id="ov-check" hidden aria-live="polite">
+            <div class="pp-card pp-check-card">
+              <span class="pp-kicker">Check my moves <span id="check-step"></span></span>
+              <h2 class="pp-h" id="check-prompt">Get ready</h2>
+              <div class="pp-check-bar"><i id="check-bar"></i></div>
+              <div class="pp-check-dots" id="check-dots"></div>
+              <div class="pp-check-results" id="check-results" hidden></div>
+              <div class="pp-check-actions" id="check-actions" hidden>
+                <button class="btn primary" id="btn-check-done" type="button">Done</button>
+                <button class="btn" id="btn-check-again" type="button">Try again</button>
+                <button class="btn" id="btn-check-save" type="button" title="Saves the tracked points (no video) for tuning the move detection">Save recording</button>
+              </div>
+              <button class="btn ghost" id="btn-check-cancel" type="button">Cancel</button>
             </div>
           </div>
 
@@ -173,8 +192,33 @@
             </div>
             <p class="note" id="profile-note"></p>
             <label class="row"><span>Mirror (selfie view)</span><span class="switch"><input type="checkbox" id="cam-mirror" /><i></i></span></label>
-            <button class="btn wide" id="btn-recal" type="button">Recalibrate: stand still in your spot</button>
+            <label class="row stack"><span>Sensitivity <output id="out-sens" class="mono">1.0</output></span><input type="range" id="cam-sens" min="0.6" max="1.6" step="0.05" /></label>
+            <div class="inline-stack">
+              <button class="btn wide primary" id="btn-check" type="button">Check my moves (40 s)</button>
+              <button class="btn wide" id="btn-recal" type="button">Recalibrate: stand still in your spot</button>
+            </div>
             <p class="note">The video stays on this device. Pose tracking (MediaPipe, ~6 MB) downloads the first time.</p>
+
+            <h2>Game controller <span class="status" id="st-pad">none</span></h2>
+            <p class="note" id="pad-note">Connect an Xbox, PlayStation or Switch Pro controller (USB or Bluetooth) and press any button.</p>
+            <div class="pp-keys">
+              <span>Left stick / D-pad</span><span>Walk (push fully, or hold X / RT, to run)</span>
+              <span>A <small class="muted">(✕)</small></span><span>Jump (hold for higher)</span>
+              <span>Down, then A</span><span>Power jump</span>
+              <span>B <small class="muted">(○)</small></span><span>Kick</span>
+              <span>RB / LB</span><span>Block</span>
+              <span>Y <small class="muted">(△)</small></span><span>Dance</span>
+              <span>Start / Back</span><span>Pause / back to checkpoint</span>
+            </div>
+
+            <h2>Graphics</h2>
+            <div class="seg cols-4" id="seg-graphics" aria-label="Graphics quality">
+              <button type="button" data-value="auto">Auto</button>
+              <button type="button" data-value="low">Low</button>
+              <button type="button" data-value="medium">Medium</button>
+              <button type="button" data-value="high">High</button>
+            </div>
+            <p class="note" id="graphics-note"></p>
 
             <h2>Touch &amp; keyboard</h2>
             <label class="row"><span>Show the touch guide</span><span class="switch"><input type="checkbox" id="touch-guide-on" /><i></i></span></label>

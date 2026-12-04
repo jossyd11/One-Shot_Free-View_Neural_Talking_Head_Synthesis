@@ -24,6 +24,10 @@ export interface PakoPrefs {
   best: Record<string, BestRun>;
   /** Touch: show the zone guide over the game. */
   touchGuide: boolean;
+  /** Camera move sensitivity, 0.6 (big moves) .. 1.6 (small moves). */
+  sensitivity: number;
+  /** Graphics quality: automatic, or fixed. */
+  graphics: 'auto' | 'low' | 'medium' | 'high';
 }
 
 export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
@@ -38,6 +42,8 @@ export const PREF_DEFAULTS: Readonly<PakoPrefs> = Object.freeze({
   unlocked: 0,
   best: {},
   touchGuide: true,
+  sensitivity: 1,
+  graphics: 'auto',
 });
 
 const KEY = 'pixpako.prefs.v1';
@@ -53,6 +59,8 @@ export function parsePrefs(raw: unknown): PakoPrefs {
   if (r.profile === 'stand' || r.profile === 'seat') p.profile = r.profile;
   if (typeof r.maxPlayers === 'number' && Number.isFinite(r.maxPlayers)) p.maxPlayers = clamp(Math.round(r.maxPlayers), 1, 50);
   if (typeof r.rejoinCooldown === 'number' && Number.isFinite(r.rejoinCooldown)) p.rejoinCooldown = clamp(r.rejoinCooldown, 0, 120);
+  if (typeof r.sensitivity === 'number' && Number.isFinite(r.sensitivity)) p.sensitivity = clamp(r.sensitivity, 0.6, 1.6);
+  if (r.graphics === 'auto' || r.graphics === 'low' || r.graphics === 'medium' || r.graphics === 'high') p.graphics = r.graphics;
   if (typeof r.unlocked === 'number' && Number.isFinite(r.unlocked)) p.unlocked = clamp(Math.floor(r.unlocked), 0, LEVELS.length - 1);
   if (r.best && typeof r.best === 'object') {
     for (const [id, v] of Object.entries(r.best as Record<string, unknown>)) {

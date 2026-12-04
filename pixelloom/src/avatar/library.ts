@@ -35,11 +35,11 @@ export const PRESETS: readonly AvatarEntry[] = Object.freeze([
     persona: 'Pizzarophuges',
   },
   {
-    // From Google Drive (pixpako.glb, 38 MB) with textures cut to 2048 px WebP. Also the PIXPAKO game hero.
+    // From Google Drive (pixpako.glb, 38 MB): 2048 px WebP textures, meshopt geometry/animation. Also the PIXPAKO game hero.
     id: 'bundled:pixpako',
     label: 'PIXPAKO',
-    source: '/avatars/pixpako-v1.glb',
-    note: 'Bundled · 5 MB · body & fingers',
+    source: '/avatars/pixpako-v2.glb',
+    note: 'Bundled · 2 MB · body & fingers',
     removable: false,
     persona: 'Pako',
   },
