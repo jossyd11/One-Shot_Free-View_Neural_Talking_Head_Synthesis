@@ -12,6 +12,7 @@ import {
   type Episode,
   type Origin,
   type Pose,
+  type Season,
   type PropId,
   type SeriesId,
   type SeriesItem,
@@ -158,13 +159,71 @@ export const itemMaterial = (x: SeriesItem): Material => ({
   item: x,
 });
 
+/** Story-shaped series: one episode (or trailer) per post, six beats. */
+export const isEpisodic = (series: SeriesId): boolean => series === 'story' || series === 'trailer';
+
+const lineBeat = (e: Episode): Beat => {
+  const b = [e.hook, e.complication, e.turn, e.setup, e.choice].find((x) => x.line) ?? e.hook;
+  return { ...b, set: b.set ?? e.set };
+};
+
+/**
+ * A season trailer as a six-beat episode: title card, tagline, three moments from the season (never
+ * the finale's ending), and the season question.
+ */
+export function trailerEpisode(season: Season): Episode {
+  const eps = EPISODES.filter((e) => e.season === season.n);
+  const first = eps[0]!;
+  const mid = eps[Math.floor(eps.length / 2)] ?? first;
+  const late = eps[Math.max(0, eps.length - 2)] ?? first;
+  const allCanon = eps.every((e) => e.canon === 'CANON');
+  return {
+    id: `${season.n}.0`,
+    season: season.n,
+    title: `Season ${season.n} trailer`,
+    canon: allCanon ? 'CANON' : 'PROPOSED',
+    origin: season.origin,
+    draftedBeats: true,
+    tone: season.tone,
+    set: season.set,
+    hook: { visual: `Title card over the ${season.set} set.`, onScreen: `SEASON ${season.n} · ${season.title.toUpperCase()}`, set: season.set, pose: 'idle' },
+    setup: { visual: season.logline, onScreen: season.tagline, set: season.set, pose: 'turn' },
+    complication: lineBeat(first),
+    turn: lineBeat(mid),
+    choice: lineBeat(late),
+    ending: { visual: 'The season question, held on screen.', onScreen: season.question, set: season.set, pose: 'idle' },
+    facts: [],
+  };
+}
+
+export const trailerMaterial = (season: Season): Material => {
+  const e = trailerEpisode(season);
+  return {
+    id: `trailer.${season.n}`,
+    series: 'trailer',
+    canon: e.canon,
+    origin: e.origin,
+    tone: e.tone,
+    set: e.set,
+    title: `Season ${season.n} trailer · ${season.title}`,
+    joke: `trailer:${season.n}`,
+    facts: [],
+    episode: e,
+  };
+};
+
 export function materialFor(series: SeriesId): Material[] {
   if (series === 'story') return EPISODES.map(episodeMaterial);
+  if (series === 'trailer') return SEASONS.map(trailerMaterial);
   if (series === 'quiz') return QUIZ_ITEMS.map(itemMaterial);
   return SERIES_ITEMS[series].map(itemMaterial);
 }
 
 export function findMaterial(id: string): Material | undefined {
+  if (id.startsWith('trailer.')) {
+    const season = SEASONS.find((x) => `trailer.${x.n}` === id);
+    return season && trailerMaterial(season);
+  }
   if (id.startsWith('ep.')) {
     const e = EPISODES.find((x) => `ep.${x.id}` === id);
     return e && episodeMaterial(e);
@@ -192,7 +251,7 @@ export const usable = (m: Material, approvals: Approvals, allowProposed: boolean
 /** One click: approve every PROPOSED item written by the owner (engine drafts stay pending). */
 export function approveOwnerBible(approvals: Approvals): Approvals {
   const next = { ...approvals };
-  for (const s of ['story', 'garage_files', 'countdown', 'quiz', 'invoice', 'rates_it', 'frozen_frame', 'ask_merc', 'shield_moments'] as SeriesId[]) {
+  for (const s of ['story', 'trailer', 'garage_files', 'countdown', 'quiz', 'invoice', 'rates_it', 'frozen_frame', 'ask_merc', 'shield_moments'] as SeriesId[]) {
     for (const m of materialFor(s)) if (m.canon === 'PROPOSED' && m.origin === 'owner' && next[m.id] !== 'rejected') next[m.id] = 'approved';
   }
   return next;
@@ -398,6 +457,7 @@ export const compilationCount = (dur: number): number => Math.max(3, Math.min(6,
 
 const SERIES_TAG: Record<SeriesId, string> = {
   story: '#PAKOStory',
+  trailer: '#PAKOTrailer',
   invoice: '#TheInvoice',
   rates_it: '#PAKORatesIt',
   garage_files: '#GarageFiles',
@@ -411,6 +471,12 @@ const SERIES_TAG: Record<SeriesId, string> = {
 const TONE_TAG: Record<Tone, string> = { dry_comedy: '#comedy', mystery: '#mystery', action: '#action', heartfelt: '#christmas' };
 
 function ctaText(cta: Cta, m: Material): string {
+  if (m.series === 'trailer') {
+    const season = SEASONS.find((x) => x.n === m.episode!.season)!;
+    if (cta === 'play') return 'Play PAKO free in PIXPAKO.';
+    if (cta === 'comment') return `${season.question} Tell us in the comments.`;
+    return `Season ${season.n} starts now. Follow for Episode 1.`;
+  }
   if (cta === 'play') return 'Play PAKO free in PIXPAKO.';
   if (cta === 'comment') {
     const mystery = m.episode?.mystery && MYSTERIES.find((x) => x.id === m.episode!.mystery)?.question;
@@ -428,6 +494,10 @@ function ctaText(cta: Cta, m: Material): string {
 }
 
 function captionFor(m: Material, cta: Cta): string {
+  if (m.series === 'trailer') {
+    const season = SEASONS.find((x) => x.n === m.episode!.season)!;
+    return `${m.title}. ${season.tagline} ${ctaText(cta, m)}`;
+  }
   const label = m.canon === 'SKIT' ? ' (skit, not canon)' : '';
   if (m.episode) {
     const s = SEASONS.find((x) => x.n === m.episode!.season);
@@ -438,6 +508,7 @@ function captionFor(m: Material, cta: Cta): string {
 }
 
 function thumbnailFor(m: Material): string {
+  if (m.series === 'trailer') return `SEASON ${m.episode!.season}: ${(SEASONS.find((x) => x.n === m.episode!.season)?.title ?? '').toUpperCase()}`;
   if (m.episode) return `${m.episode.title.toUpperCase()} · EP ${m.episode.id}`;
   if (m.series === 'invoice') return `THE INVOICE ${m.title.split('#')[1] ? `#${m.title.split('#')[1]}` : ''}`.trim();
   if (m.series === 'quiz') return m.item?.hook.onScreen ?? m.title;
@@ -479,7 +550,7 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
     let t = intro;
     for (const m of ms) {
       const slots = m.episode ? episodeSlots(m.episode, per) : itemSlots(m.item!, per);
-      const tag = m.episode ? `EP ${m.episode.id} · ${m.episode.title}` : m.title;
+      const tag = m.series === 'trailer' ? m.title : m.episode ? `EP ${m.episode.id} · ${m.episode.title}` : m.title;
       slots[0] = { ...slots[0]!, tag };
       scenes.push(...toScenes(slots.map((s) => ({ ...s, tag })), m.tone, m.set, t));
       t += per;
@@ -546,12 +617,13 @@ export function pickForBrief(brief: Brief, ledger: Ledger, approvals: Approvals)
   if (brief.item_id) {
     const m = findMaterial(brief.item_id);
     if (!m) return [];
-    const more = brief.duration_sec > 40 && brief.series !== 'story' ? Math.max(isCompilation(brief.duration_sec) ? compilationCount(brief.duration_sec) : 3, 1) : 1;
+    if (isEpisodic(m.series) && !isCompilation(brief.duration_sec)) return [m];
+    const more = brief.duration_sec > 40 ? Math.max(isCompilation(brief.duration_sec) ? compilationCount(brief.duration_sec) : 3, 1) : 1;
     if (more === 1) return [m];
     const rest = materialFor(m.series).filter((x) => x.id !== m.id && usable(x, approvals, allow) && fresh(x, ledger));
     return [m, ...rest].slice(0, more);
   }
-  const count = isCompilation(brief.duration_sec) ? compilationCount(brief.duration_sec) : brief.duration_sec > 40 && brief.series !== 'story' ? 3 : 1;
+  const count = isCompilation(brief.duration_sec) ? compilationCount(brief.duration_sec) : brief.duration_sec > 40 && !isEpisodic(brief.series) ? 3 : 1;
   const all = materialFor(brief.series).filter((m) => usable(m, approvals, allow) && fresh(m, ledger));
   if (brief.series === 'story' && brief.season) {
     const from = all.findIndex((m) => m.episode!.season >= brief.season!);
@@ -594,7 +666,8 @@ export const breaksToneRule = (history: readonly Tone[], tone: Tone): boolean =>
  */
 export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, opts: BatchOptions): BatchPost[] {
   const work: Ledger = { used: { ...ledger.used }, jokes: [...ledger.jokes], tones: [...ledger.tones], facts: [...ledger.facts] };
-  const skitSeries = opts.series.filter((s) => s !== 'story' && s !== 'countdown');
+  const skitSeries = opts.series.filter((s) => s !== 'story' && s !== 'countdown' && s !== 'trailer');
+  const wantTrailer = opts.series.includes('trailer');
   const wantStory = opts.series.includes('story');
   const wantCountdown = opts.series.includes('countdown');
   const posts: BatchPost[] = [];
@@ -650,7 +723,12 @@ export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, op
       let m: Material | undefined;
       if (wantStory && pattern % 3 === 0) {
         const story = nextMaterial('story', work, approvals, brief.allow_proposed, brief.season);
-        if (story && !avoid(story.tone)) m = story;
+        // A new season opens with its trailer.
+        const trailer = story && wantTrailer && story.episode!.id.endsWith('.1') ? findMaterial(`trailer.${story.episode!.season}`) : undefined;
+        if (trailer && usable(trailer, approvals, brief.allow_proposed) && fresh(trailer, work) && !avoid(trailer.tone)) {
+          m = trailer;
+          pattern--; // the episode itself still gets this story slot next time
+        } else if (story && !avoid(story.tone)) m = story;
       }
       m ??= pickSkit(avoid);
       // Out of fresh skits with a safe tone: fall back to the next story episode if safe.
@@ -680,9 +758,9 @@ export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, op
 
 /** For 60 s skits and compilations: the material plus the next fresh ones of its series. */
 function pickWith(m: Material, brief: Brief, ledger: Ledger, approvals: Approvals): Material[] {
-  if (m.series === 'story') {
+  if (isEpisodic(m.series)) {
     if (!isCompilation(brief.duration_sec)) return [m];
-    const list = materialFor('story').filter((x) => x.id === m.id || (usable(x, approvals, brief.allow_proposed) && fresh(x, ledger)));
+    const list = materialFor(m.series).filter((x) => x.id === m.id || (usable(x, approvals, brief.allow_proposed) && fresh(x, ledger)));
     const from = list.findIndex((x) => x.id === m.id);
     return list.slice(from, from + compilationCount(brief.duration_sec));
   }

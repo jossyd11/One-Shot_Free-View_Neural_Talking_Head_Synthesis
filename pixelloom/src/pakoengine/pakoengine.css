@@ -151,3 +151,11 @@ input[type='file'] { font-size: 12px; max-width: 100%; }
   .pe-time { min-width: 0; font-size: 11px; }
   .pe-transport { gap: 6px; }
 }
+
+/* Season cards */
+.pe-season { display: grid; gap: 6px; padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); }
+.pe-tagline { margin: 0; font: 700 15px/1.3 'Space Grotesk', Inter, sans-serif; }
+.pe-season-facts { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 2px 0; font-size: 12px; line-height: 1.4; }
+.pe-season-facts dt { font-weight: 700; color: var(--muted); }
+.pe-season-facts dd { margin: 0; }
+.pe-season-card[hidden], #f-season-row[hidden] { display: none; }

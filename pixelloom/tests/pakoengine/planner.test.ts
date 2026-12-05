@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EPISODES, FACTS, INVOICE_ITEMS, MYSTERIES, SERIES_ITEMS, VOICE_LINES } from '../../src/pakoengine/bible';
+import { CAST, EPISODES, FACTS, INVOICE_ITEMS, MYSTERIES, SEASONS, SERIES_ITEMS, VOICE_LINES } from '../../src/pakoengine/bible';
 import {
   DEFAULT_BRIEF,
   approvalOf,
@@ -19,6 +19,7 @@ import {
   planBatch,
   recordPost,
   speakSeconds,
+  trailerEpisode,
   type Brief,
 } from '../../src/pakoengine/planner';
 
@@ -31,7 +32,7 @@ describe('Story Bible data', () => {
     expect(ids.slice(0, 7)).toEqual(['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7']);
     expect(ids.filter((i) => i.startsWith('2.'))).toHaveLength(6);
     expect(ids.filter((i) => i.startsWith('3.'))).toHaveLength(6);
-    expect(EPISODES.filter((e) => e.season === 4).every((e) => e.origin === 'engine' && e.canon === 'PROPOSED')).toBe(true);
+    expect(EPISODES.filter((e) => e.season >= 4).every((e) => e.origin === 'engine' && e.canon === 'PROPOSED')).toBe(true);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -65,8 +66,10 @@ describe('Story Bible data', () => {
 
   it('never resolves an open mystery: no answer to "who hired him" anywhere', () => {
     expect(MYSTERIES.map((m) => m.id)).toEqual(expect.arrayContaining(['hired', 'plate', 'voice']));
-    const text = JSON.stringify(EPISODES).toLowerCase();
-    expect(text).not.toMatch(/hired by|the client (is|was)|the plate (is|was|belongs)/);
+    const text = JSON.stringify([EPISODES, FACTS]).toLowerCase();
+    expect(text).not.toMatch(/hired by|the client (is|was)|the plate (is|was|belongs)|plate belongs|maru (is|was) waiting for (a|an|the|her|his|its) |paid (it|the tab|his tab) was|tab was paid by/);
+    // Every open mystery keeps coming back, so the audience keeps asking.
+    for (const m of MYSTERIES) expect(EPISODES.filter((e) => e.mystery === m.id).length, m.id).toBeGreaterThanOrEqual(2);
   });
 
   it('has unique invoice lines, and the owner example first', () => {
@@ -82,6 +85,42 @@ describe('Story Bible data', () => {
       expect(x.canon).toBe('CANON');
       expect([x.hook, x.turn, x.button].some((b) => b.line)).toBe(false);
     }
+  });
+});
+
+describe('Seasons 1–10', () => {
+  it('has ten seasons with a full spine', () => {
+    expect(SEASONS.map((x) => x.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    for (const x of SEASONS) for (const k of ['title', 'logline', 'tagline', 'theme', 'arc', 'question'] as const) expect(x[k].length, `S${x.n} ${k}`).toBeGreaterThan(3);
+    expect(SEASONS.filter((x) => x.origin === 'engine').map((x) => x.n)).toEqual([4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('gives Seasons 4–10 six episodes each, numbered in order', () => {
+    for (let n = 4; n <= 10; n++) expect(EPISODES.filter((e) => e.season === n).map((e) => e.id)).toEqual([1, 2, 3, 4, 5, 6].map((k) => `${n}.${k}`));
+  });
+
+  it('mixes vibes within every season', () => {
+    for (const x of SEASONS) expect(new Set(EPISODES.filter((e) => e.season === x.n).map((e) => e.tone)).size, `S${x.n}`).toBeGreaterThanOrEqual(2);
+  });
+
+  it('introduces its new cast as PAKOENGINE drafts', () => {
+    for (const name of ['ONE', 'Old Brass']) expect(CAST.find((c) => c.name === name)).toMatchObject({ canon: 'PROPOSED', origin: 'engine' });
+  });
+
+  it('builds a trailer per season that never shows the finale ending', () => {
+    for (const x of SEASONS) {
+      const t = trailerEpisode(x);
+      const finale = EPISODES.filter((e) => e.season === x.n).at(-1)!;
+      expect(t.hook.onScreen).toContain(`SEASON ${x.n}`);
+      expect(t.ending.onScreen).toBe(x.question);
+      expect(JSON.stringify([t.complication, t.turn, t.choice])).not.toContain(JSON.stringify(finale.ending.line ?? finale.ending.onScreen ?? '¤'));
+    }
+    const s = buildScript([findMaterial('trailer.6')!], brief({ duration_sec: 30, cta: 'follow' }));
+    expect(s.series).toBe('trailer');
+    expect(s.approval).toBe('needs_approval');
+    expect(s.scenes[s.scenes.length - 1]!.end).toBe(30);
+    expect(s.thumbnail).toBe('SEASON 6: THE LAST SECOND');
+    expect(s.caption).toContain('Season 6 starts now');
   });
 });
 
@@ -210,6 +249,25 @@ describe('batches and ledger', () => {
     // Only dry comedy available: two in a row, then nothing safe is left.
     const posts = planBatch(brief({ batch_size: 6 }), emptyLedger(), {}, { series: ['invoice', 'rates_it'], startDate: start, postsPerDay: 1 });
     expect(posts).toHaveLength(2);
+  });
+
+  it('opens each season with its trailer', () => {
+    const approvals: Record<string, 'approved'> = {};
+    for (const m of [...materialFor('story'), ...materialFor('trailer')]) approvals[m.id] = 'approved';
+    const posts = planBatch(brief({ batch_size: 30, allow_proposed: true, season: 4 }), emptyLedger(), approvals, {
+      series: ['story', 'trailer', 'invoice', 'ask_merc', 'quiz', 'rates_it'],
+      startDate: new Date(2027, 0, 5),
+      postsPerDay: 2,
+    });
+    const ids = posts.map((p) => p.script.items[0]!);
+    const t4 = ids.indexOf('trailer.4');
+    expect(t4).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf('ep.4.1')).toBeGreaterThan(t4);
+    for (const t of ids.filter((i) => i.startsWith('trailer.'))) {
+      const n = t.split('.')[1];
+      const premiere = ids.indexOf(`ep.${n}.1`);
+      if (premiere >= 0) expect(premiere).toBeGreaterThan(ids.indexOf(t));
+    }
   });
 
   it('respects the ledger', () => {

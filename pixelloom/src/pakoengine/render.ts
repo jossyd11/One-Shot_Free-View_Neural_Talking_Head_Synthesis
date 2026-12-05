@@ -49,6 +49,7 @@ export const SET_THEMES: Readonly<Record<SetId, GameTheme>> = {
   row: { sky: ['#120a26', '#5a2a6e', '#ff9a5a'], far: '#3b2050', near: '#22122f', floor: '#2c2430', cap: '#8a7a90', sun: '#ffb38a', hemiSky: '#c78bff', hemiGround: '#1a1022', particles: ['#ffcf8a'], fall: 0.05, size: 0.03, accent: '#ff8a5c' },
   christmas: { sky: ['#050b24', '#16306b', '#6f8fd6'], far: '#1f3770', near: '#132551', floor: '#e8f0ff', cap: '#ffffff', sun: '#ffe6b0', hemiSky: '#9fb8ff', hemiGround: '#1c2a55', particles: ['#ffffff'], fall: 0.9, size: 0.09, accent: '#ff4d4d' },
   bubble: { sky: ['#03040a', '#0f1a3a', '#3a6a9a'], far: '#0e1a33', near: '#0a1226', floor: '#1a2a44', cap: '#9fd8ff', sun: '#a8e6ff', hemiSky: '#6fb8ff', hemiGround: '#050a18', particles: ['#9fd8ff', '#ffffff', '#ffe08a'], fall: -0.15, size: 0.05, accent: '#7fd4ff' },
+  knot: { sky: ['#07021a', '#3b1a7a', '#ffb3e6'], far: '#2a1460', near: '#170a3a', floor: '#2b2350', cap: '#c7b8ff', sun: '#ffe2f5', hemiSky: '#c9a8ff', hemiGround: '#140a30', particles: ['#ffffff', '#ffd6f5', '#a8e6ff'], fall: -0.35, size: 0.06, accent: '#c77dff' },
   sky: { sky: ['#0a0010', '#4a0d4f', '#ff5a3c'], far: '#2a0830', near: '#160418', floor: '#2a2030', cap: '#4a3048', sun: '#ffb0a0', hemiSky: '#ff7ab0', hemiGround: '#1a0618', particles: ['#ffffff', '#ffd166', '#ff7ab0'], fall: 0.6, size: 0.06, accent: '#ff3c6e' },
 };
 
@@ -61,6 +62,7 @@ export const SET_LABEL: Record<SetId, string> = {
   christmas: 'Christmas street',
   bubble: 'Inside the bubble',
   sky: 'The sky cracked',
+  knot: 'Inside the Knot',
 };
 
 export const OUTPUT_SIZE = (aspect: Aspect, hd: boolean): { w: number; h: number } => {
@@ -132,6 +134,8 @@ export class Director {
   private countdownN = -1;
   private crateTex: CanvasTexture | null = null;
   private crateLabel = '';
+  private oneTex: CanvasTexture | null = null;
+  private oneText = '';
   private readonly lights: Mesh[] = [];
   private readonly bulb = new PointLight('#ffcf8a', 0, 12, 1.6);
 
@@ -313,6 +317,40 @@ export class Director {
         s.userData.spin = 0.3 + (i % 5) * 0.2;
         g.add(s);
       }
+    } else if (set === 'knot') {
+      // Time tied in a knot: slow interlocking rings of light, and snow falling up (theme particles).
+      const cols = ['#c77dff', '#ffb3e6', '#a8e6ff', '#ffe08a'];
+      for (let i = 0; i < 9; i++) {
+        const ring = new Mesh(
+          new TorusGeometry(2.2 + (i % 3) * 1.4, 0.035 + (i % 2) * 0.02, 8, 96),
+          new MeshBasicMaterial({ color: cols[i % cols.length], transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false }),
+        );
+        ring.position.set(Math.sin(i * 1.3) * 1.2, 2.2 + (i % 4) * 0.5, -3.5 - (i % 3) * 1.5);
+        ring.rotation.set(i * 0.7, i * 0.4, 0);
+        ring.userData.spin = 0.06 + (i % 4) * 0.04;
+        g.add(ring);
+      }
+      // Frozen calendar pages: every December at once.
+      const page = textTexture(128, 160, (c) => {
+        c.fillStyle = '#f5f0ff';
+        c.fillRect(0, 0, 128, 160);
+        c.fillStyle = '#c0392b';
+        c.fillRect(0, 0, 128, 34);
+        c.fillStyle = '#ffffff';
+        c.font = '700 20px "Space Grotesk", sans-serif';
+        c.textAlign = 'center';
+        c.fillText('DEC', 64, 25);
+        c.fillStyle = '#1a1033';
+        c.font = '700 76px "Space Grotesk", sans-serif';
+        c.fillText('24', 64, 118);
+      });
+      const pageMat = new MeshBasicMaterial({ map: page, transparent: true, opacity: 0.85, side: DoubleSide });
+      for (let i = 0; i < 12; i++) {
+        const p = new Mesh(new PlaneGeometry(0.4, 0.5), pageMat);
+        p.position.set(Math.sin(i * 2.1) * (2.4 + (i % 3)), 0.8 + (i % 5) * 0.55, Math.cos(i * 2.1) * 1.6 - 2);
+        p.userData.spin = 0.2 + (i % 3) * 0.15;
+        g.add(p);
+      }
     } else if (set === 'sky') {
       const crack = new Mesh(
         new PlaneGeometry(26, 14),
@@ -473,6 +511,33 @@ export class Director {
     shield.position.set(-0.45, 1.0, 0.5);
     shield.rotation.y = 0.45;
     this.addProp('shield', shield);
+
+    // ONE: the last second of BIGBANG's countdown, a small glowing number by PAKO's shoulder.
+    this.oneTex = textTexture(128, 128, () => undefined);
+    const one = new Group();
+    const face = new Mesh(new PlaneGeometry(0.42, 0.42), new MeshBasicMaterial({ map: this.oneTex, transparent: true, blending: AdditiveBlending, depthWrite: false }));
+    const halo = new Mesh(new SphereGeometry(0.16, 16, 12), new MeshBasicMaterial({ color: '#ffd166', transparent: true, opacity: 0.25, blending: AdditiveBlending, depthWrite: false }));
+    face.name = 'face';
+    one.add(halo, face);
+    one.position.set(0.62, 1.78, 0.25);
+    this.addProp('one', one);
+    this.drawOne('1');
+  }
+
+  private drawOne(text: string): void {
+    if (!this.oneTex || text === this.oneText) return;
+    this.oneText = text;
+    const c = this.oneTex.image as HTMLCanvasElement;
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, 128, 128);
+    g.font = `700 ${text.length > 2 ? 54 : 96}px "Space Grotesk", Inter, sans-serif`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.shadowColor = '#ffb703';
+    g.shadowBlur = 22;
+    g.fillStyle = '#fff6d6';
+    g.fillText(text, 64, 70);
+    this.oneTex.needsUpdate = true;
   }
 
   private addProp(id: PropId, o: Object3D): void {
@@ -551,6 +616,11 @@ export class Director {
     const line = s.line?.text ?? s.onScreen ?? '';
     if (s.props.includes('receipt')) this.printReceipt(script.series === 'invoice' || /item|invoice/i.test(s.visual + line) ? line : s.onScreen ?? line);
     if (s.props.includes('crate')) this.labelCrate(/RETURN TO SENDER/.test(s.visual + (s.onScreen ?? '')) ? 'RETURN TO SENDER' : 'HOLDING');
+    // ONE shows the number it is on in this scene (0.9 when it slips, 2 when it counts up...).
+    if (s.props.includes('one')) {
+      const n = (s.onScreen ?? '').match(/^(\d+(?:\.\d)?)$/)?.[1] ?? (s.onScreen ?? '').match(/okay: (\d+)/)?.[1];
+      this.drawOne(n ?? '1');
+    }
     const win = this.props.get('window');
     const glass = win?.getObjectByName('glass') as Mesh | undefined;
     // The window stays dark inside the bubble (the plate mystery); elsewhere it can glow.
@@ -665,6 +735,13 @@ export class Director {
     if (cd?.visible) {
       this.drawCountdown(Math.max(0, 3 - Math.floor(this.sceneTime)));
       cd.children[1]!.scale.setScalar(1 + (this.sceneTime % 1) * 0.3);
+    }
+    const one = this.props.get('one');
+    if (one?.visible) {
+      one.position.y = 1.78 + Math.sin(t * 2.2) * 0.06;
+      one.getObjectByName('face')!.lookAt(this.camera.position);
+      // A tick: a quick pulse once a second.
+      one.children[0]!.scale.setScalar(1 + Math.max(0, 1 - (t % 1) * 6) * 0.5);
     }
     const shield = this.props.get('shield');
     if (shield?.visible) shield.children[0]!.scale.setScalar(1 + Math.sin(t * 9) * 0.03);
@@ -807,7 +884,7 @@ export class Director {
         ctx.font = font(18, 700);
         ctx.textAlign = 'center';
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
-        ctx.fillText(s.line.who === 'PAKO' ? 'PAKO' : `${s.line.who} (off-screen)`, W / 2, y - (rows.length / 2) * lh - 22 * u);
+        ctx.fillText(s.line.who === 'PAKO' || (s.line.who === 'ONE' && s.props.includes('one')) ? s.line.who : `${s.line.who} (off-screen)`, W / 2, y - (rows.length / 2) * lh - 22 * u);
       }
     }
 

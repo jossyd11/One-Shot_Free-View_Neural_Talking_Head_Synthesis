@@ -218,18 +218,46 @@ seriesSel.addEventListener('change', () => {
   fillItems();
 });
 
+const seasonSel = $<HTMLSelectElement>('#f-season');
+{
+  const all = el('option', undefined, 'All seasons, from the start');
+  all.value = '';
+  seasonSel.append(all);
+  for (const s of SEASONS) {
+    const o = el('option', undefined, `Season ${s.n} · ${s.title}${s.origin === 'engine' ? ' (draft)' : ''}`);
+    o.value = String(s.n);
+    seasonSel.append(o);
+  }
+}
+seasonSel.addEventListener('change', () => {
+  setBrief({ season: seasonSel.value ? Number(seasonSel.value) : null, episode_id: null });
+  fillItems();
+});
+
+function paintSeasonCard(): void {
+  const card = $('#f-season-card');
+  const n = brief.series === 'trailer' ? Number((brief.item_id ?? '').split('.')[1]) || null : brief.season;
+  const season = SEASONS.find((s) => s.n === n);
+  card.hidden = !season || !(brief.series === 'story' || brief.series === 'trailer');
+  if (season) card.textContent = `"${season.tagline}" ${season.logline} Theme: ${season.theme}. Arc: ${season.arc} Season question: ${season.question}`;
+}
+
 const itemSel = $<HTMLSelectElement>('#f-item');
 function fillItems(): void {
+  $('#f-season-row').hidden = brief.series !== 'story';
+  seasonSel.value = brief.season ? String(brief.season) : '';
+  paintSeasonCard();
   itemSel.innerHTML = '';
   const auto = el('option', undefined, brief.series === 'story' ? 'Next episode in order' : 'Next unposted');
   auto.value = '';
   itemSel.append(auto);
   $('#f-item-label').textContent = brief.series === 'story' ? 'Episode' : 'Item';
   for (const m of materialFor(brief.series)) {
+    if (brief.series === 'story' && brief.season && m.episode!.season !== brief.season) continue;
     const a = approvalOf(m, approvals, brief.allow_proposed);
     const flags = [ledger.used[m.id] ? '✓ posted' : '', a === 'needs_approval' ? 'needs approval' : a === 'rejected' ? 'rejected' : '', m.origin === 'engine' && m.series === 'story' ? 'draft' : ''].filter(Boolean);
     const o = el('option', undefined, `${m.title}${flags.length ? `  (${flags.join(', ')})` : ''}`);
-    o.value = m.episode ? m.episode.id : m.id;
+    o.value = m.series === 'story' ? m.episode!.id : m.id;
     itemSel.append(o);
   }
   itemSel.value = (brief.series === 'story' ? brief.episode_id : brief.item_id) ?? '';
@@ -239,6 +267,7 @@ function fillItems(): void {
 itemSel.addEventListener('change', () => {
   const v = itemSel.value || null;
   setBrief(brief.series === 'story' ? { episode_id: v } : { item_id: v });
+  paintSeasonCard();
 });
 
 const durHost = $('#f-duration');
@@ -865,7 +894,7 @@ bSize.addEventListener('change', () => (brief = { ...brief, batch_size: Math.max
 let ppd: 1 | 2 = 2;
 seg('#b-ppd', '2', (v) => (ppd = v === '1' ? 1 : 2));
 const bSeries = $('#b-series');
-const defaultMix: SeriesId[] = ['story', 'invoice', 'rates_it', 'ask_merc', 'frozen_frame', 'quiz', 'countdown', 'garage_files'];
+const defaultMix: SeriesId[] = ['story', 'trailer', 'invoice', 'rates_it', 'ask_merc', 'frozen_frame', 'quiz', 'countdown', 'garage_files'];
 for (const s of SERIES) {
   const l = el('label', 'pe-check');
   const c = el('input');
@@ -1040,7 +1069,36 @@ function renderBible(): void {
     const s = el('section', 'pe-bible-sec');
     const h = el('h3', undefined, `Season ${season.n} · ${season.title}`);
     if (season.origin === 'engine') h.append(' ', el('span', 'pe-tag engine', 'PAKOENGINE draft'));
-    s.append(h, el('p', 'pe-hint', season.logline));
+    const card = el('div', 'pe-season');
+    card.append(el('p', 'pe-tagline', season.tagline), el('p', 'pe-hint', season.logline));
+    const facts = el('dl', 'pe-season-facts');
+    for (const [k, v] of [['Theme', season.theme], ['Arc', season.arc], ['Season question', season.question], ['Home set', SET_LABEL[season.set]]] as const) facts.append(el('dt', undefined, k), el('dd', undefined, v));
+    card.append(facts);
+    const trailer = el('button', 'btn pe-small', 'Make trailer');
+    trailer.type = 'button';
+    trailer.addEventListener('click', () => {
+      setBrief({ series: 'trailer', item_id: `trailer.${season.n}`, episode_id: null, duration_sec: brief.duration_sec >= 120 ? 30 : brief.duration_sec });
+      syncForm();
+      showTab('create');
+    });
+    const tActs = el('div', 'pe-actions');
+    tActs.append(trailer);
+    if (season.origin === 'engine') {
+      const all = el('button', 'btn pe-small', `Approve all of Season ${season.n}`);
+      all.type = 'button';
+      all.addEventListener('click', () => {
+        for (const e of EPISODES.filter((x) => x.season === season.n)) if (approvals[`ep.${e.id}`] !== 'rejected') approvals[`ep.${e.id}`] = 'approved';
+        approvals[`trailer.${season.n}`] = 'approved';
+        save(KEYS.approvals, approvals);
+        toast(`Season ${season.n} approved. You can still reject single episodes.`, 'ok');
+        renderBible();
+        fillItems();
+        rebuild();
+      });
+      tActs.append(all);
+    }
+    card.append(tActs);
+    s.append(h, card);
     for (const e of eps) {
       const d = el('details', 'pe-ep');
       const sum = el('summary');
