@@ -257,7 +257,7 @@ The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one 
 - **Scripts** (`planner.ts`): the bible's structures for 8 s, 15 s, 30 s, 60 s and 3–8 min compilations (with a recap), 9:16 or 16:9. Scenes borrow time from each other so no line gets cut off. The output JSON follows the bible: title, timed scenes (visual, dialogue, on-screen text, sound), caption, hashtags, thumbnail text, canon level and approval status.
 - **Batches and ledger:** story episodes in order, skits in between, a Countdown post every day from 1 to 24 December, no repeated episodes, jokes or invoice lines, and no vibe three times in a row. With "Allow PROPOSED" off, only CANON and SKIT material is used. "Mark as posted" records a post in the ledger.
 - **Video** (`render.ts`): eight colourful sets (garage, Yawa Zone, slice shop, CHAGY's lab, Mercenary Row, Christmas street, inside the bubble, the cracked sky), props (tarp machine, stasis bubble, invoice receipt, pizza box, window with plate, BIGBANG countdown, crate, radio, Stasis Shield) and six camera moves. Word-by-word captions, a STORY, SKIT or GAMEPLAY tag, and an "AI-assisted video" mark are always drawn on the frame. Shield Moments need the user's own PIXPAKO recording, because they must show real gameplay.
-- **Sound** (`audio.ts`): original music synthesised per vibe (or the user's own track, with a rights checkbox), stings, voice-over placed on its scenes, and music ducked under speech. Everything is rendered offline into one buffer. Voice options: none, browser voice (preview only, because browsers can't record it) and cloud voice through `/api/tts`: free Azure AI Speech (paced to the free tier, a distinct voice and delivery per character, lines saved in the browser) or OpenAI.
+- **Sound** (`audio.ts`): original music synthesised per vibe (or the user's own track, with a rights checkbox), stings, voice-over placed on its scenes, and music ducked under speech. Everything is rendered offline into one buffer. Voice options: none, browser voice (preview only, because browsers can't record it) and cloud voice through `/api/tts`: free Kokoro in the browser (the default: no key, no limits), free Azure AI Speech (paced to the free tier) or OpenAI. Each character gets a distinct voice and delivery, and lines are saved in the browser.
 - **Export:** real-time recording to MP4 where the browser can (H.264 in Chrome), otherwise WebM. Also a thumbnail PNG and the post JSON. Export stays locked until the material is approved and a person ticks the review box.
 - **Growth tab:** lore coverage (how many facts fans have seen), the four-stage plan, a guardrails checklist, and a results log (3-second hold, completion, shares, follows per 1,000 views).
 
@@ -332,6 +332,12 @@ See `.env.example` for a copy-paste template.
 - Every function checks the origin (cross-site browser calls are rejected), an optional constant-time token, the HTTP method, body size, message schema, and roles. Content length, `max_tokens` (≤ 400), and temperature are clamped. Model overrides are allow-listed.
 - Code-based Netlify rate limits apply per IP: 30 req/min on `/api/llm` and 60 req/min on `/api/tts`.
 - Upstream error bodies are logged server-side and not returned to the browser.
+
+### Free in-browser voice (Kokoro)
+
+PAKOENGINE's default AI voice needs no setup: Voice-over → AI voice → **Free in browser**. It runs the Kokoro-82M model (Apache-2.0) on the viewer's own device in a web worker: no key, no account, no quota, no cost. The first use downloads about 95 MB (the pinned `kokoro-js` build from jsDelivr and the model from Hugging Face). After that the browser keeps it and it works offline. Every character gets its own Kokoro voice and speed, and generated lines are saved in the browser like Azure lines.
+
+The library is loaded at runtime instead of being bundled, because it contains eSpeak NG (GPL-3.0). See [THIRD_PARTY.md](THIRD_PARTY.md). If a server voice (Azure or OpenAI) isn't configured or runs out, PAKOENGINE falls back to, or points you to, this voice.
 
 ### Free cloud voice (Azure)
 

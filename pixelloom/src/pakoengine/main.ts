@@ -58,7 +58,8 @@ import {
 } from './planner';
 import { Director, SET_LABEL } from './render';
 import { clearLines, countLines, getLine, putLine, voiceKey } from './voiceCache';
-import { AZURE_VOICES, DEFAULT_VOICES, OPENAI_VOICES, Pacer, deliveryFor, type Delivery, type VoicePrefs, type VoiceProvider } from './voices';
+import { AZURE_VOICES, DEFAULT_VOICES, KOKORO_VOICES, OPENAI_VOICES, Pacer, deliveryFor, type Delivery, type ServerProvider, type VoicePrefs, type VoiceProvider } from './voices';
+import { KOKORO_DOWNLOAD_MB, KokoroVoice, encodeWav, kokoroSpeed } from './kokoro';
 import type { Speaker, Tone } from './bible';
 
 // ---- Persistent state ---------------------------------------------------------------------------
@@ -106,10 +107,10 @@ let ledger: Ledger = load(KEYS.ledger, emptyLedger());
 let approvals: Approvals = load<Approvals>(KEYS.approvals, {});
 const guard: Record<string, boolean> = load(KEYS.guard, {});
 const metrics: Record<string, Record<string, number>> = load(KEYS.metrics, {});
-const sound: SoundPrefs = load(KEYS.sound, { music: 'auto', level: 0.7, sfx: true, voice: 'none', provider: 'azure', voices: DEFAULT_VOICES, captions: true, hd: false });
+const sound: SoundPrefs = load(KEYS.sound, { music: 'auto', level: 0.7, sfx: true, voice: 'none', provider: 'kokoro', voices: DEFAULT_VOICES, captions: true, hd: false });
 // Older saved settings (one OpenAI voice pair) get the new shape.
-sound.voices = { azure: { ...DEFAULT_VOICES.azure, ...sound.voices?.azure }, openai: { ...DEFAULT_VOICES.openai, ...sound.voices?.openai } };
-if (sound.provider !== 'azure' && sound.provider !== 'openai') sound.provider = 'azure';
+sound.voices = { kokoro: { ...DEFAULT_VOICES.kokoro, ...sound.voices?.kokoro }, azure: { ...DEFAULT_VOICES.azure, ...sound.voices?.azure }, openai: { ...DEFAULT_VOICES.openai, ...sound.voices?.openai } };
+if (!['kokoro', 'azure', 'openai'].includes(sound.provider)) sound.provider = 'kokoro';
 
 const studio = new SettingsStore();
 const secrets = new SecretStore();
@@ -361,7 +362,8 @@ captions.addEventListener('change', () => {
 });
 
 /** Which providers the site has keys for (from /api/config); null until known (or on a static host). */
-let providers: Record<VoiceProvider, boolean> | null = null;
+let providers: Record<ServerProvider, boolean> | null = null;
+const kokoro = new KokoroVoice();
 
 const voiceSelects: Record<keyof VoicePrefs, HTMLSelectElement> = {
   pako: $<HTMLSelectElement>('#f-voice-pako'),
@@ -369,7 +371,7 @@ const voiceSelects: Record<keyof VoicePrefs, HTMLSelectElement> = {
   pip: $<HTMLSelectElement>('#f-voice-pip'),
 };
 function fillVoices(): void {
-  const list = sound.provider === 'azure' ? AZURE_VOICES : OPENAI_VOICES;
+  const list = sound.provider === 'kokoro' ? KOKORO_VOICES : sound.provider === 'azure' ? AZURE_VOICES : OPENAI_VOICES;
   for (const [k, sel] of Object.entries(voiceSelects) as [keyof VoicePrefs, HTMLSelectElement][]) {
     sel.replaceChildren(...list.map((v) => Object.assign(el('option', undefined, v.label), { value: v.id })));
     sel.value = sound.voices[sound.provider][k];
@@ -393,9 +395,12 @@ token.value = secrets.get(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKe
 token.addEventListener('change', () => secrets.set(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKey', token.value.trim()));
 const voiceHint = (): void => {
   $('#f-cloud').hidden = sound.voice !== 'cloud';
-  const has = (p: VoiceProvider): string => (providers === null ? '' : providers[p] ? ' Ready on this site.' : ' Not set up on this site yet (see the README).');
+  const has = (p: ServerProvider): string => (providers === null ? '' : providers[p] ? ' Ready on this site.' : ' Not set up on this site yet (see the README).');
+  $('#f-token-row').hidden = sound.provider === 'kokoro';
   $('#f-provider-hint').textContent =
-    sound.provider === 'azure'
+    sound.provider === 'kokoro'
+      ? `Kokoro runs in this browser: no key, no account, no limits. The first use downloads the voice (about ${KOKORO_DOWNLOAD_MB} MB) once; after that it works offline. Lines are saved in this browser.${kokoro.loaded ? ' Loaded.' : ''}`
+      : sound.provider === 'azure'
       ? `Azure AI Speech free tier: 0.5 million characters a month at no cost, 20 lines a minute (PAKOENGINE paces itself). Lines you've made are saved in this browser and reused for free.${has('azure')}`
       : `OpenAI voice, paid per character.${has('openai')}`;
   $('#f-voice-hint').textContent =
@@ -403,7 +408,9 @@ const voiceHint = (): void => {
       ? 'No voice: word-by-word captions carry the lines.'
       : sound.voice === 'browser'
         ? "Your browser's voice reads the lines in the preview. Browsers don't let pages record that voice, so exported videos stay captions-only. Use Cloud voice to export with voice."
-        : sound.provider === 'azure' || studio.value.aiMode === 'proxy'
+        : sound.provider === 'kokoro'
+          ? 'AI voice made in this browser. Lines are recorded into the video. Disclose the AI voice when you post.'
+          : sound.provider === 'azure' || studio.value.aiMode === 'proxy'
           ? 'Cloud voice through this site (/api/tts). Lines are recorded into the video. Disclose the AI voice when you post.'
           : `Cloud voice with your own key (${studio.value.aiBaseUrl || 'OpenAI'}). Disclose the AI voice when you post.`;
 };
@@ -709,6 +716,18 @@ async function cloudVoice(text: string, d: Delivery, onWait?: (msg: string) => v
     voiceCache.set(key, buf);
     return buf;
   }
+  if (provider === 'kokoro') {
+    if (!kokoro.loaded) onWait?.(`Downloading the free voice (about ${KOKORO_DOWNLOAD_MB} MB, first time only)…`);
+    const out = await kokoro.speak(text, d.voice, kokoroSpeed(d.rate), (loaded, total) =>
+      onWait?.(`Downloading the free voice: ${Math.round((loaded / Math.max(1, total)) * 100)}% (first time only)…`),
+    );
+    const data = encodeWav(out.audio, out.sampleRate);
+    void putLine(key, data.slice(0));
+    const buf = await player.decode(data);
+    voiceCache.set(key, buf);
+    voiceHint();
+    return buf;
+  }
   const s = studio.value;
   const direct = provider === 'openai' && s.aiMode === 'direct';
   for (let attempt = 0; ; attempt++) {
@@ -745,7 +764,9 @@ async function cloudVoice(text: string, d: Delivery, onWait?: (msg: string) => v
       }
       continue;
     }
-    throw new Error(await voiceError(res));
+    const msg = await voiceError(res);
+    // The free in-browser voice has no quota, so point to it whenever a server voice can't help.
+    throw new Error(res.status === 429 || res.status === 503 || res.status === 404 ? `${msg} You can switch to "Free in browser", which has no limits.` : msg);
   }
 }
 
@@ -762,7 +783,7 @@ $('#f-voice-test').addEventListener('click', async () => {
     src.connect(player.ctx.destination);
     await player.ctx.resume();
     src.start();
-    status.textContent = `Works. ${sound.provider === 'azure' ? 'Free voice (Azure)' : 'OpenAI voice'} · ${buf.duration.toFixed(1)} s.`;
+    status.textContent = `Works. ${sound.provider === 'kokoro' ? 'Free in-browser voice (Kokoro)' : sound.provider === 'azure' ? 'Free voice (Azure)' : 'OpenAI voice'} · ${buf.duration.toFixed(1)} s.`;
   } catch (err) {
     status.textContent = `Not working: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -777,14 +798,16 @@ $('#f-voice-clear').addEventListener('click', async () => {
 
 // Which voice providers this site has (on Netlify). Picks the free one when it is the only one.
 void fetch('/api/config')
-  .then((r) => (r.ok ? (r.json() as Promise<{ ttsProviders?: Record<VoiceProvider, boolean> }>) : null))
+  .then((r) => (r.ok ? (r.json() as Promise<{ ttsProviders?: Record<ServerProvider, boolean> }>) : null))
   .then((c) => {
     if (!c?.ttsProviders) return;
     providers = c.ttsProviders;
-    if (!providers[sound.provider] && providers[sound.provider === 'azure' ? 'openai' : 'azure']) {
-      sound.provider = sound.provider === 'azure' ? 'openai' : 'azure';
+    // A server voice that isn't set up falls back to the free in-browser voice, which always works.
+    if (sound.provider !== 'kokoro' && !providers[sound.provider]) {
+      sound.provider = 'kokoro';
       paintProvider(sound.provider);
       fillVoices();
+      save(KEYS.sound, sound);
     }
     voiceHint();
   })
@@ -1048,7 +1071,7 @@ function disclosure(): string {
 }
 
 function postJson(s: Script): Record<string, unknown> {
-  const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `cloud ${sound.provider} (PAKO: ${sound.voices[sound.provider].pako}, cast: ${sound.voices[sound.provider].cast}, Pip: ${sound.voices[sound.provider].pip})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
+  const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `AI ${sound.provider} (PAKO: ${sound.voices[sound.provider].pako}, cast: ${sound.voices[sound.provider].cast}, Pip: ${sound.voices[sound.provider].pip})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
   if (s === script) {
     if (captionEdit !== null) j.caption = `${captionEdit} ${disclosure()}`.trim();
     if (tagsEdit !== null) j.hashtags = tagsEdit.split(/\s+/).filter(Boolean);

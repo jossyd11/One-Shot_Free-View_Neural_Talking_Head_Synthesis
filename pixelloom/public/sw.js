@@ -7,6 +7,7 @@
  *  - /assets/* (hashed file names), /avatars/* (versioned), icons, images: cache first.
  *  - MediaPipe runtime (versioned on jsDelivr): cache first. MediaPipe models and Google Fonts:
  *    stale-while-revalidate (served from cache, refreshed in the background).
+ *  - PAKOENGINE's Kokoro voice library and runtime (versioned on jsDelivr): cache first.
  *  - Everything else (APIs, chat, IPFS, AI providers, range requests): straight to the network.
  */
 const VERSION = 'v1';
@@ -56,6 +57,9 @@ function isStatic(url) {
 
 function vendorKind(url) {
   if (url.hostname === 'cdn.jsdelivr.net' && url.pathname.startsWith('/npm/@mediapipe/')) return 'cache-first';
+  // PAKOENGINE's free in-browser voice: the pinned Kokoro build and its WebAssembly runtime (versioned
+  // paths). The voice model itself is cached by Transformers.js in its own cache.
+  if (url.hostname === 'cdn.jsdelivr.net' && /^\/npm\/(kokoro-js|onnxruntime-web|@huggingface\/transformers)@\d/.test(url.pathname)) return 'cache-first';
   if (url.hostname === 'storage.googleapis.com' && url.pathname.startsWith('/mediapipe-models/')) return 'swr';
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return 'swr';
   return null;
