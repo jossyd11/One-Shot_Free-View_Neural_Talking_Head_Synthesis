@@ -161,7 +161,9 @@ async function init(code: string): Promise<void> {
  * top-level await makes every module that imports this one wait for the dictionary.
  */
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  await init(pickLanguage(readSaved(), navigator.languages ?? [navigator.language]));
+  // Pages marked <html data-i18n-off> are English-only for now: no dictionary download, no mixed language.
+  if (document.documentElement.hasAttribute('data-i18n-off')) await init('en');
+  else await init(pickLanguage(readSaved(), navigator.languages ?? [navigator.language]));
 }
 
 /** For tests: use a dictionary directly. */

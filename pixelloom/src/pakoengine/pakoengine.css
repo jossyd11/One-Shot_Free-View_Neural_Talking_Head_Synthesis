@@ -159,3 +159,7 @@ input[type='file'] { font-size: 12px; max-width: 100%; }
 .pe-season-facts dt { font-weight: 700; color: var(--muted); }
 .pe-season-facts dd { margin: 0; }
 .pe-season-card[hidden], #f-season-row[hidden] { display: none; }
+
+/* While a video records, the controls are inert (see lockForExport) and look it. */
+.pe-exporting .pe-side, .pe-exporting .pe-script-head, .pe-exporting #s-scenes { opacity: 0.55; transition: opacity 0.2s; }
+.pe-exporting .pe-bigplay, .pe-exporting #t-play, .pe-exporting #t-restart { pointer-events: none; opacity: 0.4; }

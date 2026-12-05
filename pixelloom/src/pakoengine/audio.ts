@@ -38,7 +38,8 @@ export const MUSIC_LABEL: Record<MusicChoice, string> = {
   none: 'No music',
 };
 
-const SR = 44100;
+/** Short posts get full-rate audio; long compilations a lower rate, so the offline buffer stays small. */
+const rateFor = (dur: number): number => (dur > 90 ? 32000 : 44100);
 const midi = (n: number): number => 440 * 2 ** ((n - 69) / 12);
 
 /** Small deterministic random, so the same script always gets the same music. */
@@ -247,7 +248,8 @@ export function bedFor(script: Script, choice: MusicChoice): { mood: Tone; chris
 /** Renders the full soundtrack of a script into one buffer. */
 export async function renderSoundtrack(script: Script, plan: SoundPlan): Promise<Soundtrack> {
   const dur = script.duration_sec + 0.3;
-  const ctx = new OfflineAudioContext(2, Math.ceil(SR * dur), SR);
+  const sr = rateFor(script.duration_sec);
+  const ctx = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
   const master = ctx.createDynamicsCompressor();
   master.threshold.value = -14;
   master.ratio.value = 3;
@@ -262,15 +264,19 @@ export async function renderSoundtrack(script: Script, plan: SoundPlan): Promise
   voiceBus.gain.value = 1;
   voiceBus.connect(master);
 
-  // Voice lines start just after their scene does; they never run past the next scene's line.
+  // Voice lines start just after their scene does, and are cut (with a short fade) before the next
+  // line starts, so two lines never overlap and captions stay on the right words.
   const voice = new Map<number, { start: number; dur: number }>();
+  const lineStarts = script.scenes.map((s, i) => (plan.voices.get(i) && s.line ? s.start + 0.12 : Infinity));
   script.scenes.forEach((s, i) => {
     const b = plan.voices.get(i);
     if (!b || !s.line) return;
     const start = s.start + 0.12;
     const hum = s.line.who === 'THE HUM';
     const rate = hum ? 0.9 : 1;
-    const len = Math.min(b.duration / rate, script.duration_sec - start);
+    const nextLine = Math.min(...lineStarts.slice(i + 1), script.duration_sec);
+    const len = Math.max(0.2, Math.min(b.duration / rate, nextLine - start - 0.05));
+    const cut = b.duration / rate > len + 0.01;
     voice.set(i, { start, dur: len });
     const src = ctx.createBufferSource();
     src.buffer = b;
@@ -290,7 +296,12 @@ export async function renderSoundtrack(script: Script, plan: SoundPlan): Promise
       f.connect(d).connect(dg).connect(voiceBus);
       node = f;
     }
-    node.connect(voiceBus);
+    const env = ctx.createGain();
+    if (cut) {
+      env.gain.setValueAtTime(1, Math.max(start, start + len - 0.12));
+      env.gain.linearRampToValueAtTime(0, start + len);
+    }
+    node.connect(env).connect(voiceBus);
     src.start(start);
     src.stop(start + len + 0.05);
   });
@@ -298,11 +309,13 @@ export async function renderSoundtrack(script: Script, plan: SoundPlan): Promise
   // Ducking: music dips under every voice line.
   const duck = music.gain;
   const level = plan.musicLevel;
+  const fadeAt = Math.max(0, script.duration_sec - 0.9);
   for (const v of [...voice.values()].sort((a, b) => a.start - b.start)) {
     duck.setTargetAtTime(level * 0.32, Math.max(0, v.start - 0.08), 0.05);
-    duck.setTargetAtTime(level, v.start + v.dur + 0.1, 0.2);
+    // No "back up" after the final fade has started: the ending stays quiet.
+    if (v.start + v.dur + 0.1 < fadeAt) duck.setTargetAtTime(level, v.start + v.dur + 0.1, 0.2);
   }
-  duck.setTargetAtTime(0, Math.max(0, script.duration_sec - 0.9), 0.3);
+  duck.setTargetAtTime(0, fadeAt, 0.3);
 
   const bed = bedFor(script, plan.music);
   if (bed) scheduleBed(ctx, music, bed.mood, script.duration_sec, bed.christmas, hash(script.title));
@@ -339,16 +352,14 @@ export class Player {
     this.out.connect(this.stream);
   }
 
-  set muted(on: boolean) {
-    // Mute the speakers only; the recording keeps its sound.
-    this.out.disconnect();
-    this.out.connect(this.stream);
-    if (!on) this.out.connect(this.ctx.destination);
-  }
+  private token = 0;
 
   async play(buffer: AudioBuffer | null, from = 0): Promise<void> {
     this.stop();
+    const token = ++this.token;
     await this.ctx.resume();
+    // Another play() or stop() happened while the context was waking up: that one wins.
+    if (token !== this.token) return;
     this.offset = from;
     this.startedAt = this.ctx.currentTime + 0.05;
     this.playing = true;
@@ -358,7 +369,10 @@ export class Player {
     src.connect(this.out);
     src.onended = () => {
       if (this.src === src) {
+        // Stay at the end (not back at the start offset), so callers polling `time` see it finish.
+        this.offset = from + buffer.duration;
         this.playing = false;
+        this.src = null;
         this.onEnd?.();
       }
     };
@@ -367,6 +381,8 @@ export class Player {
   }
 
   stop(): void {
+    this.token++;
+    if (this.playing) this.offset = this.time;
     if (this.src) {
       this.src.onended = null;
       try {

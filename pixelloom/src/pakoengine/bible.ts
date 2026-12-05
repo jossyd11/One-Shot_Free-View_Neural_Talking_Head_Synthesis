@@ -6,8 +6,10 @@
  *  - CANON may be stated as fact. PROPOSED may be used only once the owner approves it, and is never
  *    presented as gameplay. SKIT is comedy that must not change CANON or PROPOSED events.
  *  - origin 'owner' comes from the owner's Story Bible; 'engine' is new material written by
- *    PAKOENGINE to extend the storyline. Engine material is always PROPOSED or SKIT and needs the
- *    owner's approval before it is used (see approvals in planner.ts).
+ *    PAKOENGINE to extend the storyline. Engine material is always PROPOSED or SKIT. Engine
+ *    PROPOSED material (episodes, seasons, new cast) needs the owner's approval before it is used.
+ *    Engine SKITs are usable by default, because a skit can't change events; the owner can reject
+ *    any of them (see approvalOf in planner.ts).
  */
 
 export type Canon = 'CANON' | 'PROPOSED' | 'SKIT';
@@ -467,7 +469,7 @@ export const EPISODES: readonly Episode[] = [
     turn: beat('PAKO nods slowly.', 'PAKO', 'Adding it to the bill.', { props: ['receipt'] }),
     choice: beat('CHAGY pulls out a list of their own.', 'CHAGY', 'Item one: one machine. Taken from my lab.', { props: ['receipt'] }),
     ending: beat('PAKO realises he owes CHAGY too. Two invoices. Nobody pays.', undefined, undefined, { onScreen: 'Two invoices.', props: ['receipt'] }),
-    invoice: 'One Christmas. One garage. Emotional damage.',
+    invoice: 'One Christmas. Itemised. Non-refundable.',
   }),
   ep({
     id: '3.3', title: 'Snack War', canon: 'PROPOSED', tone: 'dry_comedy', set: 'lab', facts: ['squirrel', 'virtue'],

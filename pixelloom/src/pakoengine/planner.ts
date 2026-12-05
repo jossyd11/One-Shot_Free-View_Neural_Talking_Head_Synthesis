@@ -130,6 +130,8 @@ export interface Material {
   facts: readonly string[];
   episode?: Episode;
   item?: SeriesItem;
+  /** Other material this one quotes (a trailer quotes its season's episodes); approval covers them too. */
+  sources?: readonly string[];
 }
 
 export const episodeMaterial = (e: Episode): Material => ({
@@ -171,11 +173,16 @@ const lineBeat = (e: Episode): Beat => {
  * A season trailer as a six-beat episode: title card, tagline, three moments from the season (never
  * the finale's ending), and the season question.
  */
-export function trailerEpisode(season: Season): Episode {
+/** The three episodes a season trailer quotes: the first, the middle and the one before the finale. */
+function trailerPicks(season: Season): [Episode, Episode, Episode] {
   const eps = EPISODES.filter((e) => e.season === season.n);
   const first = eps[0]!;
-  const mid = eps[Math.floor(eps.length / 2)] ?? first;
-  const late = eps[Math.max(0, eps.length - 2)] ?? first;
+  return [first, eps[Math.floor(eps.length / 2)] ?? first, eps[Math.max(0, eps.length - 2)] ?? first];
+}
+
+export function trailerEpisode(season: Season): Episode {
+  const eps = EPISODES.filter((e) => e.season === season.n);
+  const [first, mid, late] = trailerPicks(season);
   const allCanon = eps.every((e) => e.canon === 'CANON');
   return {
     id: `${season.n}.0`,
@@ -209,6 +216,7 @@ export const trailerMaterial = (season: Season): Material => {
     joke: `trailer:${season.n}`,
     facts: [],
     episode: e,
+    sources: [...new Set(trailerPicks(season).map((x) => `ep.${x.id}`))],
   };
 };
 
@@ -238,11 +246,14 @@ export function findMaterial(id: string): Material | undefined {
  *  - CANON always; SKIT unless the owner rejected it.
  *  - PROPOSED only with allow_proposed on and the owner's approval.
  */
-export function approvalOf(m: Pick<Material, 'id' | 'canon'>, approvals: Approvals, allowProposed: boolean): Approval {
+export function approvalOf(m: Pick<Material, 'id' | 'canon'> & { sources?: readonly string[] }, approvals: Approvals, allowProposed: boolean): Approval {
   const a = approvals[m.id];
   if (a === 'rejected') return 'rejected';
-  if (m.canon === 'CANON' || m.canon === 'SKIT') return 'approved';
-  return allowProposed && a === 'approved' ? 'approved' : 'needs_approval';
+  const own: Approval = m.canon === 'CANON' || m.canon === 'SKIT' ? 'approved' : allowProposed && a === 'approved' ? 'approved' : 'needs_approval';
+  if (own !== 'approved' || !m.sources?.length) return own;
+  // Quoting material counts as using it: a trailer is only as approved as the episodes it shows.
+  const inner = m.sources.map((id) => findMaterial(id)).filter((x): x is Material => !!x).map((x) => approvalOf(x, approvals, allowProposed));
+  return inner.includes('rejected') ? 'rejected' : inner.includes('needs_approval') ? 'needs_approval' : 'approved';
 }
 
 export const usable = (m: Material, approvals: Approvals, allowProposed: boolean): boolean =>
@@ -470,7 +481,7 @@ const SERIES_TAG: Record<SeriesId, string> = {
 
 const TONE_TAG: Record<Tone, string> = { dry_comedy: '#comedy', mystery: '#mystery', action: '#action', heartfelt: '#christmas' };
 
-function ctaText(cta: Cta, m: Material): string {
+function ctaText(cta: Cta, m: Material, ok: (x: Material) => boolean = () => true): string {
   if (m.series === 'trailer') {
     const season = SEASONS.find((x) => x.n === m.episode!.season)!;
     if (cta === 'play') return 'Play PAKO free in PIXPAKO.';
@@ -487,24 +498,25 @@ function ctaText(cta: Cta, m: Material): string {
     return 'Tell us in the comments.';
   }
   if (m.episode) {
+    // Only name the next episode if it may go out; never tease an unapproved draft.
     const next = EPISODES[EPISODES.indexOf(m.episode) + 1];
-    return next ? `Follow for S${next.season} E${next.id.split('.')[1]}: ${next.title}.` : 'Follow for what comes next.';
+    return next && ok(episodeMaterial(next)) ? `Follow for S${next.season} E${next.id.split('.')[1]}: ${next.title}.` : 'Follow for the next episode.';
   }
   return 'Follow for tomorrow’s.';
 }
 
-function captionFor(m: Material, cta: Cta): string {
+function captionFor(m: Material, cta: Cta, ok: (x: Material) => boolean): string {
   if (m.series === 'trailer') {
     const season = SEASONS.find((x) => x.n === m.episode!.season)!;
-    return `${m.title}. ${season.tagline} ${ctaText(cta, m)}`;
+    return `${m.title}. ${season.tagline} ${ctaText(cta, m, ok)}`;
   }
   const label = m.canon === 'SKIT' ? ' (skit, not canon)' : '';
   if (m.episode) {
     const s = SEASONS.find((x) => x.n === m.episode!.season);
-    return `${m.title}${s ? ` · ${s.title}` : ''}. ${m.episode.hook.line?.text ?? m.episode.hook.onScreen ?? m.episode.hook.visual} ${ctaText(cta, m)}`;
+    return `${m.title}${s ? ` · ${s.title}` : ''}. ${m.episode.hook.line?.text ?? m.episode.hook.onScreen ?? m.episode.hook.visual} ${ctaText(cta, m, ok)}`;
   }
   const line = m.item?.turn.line?.text ?? m.item?.turn.onScreen ?? '';
-  return `${m.title}${label}. ${line} ${ctaText(cta, m)}`.replace(/\s+/g, ' ').trim();
+  return `${m.title}${label}. ${line} ${ctaText(cta, m, ok)}`.replace(/\s+/g, ' ').trim();
 }
 
 function thumbnailFor(m: Material): string {
@@ -534,6 +546,7 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
   const first = ms[0]!;
   const dur = Math.max(6, Math.min(600, brief.duration_sec));
   const tone = brief.tone === 'auto' ? first.tone : brief.tone;
+  const ok = (x: Material): boolean => usable(x, approvals, brief.allow_proposed);
   let scenes: Scene[];
 
   if (ms.length > 1 && isCompilation(dur)) {
@@ -555,7 +568,7 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
       scenes.push(...toScenes(slots.map((s) => ({ ...s, tag })), m.tone, m.set, t));
       t += per;
     }
-    scenes.push(...toScenes([{ kind: 'outro', beat: { visual: 'PAKO, front and centre.', onScreen: ctaText(brief.cta, ms[ms.length - 1]!), pose: 'win', set: first.set }, dur: outro }], tone, first.set, t));
+    scenes.push(...toScenes([{ kind: 'outro', beat: { visual: 'PAKO, front and centre.', onScreen: ctaText(brief.cta, ms[ms.length - 1]!, ok), pose: 'win', set: first.set }, dur: outro }], tone, first.set, t));
   } else if (ms.length >= 3 && !first.episode && dur > 40) {
     scenes = toScenes(tripleSlots(ms.slice(0, 3).map((m) => m.item!), dur), tone, first.set);
   } else {
@@ -581,7 +594,7 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
     aspect: brief.aspect,
     cta: brief.cta,
     scenes,
-    caption: `${captionFor(first, brief.cta)}${ms.length > 1 ? ` (${ms.length} parts)` : ''}`,
+    caption: `${captionFor(first, brief.cta, ok)}${ms.length > 1 ? ` (${ms.length} parts)` : ''}`,
     hashtags: [...HASHTAGS, SERIES_TAG[first.series], TONE_TAG[tone], ...(canon === 'SKIT' ? ['#skit'] : [])],
     thumbnail: ms.length > 1 && first.episode ? `PAKO: ${seriesTitle(first.episode.season).toUpperCase()}` : thumbnailFor(first),
     facts,
@@ -593,13 +606,42 @@ const seriesTitle = (season: number): string => SEASONS.find((s) => s.n === seas
 
 // ---- Picking material -------------------------------------------------------------------------
 
-const fresh = (m: Material, ledger: Ledger): boolean => !ledger.used[m.id] && !ledger.jokes.includes(m.joke);
+/** Not posted yet. Skits must also not repeat a spent joke; episodes are tracked by id. */
+const fresh = (m: Material, ledger: Ledger): boolean => !ledger.used[m.id] && (isEpisodic(m.series) || !ledger.jokes.includes(m.joke));
+
+/**
+ * Story episodes go out strictly in order. Episodes the current settings exclude on purpose
+ * (PROPOSED with allow_proposed off, or rejected) are skipped; an episode that is merely waiting
+ * for approval holds the line, so later episodes never jump ahead of it.
+ */
+function nextStory(ledger: Ledger, approvals: Approvals, allowProposed: boolean, season?: number | null): Material | undefined {
+  for (const m of materialFor('story')) {
+    if (season && m.episode!.season < season) continue;
+    if (!fresh(m, ledger)) continue;
+    const a = approvalOf(m, approvals, allowProposed);
+    if (a === 'rejected' || (m.canon === 'PROPOSED' && !allowProposed)) continue;
+    return a === 'approved' ? m : undefined;
+  }
+  return undefined;
+}
+
+/** Up to `count` story episodes in order, each the next one after the last (same rules as nextStory). */
+function storyRun(ledger: Ledger, approvals: Approvals, allowProposed: boolean, season: number | null | undefined, count: number): Material[] {
+  const work: Ledger = { ...ledger, used: { ...ledger.used } };
+  const out: Material[] = [];
+  while (out.length < count) {
+    const m = nextStory(work, approvals, allowProposed, season);
+    if (!m) break;
+    out.push(m);
+    work.used[m.id] = 'planned';
+  }
+  return out;
+}
 
 /** The next unposted, usable material of a series (story: the next episode in order). */
 export function nextMaterial(series: SeriesId, ledger: Ledger, approvals: Approvals, allowProposed: boolean, season?: number | null): Material | undefined {
-  const all = materialFor(series).filter((m) => usable(m, approvals, allowProposed) && fresh(m, ledger));
-  if (series === 'story' && season) return all.find((m) => m.episode!.season >= season) ?? all[0];
-  return all[0];
+  if (series === 'story') return nextStory(ledger, approvals, allowProposed, season);
+  return materialFor(series).find((m) => usable(m, approvals, allowProposed) && fresh(m, ledger));
 }
 
 /** Picks the material for a brief: the chosen episode or item, else the next fresh ones. */
@@ -624,12 +666,8 @@ export function pickForBrief(brief: Brief, ledger: Ledger, approvals: Approvals)
     return [m, ...rest].slice(0, more);
   }
   const count = isCompilation(brief.duration_sec) ? compilationCount(brief.duration_sec) : brief.duration_sec > 40 && !isEpisodic(brief.series) ? 3 : 1;
-  const all = materialFor(brief.series).filter((m) => usable(m, approvals, allow) && fresh(m, ledger));
-  if (brief.series === 'story' && brief.season) {
-    const from = all.findIndex((m) => m.episode!.season >= brief.season!);
-    return all.slice(Math.max(0, from), Math.max(0, from) + count);
-  }
-  return all.slice(0, count);
+  if (brief.series === 'story') return storyRun(ledger, approvals, allow, brief.season, count);
+  return materialFor(brief.series).filter((m) => usable(m, approvals, allow) && fresh(m, ledger)).slice(0, count);
 }
 
 // ---- Batches ----------------------------------------------------------------------------------
@@ -760,6 +798,10 @@ export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, op
 function pickWith(m: Material, brief: Brief, ledger: Ledger, approvals: Approvals): Material[] {
   if (isEpisodic(m.series)) {
     if (!isCompilation(brief.duration_sec)) return [m];
+    if (m.series === 'story') {
+      const rest = storyRun({ ...ledger, used: { ...ledger.used, [m.id]: 'planned' } }, approvals, brief.allow_proposed, brief.season, compilationCount(brief.duration_sec) - 1);
+      return [m, ...rest];
+    }
     const list = materialFor(m.series).filter((x) => x.id === m.id || (usable(x, approvals, brief.allow_proposed) && fresh(x, ledger)));
     const from = list.findIndex((x) => x.id === m.id);
     return list.slice(from, from + compilationCount(brief.duration_sec));
@@ -783,8 +825,8 @@ export function recordPost(ledger: Ledger, script: Script, date = new Date()): L
 }
 
 /** How much of PAKO the audience has seen: facts posted out of all facts usable now. */
-export function loreCoverage(ledger: Ledger, approvals: Approvals, allowProposed: boolean): { known: number; total: number; next: string[] } {
-  const usableFacts = FACTS.filter((f) => f.canon === 'CANON' || (allowProposed && approvals[`fact.${f.id}`] !== 'rejected'));
+export function loreCoverage(ledger: Ledger, allowProposed: boolean): { known: number; total: number; next: string[] } {
+  const usableFacts = FACTS.filter((f) => f.canon === 'CANON' || allowProposed);
   const known = usableFacts.filter((f) => ledger.facts.includes(f.id)).length;
   return { known, total: usableFacts.length, next: usableFacts.filter((f) => !ledger.facts.includes(f.id)).slice(0, 3).map((f) => f.text) };
 }

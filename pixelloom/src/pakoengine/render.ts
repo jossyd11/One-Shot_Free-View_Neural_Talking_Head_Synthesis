@@ -71,6 +71,25 @@ export const OUTPUT_SIZE = (aspect: Aspect, hd: boolean): { w: number; h: number
   return aspect === '9:16' ? { w: short, h: long } : { w: long, h: short };
 };
 
+/** Frees the GPU memory of everything under a group: geometries, materials and their textures. */
+function disposeTree(root: Object3D): void {
+  const seen = new Set<object>();
+  root.traverse((o) => {
+    const m = o as Mesh;
+    m.geometry?.dispose();
+    const mats = (Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) as (Material & { map?: { dispose(): void } | null })[];
+    for (const mat of mats) {
+      if (seen.has(mat)) continue;
+      seen.add(mat);
+      if (mat.map && !seen.has(mat.map)) {
+        seen.add(mat.map);
+        mat.map.dispose();
+      }
+      mat.dispose();
+    }
+  });
+}
+
 const ease = (x: number): number => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 
@@ -128,6 +147,10 @@ export class Director {
   private w = 720;
   private h = 1280;
   private clip: HTMLVideoElement | null = null;
+  /** The clip has shown a frame, so brief buffering (e.g. when it loops) keeps the last frame instead of the 3D set. */
+  private clipSeen = false;
+  /** Whether the last frame came from real gameplay footage (drives the GAMEPLAY tag). */
+  private drewClip = false;
   private receiptTex: CanvasTexture | null = null;
   private receiptText = '';
   private countdownTex: CanvasTexture | null = null;
@@ -178,6 +201,7 @@ export class Director {
 
   /** Real gameplay footage (Shield Moments) in place of the 3D set; null returns to the set. */
   setClip(video: HTMLVideoElement | null): void {
+    if (video !== this.clip) this.clipSeen = false;
     this.clip = video;
   }
 
@@ -195,7 +219,7 @@ export class Director {
     this.world.buildArena(40, 16);
     this.world.setBoardVisible(false);
     this.world.setGameTheme(SET_THEMES[set]);
-    this.dressing.traverse((o) => (o as Mesh).geometry?.dispose());
+    disposeTree(this.dressing);
     this.dressing.clear();
     this.lights.length = 0;
     this.bulb.intensity = 0;
@@ -695,7 +719,9 @@ export class Director {
     this.sceneTime = t - s.start;
     const ctx = this.out.getContext('2d')!;
 
-    if (this.clip && this.clip.readyState >= 2) {
+    if (this.clip && this.clip.readyState >= 2) this.clipSeen = true;
+    this.drewClip = !!this.clip && this.clipSeen;
+    if (this.drewClip) {
       this.drawClip(ctx);
     } else {
       this.animate(s, p, t, dt, info);
@@ -793,7 +819,8 @@ export class Director {
 
     // Corner tags: what kind of post this is (skits are always clearly marked).
     const pad = 28 * u;
-    const kind = script.series === 'shield_moments' ? 'GAMEPLAY' : script.canon === 'SKIT' ? 'SKIT · NOT CANON' : 'STORY';
+    // GAMEPLAY only when the frame really is gameplay footage; a Shield Moment without its clip is a preview.
+    const kind = this.drewClip ? 'GAMEPLAY' : script.series === 'shield_moments' ? 'PREVIEW · NOT GAMEPLAY' : script.canon === 'SKIT' ? 'SKIT · NOT CANON' : 'STORY';
     this.pill(ctx, kind, pad, pad + (tall ? 40 * u : 0), font(17), 'light');
     if (s.tag) this.pill(ctx, s.tag.toUpperCase(), pad, pad + (tall ? 40 * u : 0) + 44 * u, font(16, 600), 'dark');
     ctx.font = font(15, 600);
@@ -941,11 +968,22 @@ export class Director {
 
   private round(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
     ctx.beginPath();
-    ctx.roundRect(x, y, w, h, r);
+    // roundRect is missing in older Safari / Firefox; draw the corners by hand there.
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(x, y, w, h, r);
+      return;
+    }
+    const k = Math.max(0, Math.min(r, w / 2, h / 2));
+    ctx.moveTo(x + k, y);
+    ctx.arcTo(x + w, y, x + w, y + h, k);
+    ctx.arcTo(x + w, y + h, x, y + h, k);
+    ctx.arcTo(x, y + h, x, y, k);
+    ctx.arcTo(x, y, x + w, y, k);
+    ctx.closePath();
   }
 
   /** A thumbnail: a frame from the turn of the script with the thumbnail text, as PNG. */
-  async thumbnail(script: Script, text: string): Promise<Blob | null> {
+  async thumbnail(script: Script, text: string, draft: boolean): Promise<Blob | null> {
     const i = Math.max(0, script.scenes.findIndex((s) => s.kind === 'turn' || s.kind === 'choice'));
     const s = script.scenes[i]!;
     this.reset();
@@ -971,6 +1009,15 @@ export class Director {
       ctx.fillStyle = '#0a0a0a';
       ctx.fillText(l, W / 2, y + 3 * u);
     });
+    if (draft) {
+      ctx.save();
+      ctx.translate(W / 2, H * 0.4);
+      ctx.rotate(-0.35);
+      ctx.font = `700 ${Math.round(56 * u)}px "Space Grotesk", Inter, sans-serif`;
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.fillText('DRAFT · NEEDS APPROVAL', 0, 0);
+      ctx.restore();
+    }
     return new Promise((res) => this.out.toBlob(res, 'image/png'));
   }
 

@@ -124,6 +124,60 @@ describe('Seasons 1–10', () => {
   });
 });
 
+describe('regressions', () => {
+  const allApproved = (): Record<string, 'approved'> => {
+    const a: Record<string, 'approved'> = {};
+    for (const m of [...materialFor('story'), ...materialFor('trailer')]) a[m.id] = 'approved';
+    return a;
+  };
+
+  it('a season filter never falls back to earlier seasons', () => {
+    // Allow PROPOSED off: Season 5 has no CANON episodes, so there is nothing to make.
+    expect(pickForBrief(brief({ season: 5 }), emptyLedger(), {})).toEqual([]);
+    expect(pickForBrief(brief({ season: 5, allow_proposed: true }), emptyLedger(), allApproved()).map((m) => m.id)).toEqual(['ep.5.1']);
+  });
+
+  it('an episode waiting for approval holds the episodes after it', () => {
+    const a = allApproved();
+    delete a['ep.4.2'];
+    const ledger = { ...emptyLedger(), used: { 'ep.4.1': '2027-01-01' } };
+    expect(pickForBrief(brief({ season: 4, allow_proposed: true }), ledger, a)).toEqual([]);
+    // Rejected episodes are skipped on purpose.
+    expect(pickForBrief(brief({ season: 4, allow_proposed: true }), ledger, { ...a, 'ep.4.2': 'rejected' } as never).map((m) => m.id)).toEqual(['ep.4.3']);
+  });
+
+  it('a trailer is only as approved as the episodes it quotes', () => {
+    const a = allApproved();
+    expect(approvalOf(findMaterial('trailer.6')!, a, true)).toBe('approved');
+    delete a['ep.6.4'];
+    expect(approvalOf(findMaterial('trailer.6')!, a, true)).toBe('needs_approval');
+    expect(approvalOf(findMaterial('trailer.6')!, { ...a, 'ep.6.1': 'rejected' } as never, true)).toBe('rejected');
+  });
+
+  it('never teases an unapproved next episode in the caption', () => {
+    const a: Record<string, 'approved'> = { 'ep.3.6': 'approved' };
+    const s = buildScript([findMaterial('ep.3.6')!], brief({ allow_proposed: true }), a);
+    expect(s.caption).not.toContain('Holding Pattern');
+    expect(s.caption).toContain('Follow for the next episode.');
+    const s2 = buildScript([findMaterial('ep.3.6')!], brief({ allow_proposed: true }), { ...a, 'ep.4.1': 'approved' });
+    expect(s2.caption).toContain('S4 E1: Holding Pattern');
+  });
+
+  it('episode invoice lines never repeat an Invoice skit line', () => {
+    const skits = new Set(INVOICE_ITEMS.map((i) => i.joke));
+    for (const e of EPISODES) if (e.invoice) expect(skits.has(e.invoice), e.id).toBe(false);
+    const lines = EPISODES.flatMap((e) => (e.invoice ? [e.invoice] : []));
+    expect(new Set(lines).size).toBe(lines.length);
+  });
+
+  it('posting an Invoice skit does not block a story episode', () => {
+    const ledger = recordPost(emptyLedger(), buildScript([findMaterial('invoice.1')!], brief()));
+    const posts = planBatch(brief({ batch_size: 12, allow_proposed: true }), ledger, allApproved(), { series: ['story', 'ask_merc', 'quiz'], startDate: new Date(2027, 0, 5), postsPerDay: 2 });
+    const story = posts.filter((p) => p.script.series === 'story').map((p) => p.script.items[0]);
+    expect(story.slice(0, 2)).toEqual(['ep.1.1', 'ep.1.2']);
+  });
+});
+
 describe('approvals', () => {
   it('CANON and SKIT are usable, PROPOSED needs allow_proposed and approval', () => {
     expect(approvalOf(ep('1.7'), {}, false)).toBe('approved');
@@ -290,7 +344,7 @@ describe('batches and ledger', () => {
 
   it('tracks lore coverage', () => {
     const l = recordPost(emptyLedger(), buildScript([ep('1.7')], brief()), start);
-    const c = loreCoverage(l, {}, false);
+    const c = loreCoverage(l, false);
     expect(c.known).toBe(4);
     expect(c.total).toBe(FACTS.filter((f) => f.canon === 'CANON').length);
   });

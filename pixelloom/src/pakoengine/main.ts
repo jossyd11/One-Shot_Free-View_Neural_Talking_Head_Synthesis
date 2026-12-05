@@ -173,7 +173,8 @@ const showTab = (tab: string): void => $<HTMLButtonElement>(`.pe-tabs button[dat
 
 // ---- Segmented controls ---------------------------------------------------------------------------
 
-function seg(id: string, value: string, onPick: (v: string) => void): void {
+/** Binds a segmented control once; returns a function that repaints it (no extra listeners). */
+function seg(id: string, value: string, onPick: (v: string) => void): (v: string) => void {
   const host = $(id);
   const buttons = $$<HTMLButtonElement>('button', host);
   const paint = (v: string): void =>
@@ -185,9 +186,11 @@ function seg(id: string, value: string, onPick: (v: string) => void): void {
   paint(value);
   for (const b of buttons)
     b.addEventListener('click', () => {
+      if (exporting) return;
       paint(b.dataset.v!);
       onPick(b.dataset.v!);
     });
+  return paint;
 }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
@@ -279,23 +282,23 @@ for (const d of DURATIONS) {
 const durHint = (): void => {
   $('#f-duration-hint').textContent = DURATIONS.find((d) => d.sec === brief.duration_sec)?.structure ?? '';
 };
-seg('#f-duration', String(brief.duration_sec), (v) => {
+const paintDuration = seg('#f-duration', String(brief.duration_sec), (v) => {
   const sec = Number(v);
   // The bible: 9:16 by default, 16:9 for compilations.
   setBrief({ duration_sec: sec, ...(sec >= 120 && brief.aspect === '9:16' ? { aspect: '16:9' as const } : {}) });
-  if (sec >= 120) seg('#f-aspect', brief.aspect, () => undefined);
+  paintAspect(brief.aspect);
   durHint();
 });
 durHint();
-seg('#f-aspect', brief.aspect, (v) => setBrief({ aspect: v as Brief['aspect'] }));
+const paintAspect = seg('#f-aspect', brief.aspect, (v) => setBrief({ aspect: v as Brief['aspect'] }));
 seg('#f-quality', sound.hd ? '1080' : '720', (v) => {
   sound.hd = v === '1080';
   saveSound();
   director.setFormat(brief.aspect, sound.hd);
   redraw();
 });
-seg('#f-tone', brief.tone, (v) => setBrief({ tone: v as Brief['tone'] }));
-seg('#f-cta', brief.cta, (v) => setBrief({ cta: v as Brief['cta'] }));
+const paintTone = seg('#f-tone', brief.tone, (v) => setBrief({ tone: v as Brief['tone'] }));
+const paintCta = seg('#f-cta', brief.cta, (v) => setBrief({ cta: v as Brief['cta'] }));
 
 const proposed = $<HTMLInputElement>('#f-proposed');
 proposed.checked = brief.allow_proposed;
@@ -406,24 +409,38 @@ $<HTMLInputElement>('#f-clip').addEventListener('change', (e) => {
   v.loop = true;
   v.preload = 'auto';
   v.addEventListener('loadeddata', () => redraw(), { once: true });
-  if (clipVideo) URL.revokeObjectURL(clipVideo.src);
+  releaseClip();
   clipVideo = v;
   $('#f-clip-clear').hidden = false;
   applyClip();
 });
-$('#f-clip-clear').addEventListener('click', () => {
-  if (clipVideo) URL.revokeObjectURL(clipVideo.src);
+function releaseClip(): void {
+  if (!clipVideo) return;
+  clipVideo.pause();
+  URL.revokeObjectURL(clipVideo.src);
+  clipVideo.removeAttribute('src');
+  clipVideo.load();
   clipVideo = null;
+}
+$('#f-clip-clear').addEventListener('click', () => {
+  if (exporting) return;
+  releaseClip();
   ($<HTMLInputElement>('#f-clip')).value = '';
   $('#f-clip-clear').hidden = true;
   applyClip();
 });
 $<HTMLInputElement>('#f-clip-own').addEventListener('change', () => applyClip());
-function applyClip(): void {
-  const own = $<HTMLInputElement>('#f-clip-own').checked;
-  director.setClip(clipVideo && own ? clipVideo : null);
-  if (clipVideo && !own) toast('Tick "This is my own PIXPAKO recording" to use the clip.');
-  redraw();
+/**
+ * Gameplay footage is only ever used for Shield Moments (CANON, real saves). Any other post keeps
+ * the 3D set, so PROPOSED story material is never presented as gameplay.
+ */
+const clipActive = (): HTMLVideoElement | null =>
+  clipVideo && $<HTMLInputElement>('#f-clip-own').checked && script?.series === 'shield_moments' ? clipVideo : null;
+function applyClip(announce = true, draw = true): void {
+  director.setClip(clipActive());
+  if (announce && clipVideo && !$<HTMLInputElement>('#f-clip-own').checked) toast('Tick "This is my own PIXPAKO recording" to use the clip.');
+  else if (announce && clipVideo && script && script.series !== 'shield_moments') toast('The gameplay clip is used for Shield Moments only. Other posts use the 3D set.');
+  if (draw) redraw();
   updateExport();
 }
 
@@ -447,6 +464,11 @@ $('#f-config-apply').addEventListener('click', () => {
     if (typeof raw.season === 'number' || raw.season === null) next.season = raw.season;
     if (typeof raw.episode_id === 'string' || raw.episode_id === null) next.episode_id = raw.episode_id && EPISODES.some((e) => e.id === raw.episode_id) ? raw.episode_id : null;
     if (typeof raw.language === 'string') next.language = raw.language;
+    // A different series means the old episode / item no longer applies.
+    if (next.series && next.series !== brief.series) {
+      next.item_id = null;
+      if (next.episode_id === undefined) next.episode_id = null;
+    }
     setBrief(next);
     syncForm();
     toast('Config applied.', 'ok');
@@ -461,15 +483,20 @@ $('#f-config-copy').addEventListener('click', () => {
 function syncForm(): void {
   seriesSel.value = brief.series;
   fillItems();
-  seg('#f-duration', String(brief.duration_sec), () => undefined);
-  seg('#f-aspect', brief.aspect, () => undefined);
-  seg('#f-tone', brief.tone, () => undefined);
-  seg('#f-cta', brief.cta, () => undefined);
+  paintDuration(String(brief.duration_sec));
+  paintAspect(brief.aspect);
+  paintTone(brief.tone);
+  paintCta(brief.cta);
   proposed.checked = brief.allow_proposed;
   durHint();
 }
 
 function setBrief(patch: Partial<Brief>): void {
+  if (exporting) {
+    toast('Wait for the export to finish.');
+    syncForm();
+    return;
+  }
   brief = { ...brief, ...patch };
   save(KEYS.brief, brief);
   showConfig();
@@ -482,8 +509,16 @@ let captionEdit: string | null = null;
 let thumbEdit: string | null = null;
 let tagsEdit: string | null = null;
 
+/** Bumped whenever the script changes, so a soundtrack mixed for an older script is thrown away. */
+let scriptGen = 0;
+
 function rebuild(): void {
+  if (exporting) return;
   stopPlayback();
+  scriptGen++;
+  soundtrack = null;
+  // A new post needs its own review.
+  $<HTMLInputElement>('#x-review').checked = false;
   const ms = pickForBrief(brief, ledger, approvals);
   if (!ms.length) {
     script = null;
@@ -508,6 +543,7 @@ function rebuild(): void {
   scrub.max = String(script.duration_sec);
   scrub.value = '0';
   renderScript();
+  applyClip(false, false);
   settle(Math.min(script.duration_sec * 0.15, 1.2));
   updateExport();
 }
@@ -577,10 +613,10 @@ function ctaLine(): string {
   return brief.cta === 'play' ? 'Play PAKO in PIXPAKO' : brief.cta === 'comment' ? 'Comment below' : 'Follow for more PAKO';
 }
 
-const frameInfo = (t: number) => ({
+const frameInfo = (t: number, s: Script | null = script) => ({
   t,
   voice: soundtrack?.voice,
-  draft: script?.approval !== 'approved',
+  draft: s?.approval !== 'approved',
   cta: ctaLine(),
   captions: sound.captions,
 });
@@ -603,7 +639,7 @@ function redraw(): void {
 }
 
 function seek(t: number): void {
-  if (!script) return;
+  if (!script || exporting) return;
   const was = playing;
   stopPlayback();
   scrubT = Math.max(0, Math.min(script.duration_sec - 0.01, t));
@@ -656,35 +692,48 @@ async function cloudVoice(text: string, voice: string): Promise<AudioBuffer> {
   return buf;
 }
 
-async function ensureSoundtrack(): Promise<void> {
-  if (!script || (!soundDirty && soundtrack)) return;
+/**
+ * Mixes the soundtrack for the current script. Returns false when the script changed while it was
+ * mixing (the result belongs to an old script and is dropped).
+ */
+async function ensureSoundtrack(): Promise<boolean> {
+  const target = script;
+  const gen = scriptGen;
+  if (!target) return false;
+  if (!soundDirty && soundtrack) return true;
   const voices = new Map<number, AudioBuffer>();
   if (sound.voice === 'cloud') {
-    const lines = script.scenes.map((s, i) => ({ s, i })).filter((x) => x.s.line);
+    const lines = target.scenes.map((s, i) => ({ s, i })).filter((x) => x.s.line);
     let done = 0;
     for (const { s, i } of lines) {
       busy(`Recording voice ${++done}/${lines.length}…`);
       const v = s.line!.who === 'PAKO' || s.line!.who === 'THE HUM' ? sound.pakoVoice : sound.castVoice;
       voices.set(i, await cloudVoice(s.line!.text, v));
+      if (gen !== scriptGen) return false;
     }
   }
   if (sound.music === 'upload' && (!upload || !$<HTMLInputElement>('#f-upload-rights').checked)) {
     toast(upload ? 'Confirm you own or license the track to use it. Playing without music.' : 'Choose a track file first. Playing without music.');
   }
   busy('Mixing sound…');
-  soundtrack = await renderSoundtrack(script, {
+  const mixed = await renderSoundtrack(target, {
     music: sound.music,
     musicLevel: sound.level,
     sfx: sound.sfx,
     upload: sound.music === 'upload' && $<HTMLInputElement>('#f-upload-rights').checked ? upload : null,
     voices,
   });
+  if (gen !== scriptGen) return false;
+  soundtrack = mixed;
   soundDirty = false;
+  return true;
 }
 
 function speakInBrowser(from: number): void {
   if (sound.voice !== 'browser' || !script || typeof speechSynthesis === 'undefined') return;
   speechSynthesis.cancel();
+  speechTimers.forEach((t) => clearTimeout(t));
+  speechTimers = [];
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en'));
   script.scenes.forEach((s) => {
     if (!s.line || s.start + 0.12 < from) return;
@@ -703,28 +752,32 @@ function speakInBrowser(from: number): void {
 
 // ---- Playback -------------------------------------------------------------------------------------
 
+/** True while a play request is waiting for the sound to mix; repeated clicks are ignored. */
+let starting = false;
+
 async function startPlayback(): Promise<void> {
-  if (!script || exporting) return;
+  if (!script || exporting || starting || playing) return;
+  starting = true;
   try {
-    await ensureSoundtrack();
+    if (!(await ensureSoundtrack())) return;
+    if (!script || exporting) return;
+    if (scrubT >= script.duration_sec - 0.05) scrubT = 0;
+    settle(scrubT);
+    await player.play(soundtrack?.buffer ?? null, scrubT);
+    const clip = clipActive();
+    if (clip) {
+      clip.currentTime = scrubT % (clip.duration || 1);
+      void clip.play().catch(() => undefined);
+    }
+    speakInBrowser(scrubT);
+    playing = true;
+    document.body.classList.add('pe-playing');
   } catch (err) {
-    busy(null);
     toast(err instanceof Error ? err.message : String(err), 'error', 6000);
-    return;
   } finally {
+    starting = false;
     busy(null);
   }
-  if (scrubT >= script.duration_sec - 0.05) scrubT = 0;
-  director.reset();
-  settle(scrubT);
-  await player.play(soundtrack?.buffer ?? null, scrubT);
-  if (clipVideo) {
-    clipVideo.currentTime = scrubT % (clipVideo.duration || 1);
-    void clipVideo.play().catch(() => undefined);
-  }
-  speakInBrowser(scrubT);
-  playing = true;
-  document.body.classList.add('pe-playing');
 }
 
 function stopPlayback(): void {
@@ -741,6 +794,7 @@ function stopPlayback(): void {
 }
 
 const toggle = (): void => {
+  if (exporting) return;
   if (playing) stopPlayback();
   else void startPlayback();
 };
@@ -759,13 +813,14 @@ window.addEventListener('keydown', (e) => {
 
 function loop(): void {
   requestAnimationFrame(loop);
-  if (!script || !(playing || exporting)) return;
-  const t = player.time;
-  director.frame(script, frameInfo(t));
+  const current = exporting ? exportScript : script;
+  if (!current || !(playing || exportScript)) return;
+  const t = Math.min(player.time, current.duration_sec);
+  director.frame(current, frameInfo(t, current));
   scrubT = t;
   $<HTMLInputElement>('#t-scrub').value = String(t);
   updateTime();
-  if (t >= script.duration_sec && playing) stopPlayback();
+  if (t >= current.duration_sec - 0.001 && playing) stopPlayback();
 }
 requestAnimationFrame(loop);
 
@@ -774,7 +829,7 @@ requestAnimationFrame(loop);
 function exportBlocker(): string {
   if (!script) return 'Nothing to export.';
   if (script.approval !== 'approved') return 'Approve the PROPOSED material first (see the note above).';
-  if (script.series === 'shield_moments' && !(clipVideo && $<HTMLInputElement>('#f-clip-own').checked)) return 'Shield Moments must be real gameplay: add your own PIXPAKO recording on the left.';
+  if (script.series === 'shield_moments' && !clipActive()) return 'Shield Moments must be real gameplay: add your own PIXPAKO recording on the left.';
   if (!$<HTMLInputElement>('#x-review').checked) return 'Tick the review box to confirm a person approved this post.';
   if (typeof MediaRecorder === 'undefined' || !('captureStream' in canvas)) return 'This browser cannot record video. Try a recent Chrome, Edge or Firefox.';
   return '';
@@ -785,7 +840,7 @@ function updateExport(): void {
   $<HTMLButtonElement>('#x-video').disabled = !!why || exporting;
   $<HTMLButtonElement>('#x-thumb').disabled = !script || exporting;
   $<HTMLButtonElement>('#x-json').disabled = !script;
-  $<HTMLButtonElement>('#x-posted').disabled = !script || script.approval !== 'approved';
+  $<HTMLButtonElement>('#x-posted').disabled = !script || script.approval !== 'approved' || !$<HTMLInputElement>('#x-review').checked || exporting;
   $('#x-hint').textContent = why || `Records in real time (${script ? fmt(script.duration_sec) : ''}). Keep this tab open and visible until it finishes.`;
 }
 $<HTMLInputElement>('#x-review').addEventListener('change', updateExport);
@@ -793,63 +848,99 @@ $<HTMLInputElement>('#x-review').addEventListener('change', updateExport);
 const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
 
 function pickMime(): string {
-  const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  const types = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return types.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
 }
 
+/** The script being recorded. The preview loop draws this one while exporting, whatever the form says. */
+let exportScript: Script | null = null;
+let abortExport: ((why: string) => void) | null = null;
+
+function lockForExport(on: boolean): void {
+  exporting = on;
+  document.body.classList.toggle('pe-exporting', on);
+  // Nothing on the left or in the script panel can change the post mid-recording.
+  for (const sel of ['.pe-side', '.pe-script-head', '#s-scenes', '.pe-tabs']) {
+    const node = document.querySelector<HTMLElement>(sel);
+    if (node) node.inert = on;
+  }
+  $<HTMLInputElement>('#t-scrub').disabled = on;
+  updateExport();
+}
+
 $('#x-video').addEventListener('click', async () => {
-  if (exportBlocker() || !script) return;
-  stopPlayback();
-  try {
-    await ensureSoundtrack();
-  } catch (err) {
-    busy(null);
-    toast(err instanceof Error ? err.message : String(err), 'error', 6000);
-    return;
-  }
-  exporting = true;
-  updateExport();
+  if (exporting || exportBlocker() || !script) return;
   const s = script;
-  busy('Recording… 0%');
-  director.reset();
-  const mime = pickMime();
-  const video = canvas.captureStream(30).getVideoTracks();
-  const audio = player.stream.stream.getAudioTracks();
-  const rec = new MediaRecorder(new MediaStream([...video, ...audio]), { mimeType: mime || undefined, videoBitsPerSecond: sound.hd ? 12_000_000 : 6_000_000, audioBitsPerSecond: 160_000 });
-  const chunks: Blob[] = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
-  const done = new Promise<void>((res) => (rec.onstop = () => res()));
-  rec.start(250);
-  if (clipVideo) {
-    clipVideo.currentTime = 0;
-    void clipVideo.play().catch(() => undefined);
+  const gen = scriptGen;
+  stopPlayback();
+  lockForExport(true); // synchronously, so a second click can't start a second export
+  busy('Preparing…');
+  let timer = 0;
+  let video: MediaStreamTrack[] = [];
+  try {
+    if (!(await ensureSoundtrack()) || gen !== scriptGen) throw new Error('The post changed. Try again.');
+    const mime = pickMime();
+    video = canvas.captureStream(30).getVideoTracks();
+    const audio = player.stream.stream.getAudioTracks();
+    const rec = new MediaRecorder(new MediaStream([...video, ...audio]), { mimeType: mime || undefined, videoBitsPerSecond: sound.hd ? 12_000_000 : 6_000_000, audioBitsPerSecond: 160_000 });
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    const stopped = new Promise<void>((res) => (rec.onstop = () => res()));
+    exportScript = s;
+    director.reset();
+    const clip = clipActive();
+    if (clip) {
+      clip.currentTime = 0;
+      void clip.play().catch(() => undefined);
+    }
+    rec.start(250);
+    await player.play(soundtrack?.buffer ?? null, 0);
+    busy('Recording… 0%');
+    timer = window.setInterval(() => busy(`Recording… ${Math.min(100, Math.round((player.time / s.duration_sec) * 100))}%`), 250);
+    // Done when the audio clock passes the end, or (if audio stalls) when the wall clock does.
+    const deadline = performance.now() + (s.duration_sec + 3) * 1000;
+    const outcome = await new Promise<string>((res) => {
+      abortExport = res;
+      const check = (): void => {
+        if (player.time >= s.duration_sec || !player.isPlaying || performance.now() > deadline) res('');
+        else setTimeout(check, 40);
+      };
+      check();
+    });
+    abortExport = null;
+    rec.stop();
+    await stopped;
+    if (outcome) throw new Error(outcome);
+    const type = rec.mimeType || mime || 'video/webm';
+    const ext = type.includes('mp4') ? 'mp4' : 'webm';
+    download(new Blob(chunks, { type }), `pako-${slug(s.title)}-${s.aspect.replace(':', 'x')}.${ext}`);
+    toast(`Exported ${ext.toUpperCase()}. Mark it as posted once it is live.`, 'ok', 5000);
+    scrubT = s.duration_sec - 0.01;
+  } catch (err) {
+    toast(`Export stopped: ${err instanceof Error ? err.message : String(err)}`, 'error', 7000);
+  } finally {
+    abortExport = null;
+    window.clearInterval(timer);
+    video.forEach((t) => t.stop());
+    player.stop();
+    clipActive()?.pause();
+    exportScript = null;
+    busy(null);
+    lockForExport(false);
+    redraw();
   }
-  await player.play(soundtrack?.buffer ?? null, 0);
-  const timer = window.setInterval(() => busy(`Recording… ${Math.min(100, Math.round((player.time / s.duration_sec) * 100))}%`), 250);
-  await new Promise<void>((res) => {
-    const check = (): void => (player.time >= s.duration_sec + 0.15 ? res() : void setTimeout(check, 50));
-    check();
-  });
-  window.clearInterval(timer);
-  rec.stop();
-  await done;
-  video.forEach((t) => t.stop());
-  player.stop();
-  clipVideo?.pause();
-  exporting = false;
-  busy(null);
-  const type = rec.mimeType || mime || 'video/webm';
-  const ext = type.includes('mp4') ? 'mp4' : 'webm';
-  download(new Blob(chunks, { type }), `pako-${slug(s.title)}-${s.aspect.replace(':', 'x')}.${ext}`);
-  toast(`Exported ${ext.toUpperCase()}. Mark it as posted once it is live.`, 'ok', 5000);
-  scrubT = s.duration_sec - 0.01;
-  updateExport();
+});
+
+// The picture only renders while the tab is visible; a hidden tab would record a frozen frame.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && abortExport) abortExport('the tab was hidden. Keep PAKOENGINE visible while it records.');
 });
 
 $('#x-thumb').addEventListener('click', async () => {
-  if (!script) return;
+  if (!script || exporting) return;
   stopPlayback();
-  const blob = await director.thumbnail(script, $<HTMLInputElement>('#s-thumb').value || script.thumbnail);
+  // Unapproved posts get a DRAFT mark on the thumbnail too, so a clean image can't leak early.
+  const blob = await director.thumbnail(script, $<HTMLInputElement>('#s-thumb').value || script.thumbnail, script.approval !== 'approved');
   if (blob) download(blob, `pako-${slug(script.title)}-thumbnail.png`);
   settle(scrubT);
 });
@@ -933,7 +1024,7 @@ function renderBatch(): void {
     b.addEventListener('click', () => {
       const first = p.script.items[0]!;
       const m = findMaterial(first);
-      setBrief(m?.episode ? { series: 'story', episode_id: m.episode.id, item_id: null } : { series: p.script.series, item_id: first, episode_id: null });
+      setBrief(m?.series === 'story' ? { series: 'story', episode_id: m.episode!.id, item_id: null, season: null } : { series: p.script.series, item_id: first, episode_id: null });
       syncForm();
       showTab('create');
     });
@@ -980,10 +1071,12 @@ $('#bi-approve-owner').addEventListener('click', () => {
 const passes = (canon: Canon, origin: Origin): boolean =>
   bibleFilter === 'all' || (bibleFilter === 'engine' ? origin === 'engine' : canon === bibleFilter);
 
-function approveButtons(id: string): HTMLElement {
+/** Approve / Reject toggles. SKITs are usable by default, so they only get Reject. */
+function approveButtons(id: string, skit = false): HTMLElement {
   const wrap = el('span', 'pe-approve');
   const state = approvals[id];
-  for (const [v, label] of [['approved', 'Approve'], ['rejected', 'Reject']] as const) {
+  const options = skit ? ([['rejected', 'Reject']] as const) : ([['approved', 'Approve'], ['rejected', 'Reject']] as const);
+  for (const [v, label] of options) {
     const b = el('button', `pe-mini${state === v ? ' on' : ''}`, state === v ? (v === 'approved' ? 'Approved' : 'Rejected') : label);
     b.type = 'button';
     b.addEventListener('click', () => {
@@ -1149,7 +1242,7 @@ function renderBible(): void {
       li.append(el('span', undefined, m.series === 'invoice' || m.series === 'countdown' ? label : `${m.title.replace(/^[^:]+:\s*/, '')}: ${label}`));
       if (m.origin === 'engine') li.append(el('span', 'pe-tag engine', 'draft'));
       if (ledger.used[m.id]) li.append(el('span', 'pe-tag ok', 'posted'));
-      if (m.canon === 'PROPOSED' || m.origin === 'engine') li.append(approveButtons(m.id));
+      if (m.canon === 'PROPOSED' || m.origin === 'engine') li.append(approveButtons(m.id, m.canon === 'SKIT'));
       ul.append(li);
     }
     d.append(ul);
@@ -1161,7 +1254,7 @@ function renderBible(): void {
 // ---- Growth ---------------------------------------------------------------------------------------
 
 function renderGrowth(): void {
-  const lore = loreCoverage(ledger, approvals, brief.allow_proposed);
+  const lore = loreCoverage(ledger, brief.allow_proposed);
   $('#g-lore-fill').style.width = `${lore.total ? (lore.known / lore.total) * 100 : 0}%`;
   $('#g-lore').textContent = `${lore.known} of ${lore.total} facts shown so far${brief.allow_proposed ? ' (CANON and PROPOSED)' : ' (CANON only)'}. ${lore.next.length ? `Next to reveal: ${lore.next.join(' · ')}` : 'Fans have seen everything. Time for a new season.'}`;
 
