@@ -57,6 +57,9 @@ import {
   type Script,
 } from './planner';
 import { Director, SET_LABEL } from './render';
+import { clearLines, countLines, getLine, putLine, voiceKey } from './voiceCache';
+import { AZURE_VOICES, DEFAULT_VOICES, OPENAI_VOICES, Pacer, deliveryFor, type Delivery, type VoicePrefs, type VoiceProvider } from './voices';
+import type { Speaker, Tone } from './bible';
 
 // ---- Persistent state ---------------------------------------------------------------------------
 
@@ -91,8 +94,9 @@ interface SoundPrefs {
   level: number;
   sfx: boolean;
   voice: VoiceMode;
-  pakoVoice: string;
-  castVoice: string;
+  /** Cloud voice provider and the voices chosen per provider. */
+  provider: VoiceProvider;
+  voices: Record<VoiceProvider, VoicePrefs>;
   captions: boolean;
   hd: boolean;
 }
@@ -102,7 +106,10 @@ let ledger: Ledger = load(KEYS.ledger, emptyLedger());
 let approvals: Approvals = load<Approvals>(KEYS.approvals, {});
 const guard: Record<string, boolean> = load(KEYS.guard, {});
 const metrics: Record<string, Record<string, number>> = load(KEYS.metrics, {});
-const sound: SoundPrefs = load(KEYS.sound, { music: 'auto', level: 0.7, sfx: true, voice: 'none', pakoVoice: 'onyx', castVoice: 'nova', captions: true, hd: false });
+const sound: SoundPrefs = load(KEYS.sound, { music: 'auto', level: 0.7, sfx: true, voice: 'none', provider: 'azure', voices: DEFAULT_VOICES, captions: true, hd: false });
+// Older saved settings (one OpenAI voice pair) get the new shape.
+sound.voices = { azure: { ...DEFAULT_VOICES.azure, ...sound.voices?.azure }, openai: { ...DEFAULT_VOICES.openai, ...sound.voices?.openai } };
+if (sound.provider !== 'azure' && sound.provider !== 'openai') sound.provider = 'azure';
 
 const studio = new SettingsStore();
 const secrets = new SecretStore();
@@ -353,37 +360,51 @@ captions.addEventListener('change', () => {
   redraw();
 });
 
-const VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
-for (const id of ['#f-voice-pako', '#f-voice-cast']) {
-  const s = $<HTMLSelectElement>(id);
-  for (const v of VOICES) {
-    const o = el('option', undefined, v[0]!.toUpperCase() + v.slice(1));
-    o.value = v;
-    s.append(o);
+/** Which providers the site has keys for (from /api/config); null until known (or on a static host). */
+let providers: Record<VoiceProvider, boolean> | null = null;
+
+const voiceSelects: Record<keyof VoicePrefs, HTMLSelectElement> = {
+  pako: $<HTMLSelectElement>('#f-voice-pako'),
+  cast: $<HTMLSelectElement>('#f-voice-cast'),
+  pip: $<HTMLSelectElement>('#f-voice-pip'),
+};
+function fillVoices(): void {
+  const list = sound.provider === 'azure' ? AZURE_VOICES : OPENAI_VOICES;
+  for (const [k, sel] of Object.entries(voiceSelects) as [keyof VoicePrefs, HTMLSelectElement][]) {
+    sel.replaceChildren(...list.map((v) => Object.assign(el('option', undefined, v.label), { value: v.id })));
+    sel.value = sound.voices[sound.provider][k];
   }
 }
-$<HTMLSelectElement>('#f-voice-pako').value = sound.pakoVoice;
-$<HTMLSelectElement>('#f-voice-cast').value = sound.castVoice;
-$<HTMLSelectElement>('#f-voice-pako').addEventListener('change', (e) => {
-  sound.pakoVoice = (e.target as HTMLSelectElement).value;
+for (const [k, sel] of Object.entries(voiceSelects) as [keyof VoicePrefs, HTMLSelectElement][]) {
+  sel.addEventListener('change', () => {
+    sound.voices[sound.provider][k] = sel.value;
+    saveSound();
+  });
+}
+const paintProvider = seg('#f-provider', sound.provider, (v) => {
+  sound.provider = v as VoiceProvider;
   saveSound();
+  fillVoices();
+  voiceHint();
 });
-$<HTMLSelectElement>('#f-voice-cast').addEventListener('change', (e) => {
-  sound.castVoice = (e.target as HTMLSelectElement).value;
-  saveSound();
-});
+fillVoices();
 const token = $<HTMLInputElement>('#f-token');
 token.value = secrets.get(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKey');
 token.addEventListener('change', () => secrets.set(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKey', token.value.trim()));
 const voiceHint = (): void => {
   $('#f-cloud').hidden = sound.voice !== 'cloud';
+  const has = (p: VoiceProvider): string => (providers === null ? '' : providers[p] ? ' Ready on this site.' : ' Not set up on this site yet (see the README).');
+  $('#f-provider-hint').textContent =
+    sound.provider === 'azure'
+      ? `Azure AI Speech free tier: 0.5 million characters a month at no cost, 20 lines a minute (PAKOENGINE paces itself). Lines you've made are saved in this browser and reused for free.${has('azure')}`
+      : `OpenAI voice, paid per character.${has('openai')}`;
   $('#f-voice-hint').textContent =
     sound.voice === 'none'
       ? 'No voice: word-by-word captions carry the lines.'
       : sound.voice === 'browser'
         ? "Your browser's voice reads the lines in the preview. Browsers don't let pages record that voice, so exported videos stay captions-only. Use Cloud voice to export with voice."
-        : studio.value.aiMode === 'proxy'
-          ? 'Cloud voice through this site (/api/tts). Lines are rendered into the video. Disclose the AI voice when you post.'
+        : sound.provider === 'azure' || studio.value.aiMode === 'proxy'
+          ? 'Cloud voice through this site (/api/tts). Lines are recorded into the video. Disclose the AI voice when you post.'
           : `Cloud voice with your own key (${studio.value.aiBaseUrl || 'OpenAI'}). Disclose the AI voice when you post.`;
 };
 seg('#f-voice', sound.voice, (v) => {
@@ -660,37 +681,114 @@ function joinUrl(base: string, path: string): string {
   return `${base.replace(/\/+$/, '')}/${path}`;
 }
 
-async function cloudVoice(text: string, voice: string): Promise<AudioBuffer> {
-  const key = `${voice}|${text}`;
+const pacer = new Pacer();
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
+
+/** Error text from a failed voice request (our proxy sends { error: { message } }). */
+async function voiceError(res: Response): Promise<string> {
+  try {
+    const j = (await res.json()) as { error?: string | { message?: string } };
+    return (typeof j.error === 'string' ? j.error : j.error?.message) ?? `Voice service returned ${res.status}.`;
+  } catch {
+    return res.status === 404 ? 'No voice service here (/api/tts is missing). Deploy to Netlify to use cloud voice.' : `Voice service returned ${res.status}.`;
+  }
+}
+
+/**
+ * One spoken line: from memory, else from the browser's saved lines, else from the provider.
+ * Azure requests are paced to the free tier and retried when it says "busy".
+ */
+async function cloudVoice(text: string, d: Delivery, onWait?: (msg: string) => void): Promise<AudioBuffer> {
+  const provider = sound.provider;
+  const key = voiceKey([provider, d.voice, d.style ?? '', d.rate ?? 0, d.pitch ?? 0, text]);
   const hit = voiceCache.get(key);
   if (hit) return hit;
+  const saved = await getLine(key);
+  if (saved) {
+    const buf = await player.decode(saved.slice(0));
+    voiceCache.set(key, buf);
+    return buf;
+  }
   const s = studio.value;
-  let res: Response;
-  if (s.aiMode === 'proxy') {
-    const t = secrets.get('proxyToken');
-    res = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', ...(t ? { 'x-pixelloom-token': t } : {}) }, body: JSON.stringify({ input: text, voice }) });
-  } else {
-    const k = secrets.get('aiKey');
-    res = await fetch(joinUrl(s.aiBaseUrl.trim() || 'https://api.openai.com/v1', 'audio/speech'), {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...(k ? { authorization: `Bearer ${k}` } : {}) },
-      body: JSON.stringify({ model: 'tts-1', input: text, voice, response_format: 'mp3' }),
-    });
-  }
-  if (!res.ok) {
-    let msg = `Voice service returned ${res.status}.`;
-    try {
-      const j = (await res.json()) as { error?: string | { message?: string } };
-      msg = typeof j.error === 'string' ? j.error : j.error?.message ?? msg;
-    } catch {
-      /* not JSON */
+  const direct = provider === 'openai' && s.aiMode === 'direct';
+  for (let attempt = 0; ; attempt++) {
+    if (provider === 'azure') await pacer.wait((ms) => onWait?.(`Free voice: next line in ${Math.ceil(ms / 1000)} s (20 lines a minute)…`));
+    let res: Response;
+    if (direct) {
+      const k = secrets.get('aiKey');
+      res = await fetch(joinUrl(s.aiBaseUrl.trim() || 'https://api.openai.com/v1', 'audio/speech'), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(k ? { authorization: `Bearer ${k}` } : {}) },
+        body: JSON.stringify({ model: 'tts-1', input: text, voice: d.voice, response_format: 'mp3' }),
+      });
+    } else {
+      const t = secrets.get('proxyToken');
+      res = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...(t ? { 'x-pixelloom-token': t } : {}) },
+        body: JSON.stringify({ input: text, provider, voice: d.voice, style: d.style, rate: d.rate, pitch: d.pitch }),
+      });
     }
-    throw new Error(msg);
+    if (res.ok) {
+      const data = await res.arrayBuffer();
+      void putLine(key, data.slice(0));
+      const buf = await player.decode(data);
+      voiceCache.set(key, buf);
+      return buf;
+    }
+    // Busy (free tier limit or a busy region): wait and retry a few times.
+    if (res.status === 429 && attempt < 3) {
+      const wait = 15_000 * (attempt + 1);
+      for (let left = wait; left > 0; left -= 1000) {
+        onWait?.(`The free voice is busy. Retrying in ${Math.ceil(left / 1000)} s…`);
+        await sleep(1000);
+      }
+      continue;
+    }
+    throw new Error(await voiceError(res));
   }
-  const buf = await player.decode(await res.arrayBuffer());
-  voiceCache.set(key, buf);
-  return buf;
 }
+
+const deliveryOf = (who: Speaker, tone: Tone): Delivery => deliveryFor(who, tone, sound.provider, sound.voices[sound.provider]);
+
+// Test voice: one PAKO line through the chosen provider, with a clear message on any problem.
+$('#f-voice-test').addEventListener('click', async () => {
+  const status = $('#f-voice-status');
+  status.textContent = 'Testing…';
+  try {
+    const buf = await cloudVoice('Adding it to the bill.', deliveryOf('PAKO', 'dry_comedy'), (m) => (status.textContent = m));
+    const src = player.ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(player.ctx.destination);
+    await player.ctx.resume();
+    src.start();
+    status.textContent = `Works. ${sound.provider === 'azure' ? 'Free voice (Azure)' : 'OpenAI voice'} · ${buf.duration.toFixed(1)} s.`;
+  } catch (err) {
+    status.textContent = `Not working: ${err instanceof Error ? err.message : String(err)}`;
+  }
+});
+$('#f-voice-clear').addEventListener('click', async () => {
+  const n = await countLines();
+  await clearLines();
+  voiceCache.clear();
+  soundDirty = true;
+  $('#f-voice-status').textContent = `Cleared ${n} saved line${n === 1 ? '' : 's'}.`;
+});
+
+// Which voice providers this site has (on Netlify). Picks the free one when it is the only one.
+void fetch('/api/config')
+  .then((r) => (r.ok ? (r.json() as Promise<{ ttsProviders?: Record<VoiceProvider, boolean> }>) : null))
+  .then((c) => {
+    if (!c?.ttsProviders) return;
+    providers = c.ttsProviders;
+    if (!providers[sound.provider] && providers[sound.provider === 'azure' ? 'openai' : 'azure']) {
+      sound.provider = sound.provider === 'azure' ? 'openai' : 'azure';
+      paintProvider(sound.provider);
+      fillVoices();
+    }
+    voiceHint();
+  })
+  .catch(() => undefined);
 
 /**
  * Mixes the soundtrack for the current script. Returns false when the script changed while it was
@@ -707,8 +805,8 @@ async function ensureSoundtrack(): Promise<boolean> {
     let done = 0;
     for (const { s, i } of lines) {
       busy(`Recording voice ${++done}/${lines.length}…`);
-      const v = s.line!.who === 'PAKO' || s.line!.who === 'THE HUM' ? sound.pakoVoice : sound.castVoice;
-      voices.set(i, await cloudVoice(s.line!.text, v));
+      const n = done;
+      voices.set(i, await cloudVoice(s.line!.text, deliveryOf(s.line!.who, target.tone), (m) => busy(`Voice ${n}/${lines.length}: ${m}`)));
       if (gen !== scriptGen) return false;
     }
   }
@@ -950,7 +1048,7 @@ function disclosure(): string {
 }
 
 function postJson(s: Script): Record<string, unknown> {
-  const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `cloud (${sound.pakoVoice} / ${sound.castVoice})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
+  const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `cloud ${sound.provider} (PAKO: ${sound.voices[sound.provider].pako}, cast: ${sound.voices[sound.provider].cast}, Pip: ${sound.voices[sound.provider].pip})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
   if (s === script) {
     if (captionEdit !== null) j.caption = `${captionEdit} ${disclosure()}`.trim();
     if (tagsEdit !== null) j.hashtags = tagsEdit.split(/\s+/).filter(Boolean);

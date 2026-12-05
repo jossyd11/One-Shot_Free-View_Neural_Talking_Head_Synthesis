@@ -114,11 +114,17 @@
               <div class="pe-seg" id="f-voice" role="radiogroup" aria-label="Voice-over"><button data-v="none">Captions only</button><button data-v="browser">Browser</button><button data-v="cloud">Cloud voice</button></div>
               <p class="pe-hint" id="f-voice-hint"></p>
               <div id="f-cloud" hidden>
+                <span class="pe-label">Provider</span>
+                <div class="pe-seg" id="f-provider" role="radiogroup" aria-label="Voice provider"><button data-v="azure">Free (Azure)</button><button data-v="openai">OpenAI (paid)</button></div>
+                <p class="pe-hint" id="f-provider-hint"></p>
                 <div class="pe-two">
                   <label class="pe-field"><span>PAKO's voice</span><select id="f-voice-pako"></select></label>
                   <label class="pe-field"><span>Other cast</span><select id="f-voice-cast"></select></label>
                 </div>
+                <label class="pe-field"><span>Pip's voice</span><select id="f-voice-pip"></select></label>
                 <label class="pe-field"><span>Access token (if the site needs one)</span><input type="password" id="f-token" autocomplete="off" placeholder="Kept for this tab only" /></label>
+                <div class="pe-actions"><button class="btn pe-small" id="f-voice-test" type="button">Test voice</button><button class="btn pe-small" id="f-voice-clear" type="button">Clear saved lines</button></div>
+                <p class="pe-hint" id="f-voice-status"></p>
               </div>
               <label class="row"><span>Captions</span><span class="switch"><input type="checkbox" id="f-captions" /><i></i></span></label>
             </div>

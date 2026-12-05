@@ -257,7 +257,7 @@ The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one 
 - **Scripts** (`planner.ts`): the bible's structures for 8 s, 15 s, 30 s, 60 s and 3–8 min compilations (with a recap), 9:16 or 16:9. Scenes borrow time from each other so no line gets cut off. The output JSON follows the bible: title, timed scenes (visual, dialogue, on-screen text, sound), caption, hashtags, thumbnail text, canon level and approval status.
 - **Batches and ledger:** story episodes in order, skits in between, a Countdown post every day from 1 to 24 December, no repeated episodes, jokes or invoice lines, and no vibe three times in a row. With "Allow PROPOSED" off, only CANON and SKIT material is used. "Mark as posted" records a post in the ledger.
 - **Video** (`render.ts`): eight colourful sets (garage, Yawa Zone, slice shop, CHAGY's lab, Mercenary Row, Christmas street, inside the bubble, the cracked sky), props (tarp machine, stasis bubble, invoice receipt, pizza box, window with plate, BIGBANG countdown, crate, radio, Stasis Shield) and six camera moves. Word-by-word captions, a STORY, SKIT or GAMEPLAY tag, and an "AI-assisted video" mark are always drawn on the frame. Shield Moments need the user's own PIXPAKO recording, because they must show real gameplay.
-- **Sound** (`audio.ts`): original music synthesised per vibe (or the user's own track, with a rights checkbox), stings, voice-over placed on its scenes, and music ducked under speech. Everything is rendered offline into one buffer. Voice options: none, browser voice (preview only, because browsers can't record it) and cloud voice through `/api/tts`.
+- **Sound** (`audio.ts`): original music synthesised per vibe (or the user's own track, with a rights checkbox), stings, voice-over placed on its scenes, and music ducked under speech. Everything is rendered offline into one buffer. Voice options: none, browser voice (preview only, because browsers can't record it) and cloud voice through `/api/tts`: free Azure AI Speech (paced to the free tier, a distinct voice and delivery per character, lines saved in the browser) or OpenAI.
 - **Export:** real-time recording to MP4 where the browser can (H.264 in Chrome), otherwise WebM. Also a thumbnail PNG and the post JSON. Export stays locked until the material is approved and a person ticks the review box.
 - **Growth tab:** lore coverage (how many facts fans have seen), the four-stage plan, a guardrails checklist, and a results log (3-second hold, completion, shares, follows per 1,000 views).
 
@@ -317,6 +317,9 @@ The AI proxy only exists on Netlify. Locally, either run `npx netlify dev` from 
 | `LLM_BASE_URL` | no | Defaults to `https://api.openai.com/v1`. Works with OpenRouter, Groq, Together, and similar providers. |
 | `LLM_MODEL` | no | Default model. Defaults to `gpt-4o-mini`. |
 | `LLM_ALLOWED_MODELS` | no | Comma-separated models the studio may request. Anything else falls back to `LLM_MODEL`. |
+| `AZURE_SPEECH_KEY` / `AZURE_SPEECH_REGION` | no | **Free cloud voice** (Azure AI Speech, Free F0 tier: 0.5 million characters a month at no cost, 20 lines a minute). Used first when set. See "Free cloud voice (Azure)" below. |
+| `AZURE_SPEECH_VOICE` / `AZURE_SPEECH_ENDPOINT` | no | Default Azure voice (default `en-US-AndrewNeural`; studio voice names like `nova` are mapped to similar Azure voices) and an optional custom endpoint instead of the region. |
+| `TTS_PROVIDER` | no | `azure` or `openai`, when both are configured. Default: Azure. |
 | `TTS_API_KEY` / `TTS_BASE_URL` / `TTS_MODEL` / `TTS_VOICE` | no | Cloud voice. Falls back to the LLM key and URL, with model `gpt-4o-mini-tts` and voice `nova`. |
 | `PIXELLOOM_ACCESS_TOKEN` | **recommended** | Shared secret that users enter in the AI tab. Without it, anyone with your URL can spend your AI credits. |
 | `PIXELLOOM_ALLOWED_ORIGINS` | no | Extra origins allowed to call the API, comma-separated. The site's own origin is always allowed. |
@@ -329,6 +332,16 @@ See `.env.example` for a copy-paste template.
 - Every function checks the origin (cross-site browser calls are rejected), an optional constant-time token, the HTTP method, body size, message schema, and roles. Content length, `max_tokens` (≤ 400), and temperature are clamped. Model overrides are allow-listed.
 - Code-based Netlify rate limits apply per IP: 30 req/min on `/api/llm` and 60 req/min on `/api/tts`.
 - Upstream error bodies are logged server-side and not returned to the browser.
+
+### Free cloud voice (Azure)
+
+1. Create a free Azure account at https://azure.microsoft.com/free.
+2. In the Azure portal, create a **Speech** resource (Azure AI services → Speech). Choose the **Free F0** pricing tier and a region such as `eastus` or `westeurope`.
+3. Open the resource → **Keys and Endpoint**. Copy **Key 1** and the **Location/Region**.
+4. In Netlify → Site configuration → Environment variables, add `AZURE_SPEECH_KEY` (the key) and `AZURE_SPEECH_REGION` (for example `eastus`). Add `PIXELLOOM_ACCESS_TOKEN` too, so strangers can't use up your free quota.
+5. Redeploy. In PAKOENGINE choose Voice-over → Cloud voice → **Free (Azure)** and press **Test voice**.
+
+The free tier stops at its monthly allowance instead of charging you. PAKOENGINE paces requests to the free tier's 20 lines a minute and saves every line in the browser, so previews and re-exports don't use the allowance again. The studio's cloud voice uses Azure too when it's the only provider configured.
 
 ## Going live
 
