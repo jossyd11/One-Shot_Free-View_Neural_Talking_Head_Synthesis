@@ -19,6 +19,7 @@ import { KrampusMesh } from './Krampus';
 import { SpriteFactory, type Sprite } from './MonsterSprites';
 import { loadPako, PakoActor, type PakoAsset } from './PakoModel';
 import type { TierSettings } from './quality';
+import { GAME_THEMES } from './gameThemes';
 import { PALETTES, World } from './World';
 
 const BOX = new BoxGeometry(1, 1, 1);
@@ -85,7 +86,7 @@ export class ArcadeView {
   setTheme(theme: 'light' | 'dark'): void {
     this.theme = theme;
     this.world.setTheme(theme);
-    this.effects.setTheme(theme === 'dark', PALETTES[theme].sky);
+    this.effects.setTheme(theme === 'dark', this.world.horizon);
   }
 
   setQuality(q: TierSettings): void {
@@ -382,11 +383,13 @@ export class ArcadeView {
   frame(game: ArcadeGame, dt: number): void {
     this.time += dt;
     const model = game.render();
-    const arenaKey = `${model.arena.width}x${model.arena.depth ?? 3}`;
+    const arenaKey = `${game.info.id}:${model.arena.width}x${model.arena.depth ?? 3}`;
     if (arenaKey !== this.arenaKey) {
       this.arenaKey = arenaKey;
       this.world.buildArena(model.arena.width, model.arena.depth ?? 3);
-      this.world.setTheme(this.theme);
+      // Each game has its own world (sky, mountains, light, particles).
+      this.world.setGameTheme(GAME_THEMES[game.info.id] ?? null);
+      this.setTheme(this.theme);
     }
     for (const t of this.tags.values()) t.seen = false;
 

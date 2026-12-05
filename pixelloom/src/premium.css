@@ -292,20 +292,49 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.2); }
 .pp-overlay:not([hidden]) .pp-card { animation: cardIn 0.5s var(--ease) both; }
 .spinner { width: 34px; height: 34px; border-width: 2px; border-color: var(--line); border-top-color: var(--ink); animation-duration: 0.9s; animation-timing-function: cubic-bezier(0.5, 0.1, 0.5, 0.9); }
 
-/* ---------- PIXPAKO: monochrome game art that blooms into colour ---------- */
+/* ---------- PIXPAKO: the games are allowed to be loud ----------
+   The page stays black and white; the game tiles are glossy, colourful and glow in each game's
+   accent colour (--glow-c, from src/pixpako/render/gameThemes.ts). */
 .pp-game {
   border-radius: var(--r-lg);
-  border-color: var(--line-strong);
-  box-shadow: var(--shadow-sm);
-  transition: transform 0.35s var(--ease), box-shadow 0.35s var(--ease), filter 0.5s var(--ease);
-  filter: grayscale(1) contrast(1.12) brightness(0.92);
+  border: 0;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.35), transparent 55%),
+    var(--art);
+  background-size: 100% 100%, 180% 180%;
+  background-position: 0 0, 0% 0%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 18px -10px var(--glow-c, #000);
+  transition: transform 0.35s var(--ease-spring), box-shadow 0.35s var(--ease), background-position 1.2s var(--ease);
 }
-.pp-game:hover, .pp-game.active, .pp-game:focus-visible { filter: none; }
-.pp-game:hover { transform: translateY(-4px); box-shadow: var(--shadow-lg); }
-.pp-game.active { outline: 0; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink), var(--shadow-lg); transform: translateY(-2px); }
-.pp-game::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05) 70%); }
-.pp-game em { background: rgba(0, 0, 0, 0.55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.18); }
-.pp-game-detail { border-radius: var(--r-lg); background: var(--surface); box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line); animation: rise 0.35s var(--ease); }
+.pp-game:hover {
+  transform: translateY(-5px) rotate(-0.6deg) scale(1.02);
+  background-position: 0 0, 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 18px 40px -12px var(--glow-c, #000), 0 0 0 1px color-mix(in srgb, var(--glow-c, #000) 40%, transparent);
+}
+.pp-game:active { transform: translateY(-2px) scale(0.98); transition-duration: 0.08s; }
+.pp-game.active {
+  outline: 0;
+  transform: translateY(-3px);
+  background-position: 0 0, 100% 100%;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow-c, var(--ink)), 0 18px 44px -10px var(--glow-c, #000);
+  animation: glowPulse 2.4s ease-in-out infinite;
+}
+.pp-game::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 68%); }
+/* The cursor light on tiles is a glossy white highlight. */
+.pp-game.fx-light::before { background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.35), transparent 60%) !important; mix-blend-mode: soft-light; }
+.pp-game-icon { transition: transform 0.4s var(--ease-spring); }
+.pp-game:hover .pp-game-icon { transform: scale(1.25) rotate(-10deg) translateY(-2px); }
+.pp-game.active .pp-game-icon { animation: bob 1.6s ease-in-out infinite; }
+.pp-game em { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.22); }
+.pp-game-detail {
+  position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--surface); padding-top: 18px;
+  box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line), 0 12px 32px -18px var(--glow-c, transparent);
+  animation: rise 0.35s var(--ease);
+}
+/* The selected game's colours as a band across the top of its details. */
+.pp-game-detail::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--art); }
+.pp-game-detail .pp-pitch { background: var(--art); -webkit-background-clip: text; background-clip: text; color: transparent; filter: saturate(1.2); }
+[data-theme='light'] .pp-game-detail .pp-pitch { filter: saturate(1.3) brightness(0.8); }
 .pp-hero-title h1 { letter-spacing: 0.02em; }
 .pp-hero-title h1 b { box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.16); background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 86%, var(--paper)), var(--ink)); }
 .pp-kicker { letter-spacing: 0.24em; }
@@ -325,6 +354,8 @@ input[type='range']:active::-webkit-slider-thumb { transform: scale(1.2); }
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { animation: reveal 0.6s var(--ease); }
 
+@keyframes glowPulse { 50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow-c, var(--ink)), 0 22px 54px -8px var(--glow-c, #000); } }
+@keyframes bob { 50% { transform: translateY(-3px) rotate(-6deg) scale(1.12); } }
 @keyframes reveal { from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%)); } to { clip-path: circle(150% at var(--vt-x, 50%) var(--vt-y, 0%)); } }
 @keyframes settle { from { opacity: 0; transform: translateY(10px) scale(0.995); } }
 @keyframes heroIn { from { opacity: 0; transform: translateY(16px) scale(0.98); filter: blur(6px); } }

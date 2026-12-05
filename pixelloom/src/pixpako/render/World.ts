@@ -26,6 +26,7 @@ import { COMMAND_HELP } from '../core/commands';
 import type { TierSettings } from './quality';
 import type { Box, LevelDef } from '../core/types';
 import { tr } from '../../i18n';
+import type { GameTheme } from './gameThemes';
 
 export interface Palette {
   sky: string;
@@ -102,6 +103,10 @@ export class World {
   private lanterns: Mesh[] = [];
   private snow: Points | null = null;
   private snowVel: Float32Array | null = null;
+  /** An arcade game's own look (null: the platformer's winter palette). */
+  private game: GameTheme | null = null;
+  private skyTexture: CanvasTexture | null = null;
+  private fall = 1;
   private board: Mesh | null = null;
   private boardTexture: CanvasTexture | null = null;
   palette: Palette = PALETTES.light;
@@ -255,7 +260,8 @@ export class World {
     }
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(pos, 3));
-    this.snow = new Points(geo, new PointsMaterial({ size: 0.09, color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false }));
+    geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    this.snow = new Points(geo, new PointsMaterial({ size: 0.09, color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false }));
     this.snow.frustumCulled = false;
     this.group.add(this.snow);
   }
@@ -318,9 +324,89 @@ export class World {
     this.applyPalette();
   }
 
+  /** Switches to an arcade game's look, or back to the winter palette with null. */
+  setGameTheme(theme: GameTheme | null): void {
+    this.game = theme;
+    this.applyPalette();
+  }
+
+  /** The colour at the horizon (fog), for effects that fade into the sky. */
+  get horizon(): string {
+    const fog = this.scene.fog as Fog | null;
+    return fog ? `#${fog.color.getHexString()}` : this.palette.fog;
+  }
+
+  /** A vertical sky gradient as the scene background. */
+  private paintSky(stops: readonly string[]): void {
+    if (typeof document === 'undefined') {
+      this.scene.background = new Color(stops[stops.length - 1]);
+      return;
+    }
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 256;
+    const g = c.getContext('2d');
+    if (!g) return;
+    const grad = g.createLinearGradient(0, 0, 0, 256);
+    stops.forEach((col, i) => grad.addColorStop(i / (stops.length - 1), col));
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 4, 256);
+    this.skyTexture?.dispose();
+    this.skyTexture = new CanvasTexture(c);
+    this.skyTexture.colorSpace = SRGBColorSpace;
+    this.scene.background = this.skyTexture;
+  }
+
+  private applyGameTheme(t: GameTheme, dark: boolean): void {
+    const m = this.mats;
+    // Night: the same palette, deeper. Day: as designed.
+    const night = (hex: string, k: number): string => (dark ? `#${new Color(hex).lerp(new Color('#05040c'), k).getHexString()}` : hex);
+    const horizon = night(t.sky[2], 0.35);
+    this.paintSky([night(t.sky[0], 0.6), night(t.sky[1], 0.45), horizon]);
+    this.scene.fog = new Fog(horizon, 28, 90);
+    m.far.color.set(night(t.far, 0.35));
+    m.near.color.set(night(t.near, 0.4));
+    m.rock.color.set(night(t.floor, 0.25));
+    m.snow.color.set(night(t.cap, 0.15));
+    m.pole.color.set(night(t.floor, 0.25));
+    this.hemi.color.set(t.hemiSky);
+    this.hemi.groundColor.set(t.hemiGround);
+    this.hemi.intensity = dark ? 0.75 : 1.2;
+    this.sun.color.set(t.sun);
+    this.sun.intensity = dark ? 1.5 : 2.4;
+    this.fall = t.fall;
+    if (this.snow) {
+      const mat = this.snow.material as PointsMaterial;
+      mat.color.set('#ffffff');
+      mat.size = t.size;
+      mat.opacity = 0.9;
+      const col = this.snow.geometry.attributes.color as BufferAttribute;
+      const c = new Color();
+      for (let i = 0; i < col.count; i++) {
+        c.set(t.particles[(i * 7 + (i >> 3)) % t.particles.length]!);
+        col.setXYZ(i, c.r, c.g, c.b);
+      }
+      col.needsUpdate = true;
+    }
+  }
+
   private applyPalette(): void {
     const p = this.palette;
     const m = this.mats;
+    if (this.game) {
+      this.applyGameTheme(this.game, p === PALETTES.dark);
+      this.drawBoard();
+      return;
+    }
+    this.fall = 1;
+    if (this.snow) {
+      const col = this.snow.geometry.attributes.color as BufferAttribute;
+      (col.array as Float32Array).fill(1);
+      col.needsUpdate = true;
+      (this.snow.material as PointsMaterial).size = 0.09;
+      (this.snow.material as PointsMaterial).opacity = 0.85;
+    }
+    this.hemi.color.set('#ffffff');
     this.scene.background = new Color(p.sky);
     this.scene.fog = new Fog(p.fog, 30, 95);
     m.rock.color.set(p.rock);
@@ -355,9 +441,10 @@ export class World {
       const pos = this.snow.geometry.attributes.position!.array as Float32Array;
       for (let i = 0; i < this.snowVel.length; i++) {
         const j = i * 3;
-        pos[j + 1]! -= this.snowVel[i]! * dt;
+        pos[j + 1]! -= this.snowVel[i]! * dt * this.fall;
         pos[j]! += Math.sin(pos[j + 1]! * 0.7 + i) * dt * 0.3;
         if (pos[j + 1]! < focusY - 10) pos[j + 1] = focusY + 18;
+        else if (pos[j + 1]! > focusY + 18) pos[j + 1] = focusY - 10;
         if (pos[j]! < focusX - 30) pos[j]! += 60;
         else if (pos[j]! > focusX + 30) pos[j]! -= 60;
       }

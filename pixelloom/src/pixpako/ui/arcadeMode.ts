@@ -7,6 +7,7 @@ import type { Sfx } from '../audio/sfx';
 import { ArcadeView } from '../render/ArcadeView';
 import { ArcadeHud } from './arcadeHud';
 import { tr } from '../../i18n';
+import { GAME_THEMES } from '../render/gameThemes';
 
 export const ADVENTURE = 'adventure';
 const STEP = 1 / 120;
@@ -54,13 +55,13 @@ export class ArcadeMode {
   renderPicker(onPick: (id: string) => void): void {
     const esc = this.d.escapeHtml;
     const cards = [
-      { id: ADVENTURE, icon: '🎅', title: tr('Adventure'), genre: tr('Platformer · 4 levels'), art: 'linear-gradient(135deg,#343a40,#868e96 55%,#e9ecef)', weapons: false },
-      ...ARCADE.map((g) => ({ id: g.info.id, icon: g.info.icon, title: g.info.title, genre: g.info.genre, art: g.info.art, weapons: g.info.weapons })),
+      { id: ADVENTURE, icon: '🎅', title: tr('Adventure'), genre: tr('Platformer · 4 levels'), art: 'linear-gradient(135deg,#0b1d4a,#3b5bdb 55%,#a5d8ff)', glow: '#4c6ef5', weapons: false },
+      ...ARCADE.map((g) => ({ id: g.info.id, icon: g.info.icon, title: g.info.title, genre: g.info.genre, art: g.info.art, glow: GAME_THEMES[g.info.id]?.accent ?? '#868e96', weapons: g.info.weapons })),
     ];
     const grid = $('#game-grid');
     grid.innerHTML = cards
       .map(
-        (c) => `<button type="button" class="pp-game${c.id === this.selected ? ' active' : ''}" data-game="${esc(c.id)}" style="--art:${c.art}">
+        (c) => `<button type="button" class="pp-game${c.id === this.selected ? ' active' : ''}" data-game="${esc(c.id)}" style="--art:${c.art};--glow-c:${c.glow}">
           <span class="pp-game-icon" aria-hidden="true">${c.icon}</span>
           <b>${esc(c.title)}</b><span>${esc(c.genre)}</span>${c.weapons ? `<em>${esc(tr('Weapons'))}</em>` : ''}
         </button>`,
@@ -79,6 +80,8 @@ export class ArcadeMode {
     detail.hidden = !g;
     if (g) {
       const i = g.info;
+      detail.style.setProperty('--art', i.art);
+      detail.style.setProperty('--glow-c', GAME_THEMES[i.id]?.accent ?? '#868e96');
       detail.innerHTML = `<p class="pp-pitch">${esc(i.pitch)}</p>
         <div class="pp-detail-rows">
           <div><i>${esc(tr('You'))}</i><span>${esc(i.controls)}</span></div>
