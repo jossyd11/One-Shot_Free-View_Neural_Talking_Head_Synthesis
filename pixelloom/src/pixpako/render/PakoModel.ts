@@ -198,6 +198,8 @@ export class PakoActor {
   private topDown = false;
   private prop: Object3D | null = null;
   private propName: WeaponName | null = null;
+  /** Holds the current pose (PAKOENGINE's "Still Reaching" freeze): animation and body feel stop. */
+  frozen = false;
 
   constructor(
     private readonly asset: PakoAsset,
@@ -306,6 +308,7 @@ export class PakoActor {
   }
 
   update(dt: number): void {
+    if (this.frozen) return;
     this.feel(dt);
     this.mixer.update(dt);
   }

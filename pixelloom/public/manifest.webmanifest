@@ -18,6 +18,7 @@
   ],
   "shortcuts": [
     { "name": "PIXPAKO games", "short_name": "PIXPAKO", "url": "/pixpako/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "PAKOENGINE story videos", "short_name": "PAKOENGINE", "url": "/pakoengine/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Avatar studio", "short_name": "Studio", "url": "/", "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }] }
   ],
   "screenshots": [

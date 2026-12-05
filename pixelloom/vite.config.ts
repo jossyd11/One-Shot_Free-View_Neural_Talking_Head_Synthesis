@@ -46,10 +46,11 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 800,
     rollupOptions: {
-      // Two pages: the studio (/) and the PIXPAKO game (/pixpako/).
+      // Three pages: the studio (/), the PIXPAKO game (/pixpako/) and PAKOENGINE (/pakoengine/).
       input: {
         studio: page('./index.html'),
         pixpako: page('./pixpako/index.html'),
+        pakoengine: page('./pakoengine/index.html'),
       },
       output: {
         // Separate long-lived vendor chunks so app updates don't bust the 3D/ML caches.

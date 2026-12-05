@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Same pre-paint theme script as the other pages (shared setting), so there's no flash.
+      (function () {
+        var t = 'light';
+        try { t = JSON.parse(localStorage.getItem('pixelloom.settings.v1') || '{}').theme || 'light'; } catch (e) {}
+        if (t === 'system') t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.dataset.theme = t === 'dark' ? 'dark' : 'light';
+      })();
+    </script>
+    <meta name="description" content="PAKOENGINE: turn the PAKO Story Bible into short videos with PIXPAKO scenes, captions, music and voice-over." />
+    <title>PAKOENGINE · PIXELLOOM</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="PIXELLOOM" />
+    <meta property="og:title" content="PAKOENGINE · Story videos by PIXELLOOM" />
+    <meta property="og:description" content="The PAKO Story Bible as a video engine: episodes, skits, captions, music and voice-over, ready for 9:16 or 16:9." />
+    <meta property="og:url" content="%SITE_URL%/pakoengine/" />
+    <meta property="og:image" content="%SITE_URL%/og/pixpako.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="pe">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.7 5.3 8 12l6.7 6.7 1.4-1.4L10.8 12l5.3-5.3z"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><path d="M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm-1-6h2v3h-2zm0 19h2v3h-2zM1 11h3v2H1zm19 0h3v2h-3zM4.2 2.8l2.1 2.1-1.4 1.4-2.1-2.1zm14.9 14.9 2.1 2.1-1.4 1.4-2.1-2.1zM2.8 19.8l2.1-2.1 1.4 1.4-2.1 2.1zM17.7 4.9l2.1-2.1 1.4 1.4-2.1 2.1z"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M14.5 2.5A9.5 9.5 0 1 0 21.5 15 7.5 7.5 0 0 1 14.5 2.5z"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></symbol>
+      <symbol id="i-restart" viewBox="0 0 24 24"><path d="M12 5V2L7 6l5 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></symbol>
+      <symbol id="i-game" viewBox="0 0 24 24"><path d="M7 7h10a5 5 0 0 1 0 10c-1.6 0-2.4-.8-3.2-1.7h-3.6C9.4 16.2 8.6 17 7 17A5 5 0 0 1 7 7zm1 2.5v1.7H6.3v1.6H8v1.7h1.6v-1.7h1.7v-1.6H9.6V9.5zm7.2 1a1 1 0 1 0 0 2 1 1 0 0 0 0-2zm2 2.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2z"/></symbol>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3zM5 18h14v2H5z"/></symbol>
+    </svg>
+
+    <div class="pe-app">
+      <header class="topbar pe-top">
+        <div class="pe-brand">
+          <a class="brand pe-home" href="/" title="Back to the PIXELLOOM studio">
+            <svg class="pe-back"><use href="#i-back"/></svg>
+            <span class="logo" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="brand-name pe-hide-sm">PIXEL<b>LOOM</b></span>
+          </a>
+          <span class="pe-slash pe-hide-sm" aria-hidden="true">/</span>
+          <span class="pe-title">PAKO<b>ENGINE</b></span>
+          <span class="badge pe-hide-sm">Story videos</span>
+        </div>
+        <div class="chips" aria-live="polite">
+          <span class="chip" id="chip-model"><i class="dot"></i><span id="chip-model-text">Loading PAKO…</span></span>
+          <span class="chip pe-hide-sm" id="chip-ledger"><i class="dot"></i><span id="chip-ledger-text">0 posted</span></span>
+        </div>
+        <div class="top-actions">
+          <a class="btn pp-link" href="/pixpako/" title="Play PIXPAKO"><svg><use href="#i-game"/></svg><span>PIXPAKO</span></a>
+          <button class="btn pp-link install-chip" id="btn-install" type="button" hidden title="Install PIXELLOOM as an app" aria-label="Install PIXELLOOM as an app"><svg><use href="#i-down"/></svg><span>Install</span></button>
+          <button class="icon-btn theme-toggle" id="btn-theme" type="button" aria-pressed="false"><svg class="i-moon"><use href="#i-moon"/></svg><svg class="i-sun"><use href="#i-sun"/></svg></button>
+        </div>
+      </header>
+
+      <main class="pe-main">
+        <!-- Left: what to make -->
+        <aside class="pe-side" aria-label="PAKOENGINE controls">
+          <nav class="pe-tabs" role="tablist">
+            <button role="tab" class="on" data-tab="create" aria-selected="true">Create</button>
+            <button role="tab" data-tab="batch" aria-selected="false">Batch</button>
+            <button role="tab" data-tab="bible" aria-selected="false">Bible</button>
+            <button role="tab" data-tab="growth" aria-selected="false">Growth</button>
+          </nav>
+
+          <section class="pe-pane on" data-pane="create">
+            <div class="pe-group">
+              <label class="pe-field"><span>Series</span><select id="f-series"></select></label>
+              <p class="pe-hint" id="f-series-hint"></p>
+              <label class="pe-field"><span id="f-item-label">Episode</span><select id="f-item"></select></label>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">Duration</span>
+              <div class="pe-seg" id="f-duration" role="radiogroup" aria-label="Duration"></div>
+              <p class="pe-hint" id="f-duration-hint"></p>
+              <div class="pe-two">
+                <div><span class="pe-label">Format</span><div class="pe-seg" id="f-aspect" role="radiogroup" aria-label="Format"><button data-v="9:16">9:16</button><button data-v="16:9">16:9</button></div></div>
+                <div><span class="pe-label">Quality</span><div class="pe-seg" id="f-quality" role="radiogroup" aria-label="Quality"><button data-v="720">720p</button><button data-v="1080">1080p</button></div></div>
+              </div>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">Vibe</span>
+              <div class="pe-seg pe-wrap" id="f-tone" role="radiogroup" aria-label="Vibe"><button data-v="auto">Auto</button><button data-v="dry_comedy">Dry comedy</button><button data-v="mystery">Mystery</button><button data-v="action">Action</button><button data-v="heartfelt">Heartfelt</button></div>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">Sound</span>
+              <label class="pe-field"><span>Music</span><select id="f-music"></select></label>
+              <div class="pe-upload" id="f-upload-row" hidden>
+                <input type="file" id="f-upload" accept="audio/*" />
+                <label class="pe-check"><input type="checkbox" id="f-upload-rights" /> I own this track or have a licence to use it.</label>
+              </div>
+              <label class="row"><span>Music level</span><input type="range" id="f-level" min="0" max="1" step="0.05" /></label>
+              <label class="row"><span>Sound effects</span><span class="switch"><input type="checkbox" id="f-sfx" /><i></i></span></label>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">Voice-over</span>
+              <div class="pe-seg" id="f-voice" role="radiogroup" aria-label="Voice-over"><button data-v="none">Captions only</button><button data-v="browser">Browser</button><button data-v="cloud">Cloud voice</button></div>
+              <p class="pe-hint" id="f-voice-hint"></p>
+              <div id="f-cloud" hidden>
+                <div class="pe-two">
+                  <label class="pe-field"><span>PAKO's voice</span><select id="f-voice-pako"></select></label>
+                  <label class="pe-field"><span>Other cast</span><select id="f-voice-cast"></select></label>
+                </div>
+                <label class="pe-field"><span>Access token (if the site needs one)</span><input type="password" id="f-token" autocomplete="off" placeholder="Kept for this tab only" /></label>
+              </div>
+              <label class="row"><span>Captions</span><span class="switch"><input type="checkbox" id="f-captions" /><i></i></span></label>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">Call to action</span>
+              <div class="pe-seg" id="f-cta" role="radiogroup" aria-label="Call to action"><button data-v="follow">Follow</button><button data-v="comment">Comment</button><button data-v="play">Play</button></div>
+              <label class="row"><span>Allow PROPOSED material<small class="muted">Only items you approved in the Bible tab</small></span><span class="switch"><input type="checkbox" id="f-proposed" /><i></i></span></label>
+            </div>
+
+            <div class="pe-group">
+              <span class="pe-label">PIXPAKO gameplay clip <small class="muted">(required for Shield Moments)</small></span>
+              <input type="file" id="f-clip" accept="video/*" />
+              <label class="pe-check"><input type="checkbox" id="f-clip-own" /> This is my own PIXPAKO recording.</label>
+              <button class="btn pe-small" id="f-clip-clear" type="button" hidden>Remove clip</button>
+            </div>
+
+            <details class="pe-group pe-config">
+              <summary>Config JSON</summary>
+              <textarea id="f-config" rows="9" spellcheck="false"></textarea>
+              <div class="pe-actions"><button class="btn pe-small" id="f-config-apply" type="button">Apply</button><button class="btn pe-small" id="f-config-copy" type="button">Copy</button></div>
+            </details>
+          </section>
+
+          <section class="pe-pane" data-pane="batch" hidden>
+            <div class="pe-group">
+              <div class="pe-two">
+                <label class="pe-field"><span>Start</span><input type="date" id="b-start" /></label>
+                <label class="pe-field"><span>Posts</span><input type="number" id="b-size" min="1" max="60" /></label>
+              </div>
+              <span class="pe-label">Posts per day</span>
+              <div class="pe-seg" id="b-ppd" role="radiogroup" aria-label="Posts per day"><button data-v="1">1</button><button data-v="2">2</button></div>
+              <span class="pe-label">Series in the mix</span>
+              <div class="pe-checks" id="b-series"></div>
+              <p class="pe-hint">Story episodes go out in order; skits fill the gaps. No episode, joke or invoice line repeats, and no vibe runs more than twice in a row. Each post uses its own vibe and the length chosen in Create.</p>
+              <div class="pe-actions"><button class="btn primary" id="b-plan" type="button">Plan batch</button><button class="btn" id="b-json" type="button" disabled>Download JSON</button></div>
+            </div>
+            <p class="pe-note" id="b-note" hidden></p>
+            <ol class="pe-batch" id="b-list"></ol>
+            <div class="pe-group">
+              <span class="pe-label">Ledger</span>
+              <p class="pe-hint" id="b-ledger"></p>
+              <button class="btn pe-small" id="b-reset" type="button">Reset ledger</button>
+            </div>
+          </section>
+
+          <section class="pe-pane" data-pane="bible" hidden>
+            <div class="pe-group">
+              <p class="pe-hint"><b>CANON</b> can be stated as fact. <b>PROPOSED</b> goes out only after you approve it, and is never shown as gameplay. <b>SKIT</b> is comedy and never changes events. Items marked <span class="pe-tag engine">PAKOENGINE draft</span> are new story material written for you to review.</p>
+              <div class="pe-seg pe-wrap" id="bi-filter" role="radiogroup" aria-label="Filter"><button data-v="all">All</button><button data-v="CANON">Canon</button><button data-v="PROPOSED">Proposed</button><button data-v="engine">Drafts</button></div>
+              <div class="pe-actions"><button class="btn" id="bi-approve-owner" type="button">Approve everything from my bible</button></div>
+            </div>
+            <div id="bi-body"></div>
+          </section>
+
+          <section class="pe-pane" data-pane="growth" hidden>
+            <div class="pe-group">
+              <span class="pe-label">What fans know about PAKO</span>
+              <div class="pe-meter"><i id="g-lore-fill"></i></div>
+              <p class="pe-hint" id="g-lore"></p>
+            </div>
+            <div class="pe-group" id="g-stages"></div>
+            <div class="pe-group">
+              <span class="pe-label">Guardrails</span>
+              <div class="pe-checks" id="g-guard"></div>
+            </div>
+            <div class="pe-group">
+              <span class="pe-label">Results per post</span>
+              <p class="pe-hint">Copy the numbers from each platform's analytics. Follows per 1,000 views is the number to grow.</p>
+              <div id="g-metrics"></div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- Centre: the preview -->
+        <section class="pe-stage-wrap" aria-label="Preview">
+          <div class="pe-stage" id="pe-stage">
+            <canvas id="pe-canvas" width="720" height="1280"></canvas>
+            <button class="pe-bigplay" id="pe-bigplay" type="button" aria-label="Play preview"><svg><use href="#i-play"/></svg></button>
+            <div class="pe-busy" id="pe-busy" hidden><span class="pe-spin"></span><span id="pe-busy-text">Working…</span></div>
+          </div>
+          <div class="pe-transport">
+            <button class="icon-btn" id="t-play" type="button" title="Play (Space)" aria-label="Play"><svg class="i-play"><use href="#i-play"/></svg><svg class="i-pause"><use href="#i-pause"/></svg></button>
+            <button class="icon-btn" id="t-restart" type="button" title="Restart" aria-label="Restart"><svg><use href="#i-restart"/></svg></button>
+            <input type="range" id="t-scrub" min="0" max="15" step="0.01" value="0" aria-label="Position" />
+            <span class="mono pe-time" id="t-time">0:00 / 0:15</span>
+          </div>
+        </section>
+
+        <!-- Right: the script and export -->
+        <aside class="pe-script" aria-label="Script">
+          <div class="pe-script-head">
+            <h2 id="s-title">Script</h2>
+            <div class="pe-tags" id="s-tags"></div>
+          </div>
+          <p class="pe-note" id="s-approval" hidden></p>
+          <ol class="pe-scenes" id="s-scenes"></ol>
+          <label class="pe-field"><span>Caption</span><textarea id="s-caption" rows="4"></textarea></label>
+          <label class="pe-field"><span>Hashtags</span><input type="text" id="s-tags-input" /></label>
+          <label class="pe-field"><span>Thumbnail text</span><input type="text" id="s-thumb" /></label>
+          <div class="pe-export">
+            <label class="pe-check"><input type="checkbox" id="x-review" /> I reviewed this post (story, lines, captions, music) and approve it for posting.</label>
+            <button class="btn primary wide" id="x-video" type="button"><svg width="18" height="18"><use href="#i-down"/></svg>Export video</button>
+            <div class="pe-actions">
+              <button class="btn" id="x-thumb" type="button">Thumbnail</button>
+              <button class="btn" id="x-json" type="button">Post JSON</button>
+              <button class="btn" id="x-posted" type="button">Mark as posted</button>
+            </div>
+            <p class="pe-hint" id="x-hint"></p>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+    <script type="module" src="/src/pakoengine/main.ts"></script>
+  </body>
+</html>

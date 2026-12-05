@@ -14,7 +14,7 @@ const PAGES = `pixelloom-pages-${VERSION}`;
 const STATIC = `pixelloom-static-${VERSION}`;
 const VENDOR = `pixelloom-vendor-${VERSION}`;
 const KEEP = [PAGES, STATIC, VENDOR];
-const SHELL = ['/', '/pixpako/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
+const SHELL = ['/', '/pixpako/', '/pakoengine/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png'];
 /** Filled in by the build (vite.config.ts): every hashed JS/CSS/worker file of both pages. */
 const PRECACHE = [];
 const NAV_TIMEOUT_MS = 6000;
@@ -118,7 +118,7 @@ async function staleWhileRevalidate(request, cacheName, event) {
 async function networkFirstPage(request, event) {
   const cache = await caches.open(PAGES);
   const url = new URL(request.url);
-  const fallbackPath = url.pathname.startsWith('/pixpako') ? '/pixpako/' : '/';
+  const fallbackPath = url.pathname.startsWith('/pixpako') ? '/pixpako/' : url.pathname.startsWith('/pakoengine') ? '/pakoengine/' : '/';
   const cached = async () => (await cache.match(request, { ignoreSearch: true })) ?? (await cache.match(fallbackPath));
   const network = fetch(request).then((res) => {
     if (res.ok && res.type === 'basic') event.waitUntil(cache.put(fallbackPath === url.pathname ? fallbackPath : request, res.clone()).catch(() => undefined));

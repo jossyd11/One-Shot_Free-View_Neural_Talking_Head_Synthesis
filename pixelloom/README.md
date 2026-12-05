@@ -245,6 +245,18 @@ The PIXPAKO menu has 12 more games next to the platformer (Adventure). Each one 
 
 **How it's built.** Each game is a pure-logic class in `src/pixpako/arcade/games/` that steps at a fixed 120 Hz and returns a render model (actors, boxes, balls, sprites, markers), a HUD model and events (banners, bursts, sounds, rumble, screen shake). One shared renderer (`render/ArcadeView.ts`) and one HUD (`ui/arcadeHud.ts`) draw every game, so the games stay small and testable without a browser (`tests/arcade/arcade.test.ts`). Weapons are small procedural models (`render/props.ts`) attached to the character's right hand.
 
+## PAKOENGINE (story videos)
+
+`/pakoengine/` turns the PAKO Story Bible into short videos filmed in the PIXPAKO world with the approved PAKO model.
+
+- **The bible as data** (`src/pakoengine/bible.ts`): canon core, PAKO's traits and voice, rules, acts, open mysteries, places, cast, running gags, Seasons 1–3 and the endless series. Every item has a canon level (CANON, PROPOSED, SKIT) and an origin. New material written by PAKOENGINE is tagged "PAKOENGINE draft" and stays unused until the owner approves it. The new material: Season 4 "Lost & Found" (6 episodes), a seventh act, a fourth open mystery (who paid the tab), 41 more invoice lines, 25 PAKO Rates It, 20 Garage Files, 15 Frozen Frame, 15 Ask the Merc, 8 Shield Moments, 24 Christmas Countdown days, and a PAKO Quiz series built from the lore facts.
+- **Scripts** (`planner.ts`): the bible's structures for 8 s, 15 s, 30 s, 60 s and 3–8 min compilations (with a recap), 9:16 or 16:9. Scenes borrow time from each other so no line gets cut off. The output JSON follows the bible: title, timed scenes (visual, dialogue, on-screen text, sound), caption, hashtags, thumbnail text, canon level and approval status.
+- **Batches and ledger:** story episodes in order, skits in between, a Countdown post every day from 1 to 24 December, no repeated episodes, jokes or invoice lines, and no vibe three times in a row. With "Allow PROPOSED" off, only CANON and SKIT material is used. "Mark as posted" records a post in the ledger.
+- **Video** (`render.ts`): eight colourful sets (garage, Yawa Zone, slice shop, CHAGY's lab, Mercenary Row, Christmas street, inside the bubble, the cracked sky), props (tarp machine, stasis bubble, invoice receipt, pizza box, window with plate, BIGBANG countdown, crate, radio, Stasis Shield) and six camera moves. Word-by-word captions, a STORY, SKIT or GAMEPLAY tag, and an "AI-assisted video" mark are always drawn on the frame. Shield Moments need the user's own PIXPAKO recording, because they must show real gameplay.
+- **Sound** (`audio.ts`): original music synthesised per vibe (or the user's own track, with a rights checkbox), stings, voice-over placed on its scenes, and music ducked under speech. Everything is rendered offline into one buffer. Voice options: none, browser voice (preview only, because browsers can't record it) and cloud voice through `/api/tts`.
+- **Export:** real-time recording to MP4 where the browser can (H.264 in Chrome), otherwise WebM. Also a thumbnail PNG and the post JSON. Export stays locked until the material is approved and a person ticks the review box.
+- **Growth tab:** lore coverage (how many facts fans have seen), the four-stage plan, a guardrails checklist, and a results log (3-second hold, completion, shares, follows per 1,000 views).
+
 ## Languages
 
 Both pages are available in English, Español, Português (Brasil), Français and Deutsch.

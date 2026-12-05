@@ -1,0 +1,1221 @@
+import '../styles.css';
+import '../premium.css';
+import './pakoengine.css';
+import { SecretStore, SettingsStore } from '../app/settings';
+import { download, fileStamp } from '../output/Recorder';
+import { $, $$, toast } from '../ui/dom';
+import { setupFx } from '../ui/fx';
+import { setupPwa } from '../ui/pwa';
+import { guardGpu, reportUnexpectedErrors } from '../ui/resilience';
+import { bindTheme } from '../ui/theme';
+import { useLiteCharacter, readDeviceHints } from '../pixpako/render/quality';
+import {
+  ACTS,
+  CANON_CORE,
+  CAST,
+  DURATIONS,
+  EPISODES,
+  GAGS,
+  GROWTH_STAGES,
+  GUARDRAILS,
+  METRICS,
+  MYSTERIES,
+  PLACES,
+  PLAYABLE_TODAY,
+  RULES,
+  SEASONS,
+  SERIES,
+  STORY_ONLY,
+  TONE_LABEL,
+  TRAITS,
+  VOICE_LINES,
+  VOICE_NOTES,
+  seriesInfo,
+  type Canon,
+  type Entry,
+  type Origin,
+  type SeriesId,
+} from './bible';
+import { MUSIC_LABEL, Player, renderSoundtrack, type MusicChoice, type Soundtrack } from './audio';
+import {
+  DEFAULT_BRIEF,
+  approvalOf,
+  approveOwnerBible,
+  buildScript,
+  emptyLedger,
+  findMaterial,
+  loreCoverage,
+  materialFor,
+  outputJson,
+  pickForBrief,
+  planBatch,
+  recordPost,
+  type Approvals,
+  type BatchPost,
+  type Brief,
+  type Ledger,
+  type Script,
+} from './planner';
+import { Director, SET_LABEL } from './render';
+
+// ---- Persistent state ---------------------------------------------------------------------------
+
+const KEYS = {
+  brief: 'pakoengine.brief.v1',
+  ledger: 'pakoengine.ledger.v1',
+  approvals: 'pakoengine.approvals.v1',
+  guard: 'pakoengine.guardrails.v1',
+  metrics: 'pakoengine.metrics.v1',
+  sound: 'pakoengine.sound.v1',
+} as const;
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? ({ ...fallback, ...(JSON.parse(raw) as object) } as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+const save = (key: string, value: unknown): void => {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* storage full or blocked: the session still works */
+  }
+};
+
+type VoiceMode = 'none' | 'browser' | 'cloud';
+interface SoundPrefs {
+  music: MusicChoice;
+  level: number;
+  sfx: boolean;
+  voice: VoiceMode;
+  pakoVoice: string;
+  castVoice: string;
+  captions: boolean;
+  hd: boolean;
+}
+
+let brief: Brief = load(KEYS.brief, DEFAULT_BRIEF);
+let ledger: Ledger = load(KEYS.ledger, emptyLedger());
+let approvals: Approvals = load<Approvals>(KEYS.approvals, {});
+const guard: Record<string, boolean> = load(KEYS.guard, {});
+const metrics: Record<string, Record<string, number>> = load(KEYS.metrics, {});
+const sound: SoundPrefs = load(KEYS.sound, { music: 'auto', level: 0.7, sfx: true, voice: 'none', pakoVoice: 'onyx', castVoice: 'nova', captions: true, hd: false });
+
+const studio = new SettingsStore();
+const secrets = new SecretStore();
+
+// ---- Shell ----------------------------------------------------------------------------------------
+
+reportUnexpectedErrors(toast);
+setupFx();
+setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
+bindTheme(studio, document.getElementById('btn-theme'));
+
+const canvas = $<HTMLCanvasElement>('#pe-canvas');
+const director = new Director(canvas);
+
+/** Fits the output canvas inside the stage at its own aspect ratio (CSS % heights don't resolve here). */
+const stageEl = $('#pe-stage');
+function fitCanvas(): void {
+  const pad = 32;
+  const w = Math.max(50, stageEl.clientWidth - pad);
+  const h = Math.max(50, stageEl.clientHeight - pad);
+  const k = Math.min(w / canvas.width, h / canvas.height);
+  canvas.style.width = `${Math.floor(canvas.width * k)}px`;
+  canvas.style.height = `${Math.floor(canvas.height * k)}px`;
+}
+new ResizeObserver(fitCanvas).observe(stageEl);
+new MutationObserver(fitCanvas).observe(canvas, { attributes: true, attributeFilter: ['width', 'height'] });
+guardGpu(director.renderer.domElement);
+const player = new Player();
+player.onEnd = () => stopPlayback();
+
+let script: Script | null = null;
+let soundtrack: Soundtrack | null = null;
+let soundDirty = true;
+let playing = false;
+let exporting = false;
+let scrubT = 0;
+let upload: AudioBuffer | null = null;
+let clipVideo: HTMLVideoElement | null = null;
+let batch: BatchPost[] = [];
+const voiceCache = new Map<string, AudioBuffer>();
+let speechTimers: number[] = [];
+
+const busy = (text: string | null): void => {
+  $('#pe-busy').hidden = !text;
+  if (text) $('#pe-busy-text').textContent = text;
+};
+
+// ---- Tabs ---------------------------------------------------------------------------------------
+
+for (const b of $$<HTMLButtonElement>('.pe-tabs button')) {
+  b.addEventListener('click', () => {
+    for (const x of $$<HTMLButtonElement>('.pe-tabs button')) {
+      x.classList.toggle('on', x === b);
+      x.setAttribute('aria-selected', String(x === b));
+    }
+    for (const p of $$<HTMLElement>('.pe-pane')) {
+      const on = p.dataset.pane === b.dataset.tab;
+      p.hidden = !on;
+      p.classList.toggle('on', on);
+    }
+    if (b.dataset.tab === 'bible') renderBible();
+    if (b.dataset.tab === 'growth') renderGrowth();
+    if (b.dataset.tab === 'batch') renderLedger();
+  });
+}
+
+const showTab = (tab: string): void => $<HTMLButtonElement>(`.pe-tabs button[data-tab="${tab}"]`).click();
+
+// ---- Segmented controls ---------------------------------------------------------------------------
+
+function seg(id: string, value: string, onPick: (v: string) => void): void {
+  const host = $(id);
+  const buttons = $$<HTMLButtonElement>('button', host);
+  const paint = (v: string): void =>
+    buttons.forEach((b) => {
+      b.type = 'button';
+      b.classList.toggle('on', b.dataset.v === v);
+      b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    });
+  paint(value);
+  for (const b of buttons)
+    b.addEventListener('click', () => {
+      paint(b.dataset.v!);
+      onPick(b.dataset.v!);
+    });
+}
+
+const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+
+const canonTag = (c: Canon, origin?: Origin): HTMLElement => {
+  const s = el('span', 'pe-tags');
+  s.append(el('span', `pe-tag ${c.toLowerCase()}`, c));
+  if (origin === 'engine') s.append(el('span', 'pe-tag engine', 'PAKOENGINE draft'));
+  return s;
+};
+
+// ---- Create form ----------------------------------------------------------------------------------
+
+const seriesSel = $<HTMLSelectElement>('#f-series');
+for (const s of SERIES) {
+  const o = el('option', undefined, `${s.name} · ${s.canon}${s.origin === 'engine' ? ' · new' : ''}`);
+  o.value = s.id;
+  seriesSel.append(o);
+}
+seriesSel.value = brief.series;
+seriesSel.addEventListener('change', () => {
+  setBrief({ series: seriesSel.value as SeriesId, episode_id: null, item_id: null });
+  fillItems();
+});
+
+const itemSel = $<HTMLSelectElement>('#f-item');
+function fillItems(): void {
+  itemSel.innerHTML = '';
+  const auto = el('option', undefined, brief.series === 'story' ? 'Next episode in order' : 'Next unposted');
+  auto.value = '';
+  itemSel.append(auto);
+  $('#f-item-label').textContent = brief.series === 'story' ? 'Episode' : 'Item';
+  for (const m of materialFor(brief.series)) {
+    const a = approvalOf(m, approvals, brief.allow_proposed);
+    const flags = [ledger.used[m.id] ? '✓ posted' : '', a === 'needs_approval' ? 'needs approval' : a === 'rejected' ? 'rejected' : '', m.origin === 'engine' && m.series === 'story' ? 'draft' : ''].filter(Boolean);
+    const o = el('option', undefined, `${m.title}${flags.length ? `  (${flags.join(', ')})` : ''}`);
+    o.value = m.episode ? m.episode.id : m.id;
+    itemSel.append(o);
+  }
+  itemSel.value = (brief.series === 'story' ? brief.episode_id : brief.item_id) ?? '';
+  const info = seriesInfo(brief.series);
+  $('#f-series-hint').textContent = `${info.pitch} Canon level: ${info.canon}.`;
+}
+itemSel.addEventListener('change', () => {
+  const v = itemSel.value || null;
+  setBrief(brief.series === 'story' ? { episode_id: v } : { item_id: v });
+});
+
+const durHost = $('#f-duration');
+for (const d of DURATIONS) {
+  const b = el('button', undefined, d.label);
+  b.dataset.v = String(d.sec);
+  durHost.append(b);
+}
+const durHint = (): void => {
+  $('#f-duration-hint').textContent = DURATIONS.find((d) => d.sec === brief.duration_sec)?.structure ?? '';
+};
+seg('#f-duration', String(brief.duration_sec), (v) => {
+  const sec = Number(v);
+  // The bible: 9:16 by default, 16:9 for compilations.
+  setBrief({ duration_sec: sec, ...(sec >= 120 && brief.aspect === '9:16' ? { aspect: '16:9' as const } : {}) });
+  if (sec >= 120) seg('#f-aspect', brief.aspect, () => undefined);
+  durHint();
+});
+durHint();
+seg('#f-aspect', brief.aspect, (v) => setBrief({ aspect: v as Brief['aspect'] }));
+seg('#f-quality', sound.hd ? '1080' : '720', (v) => {
+  sound.hd = v === '1080';
+  saveSound();
+  director.setFormat(brief.aspect, sound.hd);
+  redraw();
+});
+seg('#f-tone', brief.tone, (v) => setBrief({ tone: v as Brief['tone'] }));
+seg('#f-cta', brief.cta, (v) => setBrief({ cta: v as Brief['cta'] }));
+
+const proposed = $<HTMLInputElement>('#f-proposed');
+proposed.checked = brief.allow_proposed;
+proposed.addEventListener('change', () => {
+  setBrief({ allow_proposed: proposed.checked });
+  fillItems();
+});
+
+const musicSel = $<HTMLSelectElement>('#f-music');
+for (const [k, label] of Object.entries(MUSIC_LABEL)) {
+  const o = el('option', undefined, label);
+  o.value = k;
+  musicSel.append(o);
+}
+musicSel.value = sound.music;
+const uploadRow = $('#f-upload-row');
+uploadRow.hidden = sound.music !== 'upload';
+musicSel.addEventListener('change', () => {
+  sound.music = musicSel.value as MusicChoice;
+  uploadRow.hidden = sound.music !== 'upload';
+  saveSound();
+});
+$<HTMLInputElement>('#f-upload').addEventListener('change', async (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  try {
+    upload = await player.decode(await f.arrayBuffer());
+    soundDirty = true;
+    toast(`Loaded ${f.name}`, 'ok');
+  } catch {
+    toast('That file is not an audio format this browser can read.', 'error');
+  }
+});
+$<HTMLInputElement>('#f-upload-rights').addEventListener('change', () => (soundDirty = true));
+const level = $<HTMLInputElement>('#f-level');
+level.value = String(sound.level);
+level.addEventListener('input', () => {
+  sound.level = Number(level.value);
+  saveSound();
+});
+const sfx = $<HTMLInputElement>('#f-sfx');
+sfx.checked = sound.sfx;
+sfx.addEventListener('change', () => {
+  sound.sfx = sfx.checked;
+  saveSound();
+});
+const captions = $<HTMLInputElement>('#f-captions');
+captions.checked = sound.captions;
+captions.addEventListener('change', () => {
+  sound.captions = captions.checked;
+  saveSound();
+  redraw();
+});
+
+const VOICES = ['alloy', 'ash', 'ballad', 'coral', 'echo', 'fable', 'nova', 'onyx', 'sage', 'shimmer', 'verse'];
+for (const id of ['#f-voice-pako', '#f-voice-cast']) {
+  const s = $<HTMLSelectElement>(id);
+  for (const v of VOICES) {
+    const o = el('option', undefined, v[0]!.toUpperCase() + v.slice(1));
+    o.value = v;
+    s.append(o);
+  }
+}
+$<HTMLSelectElement>('#f-voice-pako').value = sound.pakoVoice;
+$<HTMLSelectElement>('#f-voice-cast').value = sound.castVoice;
+$<HTMLSelectElement>('#f-voice-pako').addEventListener('change', (e) => {
+  sound.pakoVoice = (e.target as HTMLSelectElement).value;
+  saveSound();
+});
+$<HTMLSelectElement>('#f-voice-cast').addEventListener('change', (e) => {
+  sound.castVoice = (e.target as HTMLSelectElement).value;
+  saveSound();
+});
+const token = $<HTMLInputElement>('#f-token');
+token.value = secrets.get(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKey');
+token.addEventListener('change', () => secrets.set(studio.value.aiMode === 'proxy' ? 'proxyToken' : 'aiKey', token.value.trim()));
+const voiceHint = (): void => {
+  $('#f-cloud').hidden = sound.voice !== 'cloud';
+  $('#f-voice-hint').textContent =
+    sound.voice === 'none'
+      ? 'No voice: word-by-word captions carry the lines.'
+      : sound.voice === 'browser'
+        ? "Your browser's voice reads the lines in the preview. Browsers don't let pages record that voice, so exported videos stay captions-only. Use Cloud voice to export with voice."
+        : studio.value.aiMode === 'proxy'
+          ? 'Cloud voice through this site (/api/tts). Lines are rendered into the video. Disclose the AI voice when you post.'
+          : `Cloud voice with your own key (${studio.value.aiBaseUrl || 'OpenAI'}). Disclose the AI voice when you post.`;
+};
+seg('#f-voice', sound.voice, (v) => {
+  sound.voice = v as VoiceMode;
+  saveSound();
+  voiceHint();
+});
+voiceHint();
+
+function saveSound(): void {
+  save(KEYS.sound, sound);
+  soundDirty = true;
+}
+
+// Gameplay clip (Shield Moments must be real gameplay).
+$<HTMLInputElement>('#f-clip').addEventListener('change', (e) => {
+  const f = (e.target as HTMLInputElement).files?.[0];
+  if (!f) return;
+  const v = document.createElement('video');
+  v.src = URL.createObjectURL(f);
+  v.muted = true;
+  v.playsInline = true;
+  v.loop = true;
+  v.preload = 'auto';
+  v.addEventListener('loadeddata', () => redraw(), { once: true });
+  if (clipVideo) URL.revokeObjectURL(clipVideo.src);
+  clipVideo = v;
+  $('#f-clip-clear').hidden = false;
+  applyClip();
+});
+$('#f-clip-clear').addEventListener('click', () => {
+  if (clipVideo) URL.revokeObjectURL(clipVideo.src);
+  clipVideo = null;
+  ($<HTMLInputElement>('#f-clip')).value = '';
+  $('#f-clip-clear').hidden = true;
+  applyClip();
+});
+$<HTMLInputElement>('#f-clip-own').addEventListener('change', () => applyClip());
+function applyClip(): void {
+  const own = $<HTMLInputElement>('#f-clip-own').checked;
+  director.setClip(clipVideo && own ? clipVideo : null);
+  if (clipVideo && !own) toast('Tick "This is my own PIXPAKO recording" to use the clip.');
+  redraw();
+  updateExport();
+}
+
+// Config JSON (the bible's format).
+const configBox = $<HTMLTextAreaElement>('#f-config');
+const showConfig = (): void => {
+  const { item_id: _ignored, ...rest } = brief;
+  configBox.value = JSON.stringify(rest, null, 2);
+};
+$('#f-config-apply').addEventListener('click', () => {
+  try {
+    const raw = JSON.parse(configBox.value) as Partial<Brief>;
+    const next: Partial<Brief> = {};
+    if (typeof raw.series === 'string' && SERIES.some((s) => s.id === raw.series)) next.series = raw.series;
+    if (typeof raw.duration_sec === 'number') next.duration_sec = Math.max(6, Math.min(480, raw.duration_sec));
+    if (raw.aspect === '9:16' || raw.aspect === '16:9') next.aspect = raw.aspect;
+    if (raw.tone === 'auto' || (typeof raw.tone === 'string' && raw.tone in TONE_LABEL)) next.tone = raw.tone;
+    if (typeof raw.allow_proposed === 'boolean') next.allow_proposed = raw.allow_proposed;
+    if (typeof raw.batch_size === 'number') next.batch_size = Math.max(1, Math.min(60, Math.round(raw.batch_size)));
+    if (raw.cta === 'follow' || raw.cta === 'comment' || raw.cta === 'play') next.cta = raw.cta;
+    if (typeof raw.season === 'number' || raw.season === null) next.season = raw.season;
+    if (typeof raw.episode_id === 'string' || raw.episode_id === null) next.episode_id = raw.episode_id && EPISODES.some((e) => e.id === raw.episode_id) ? raw.episode_id : null;
+    if (typeof raw.language === 'string') next.language = raw.language;
+    setBrief(next);
+    syncForm();
+    toast('Config applied.', 'ok');
+  } catch {
+    toast('That is not valid JSON.', 'error');
+  }
+});
+$('#f-config-copy').addEventListener('click', () => {
+  void navigator.clipboard?.writeText(configBox.value).then(() => toast('Config copied.', 'ok'));
+});
+
+function syncForm(): void {
+  seriesSel.value = brief.series;
+  fillItems();
+  seg('#f-duration', String(brief.duration_sec), () => undefined);
+  seg('#f-aspect', brief.aspect, () => undefined);
+  seg('#f-tone', brief.tone, () => undefined);
+  seg('#f-cta', brief.cta, () => undefined);
+  proposed.checked = brief.allow_proposed;
+  durHint();
+}
+
+function setBrief(patch: Partial<Brief>): void {
+  brief = { ...brief, ...patch };
+  save(KEYS.brief, brief);
+  showConfig();
+  rebuild();
+}
+
+// ---- Script -------------------------------------------------------------------------------------
+
+let captionEdit: string | null = null;
+let thumbEdit: string | null = null;
+let tagsEdit: string | null = null;
+
+function rebuild(): void {
+  stopPlayback();
+  const ms = pickForBrief(brief, ledger, approvals);
+  if (!ms.length) {
+    script = null;
+    $('#s-title').textContent = 'Nothing left to make';
+    $('#s-scenes').innerHTML = '';
+    const n = $('#s-approval');
+    n.hidden = false;
+    n.textContent =
+      brief.series === 'shield_moments' || seriesInfo(brief.series).canon !== 'PROPOSED'
+        ? 'Every item in this series is already posted. Pick one from the list, or reset the ledger in the Batch tab.'
+        : 'This series is PROPOSED. Switch on "Allow PROPOSED material" and approve items in the Bible tab, or pick one from the list to preview it as a draft.';
+    updateExport();
+    return;
+  }
+  script = buildScript(ms, brief, approvals);
+  captionEdit = thumbEdit = tagsEdit = null;
+  soundDirty = true;
+  director.setFormat(brief.aspect, sound.hd);
+  director.reset();
+  scrubT = 0;
+  const scrub = $<HTMLInputElement>('#t-scrub');
+  scrub.max = String(script.duration_sec);
+  scrub.value = '0';
+  renderScript();
+  settle(Math.min(script.duration_sec * 0.15, 1.2));
+  updateExport();
+}
+
+function renderScript(): void {
+  if (!script) return;
+  $('#s-title').textContent = script.title;
+  const tags = $('#s-tags');
+  tags.innerHTML = '';
+  tags.append(canonTag(script.canon, script.origin));
+  tags.append(el('span', `pe-tag ${script.approval === 'approved' ? 'ok' : 'warn'}`, script.approval === 'approved' ? 'Approved material' : script.approval === 'rejected' ? 'Rejected' : 'Needs approval'));
+  tags.append(el('span', 'pe-tag', TONE_LABEL[script.tone]), el('span', 'pe-tag', `${script.duration_sec}s · ${script.aspect}`));
+  const note = $('#s-approval');
+  if (script.approval !== 'approved') {
+    note.hidden = false;
+    note.innerHTML = '';
+    note.append(
+      script.approval === 'rejected'
+        ? 'You rejected some of this material. It previews as a draft and cannot be exported.'
+        : 'This post uses PROPOSED material. It previews with a DRAFT mark. To export: approve it and switch on "Allow PROPOSED material".',
+    );
+    if (script.approval === 'needs_approval') {
+      const b = el('button', 'btn pe-small', 'Approve and allow');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        for (const id of script!.items) approvals[id] = 'approved';
+        save(KEYS.approvals, approvals);
+        proposed.checked = true;
+        setBrief({ allow_proposed: true });
+        fillItems();
+        toast('Approved. You can still reject it in the Bible tab.', 'ok');
+      });
+      note.append(' ', b);
+    }
+  } else note.hidden = true;
+
+  const list = $('#s-scenes');
+  list.innerHTML = '';
+  for (const s of script.scenes) {
+    const li = el('li');
+    const head = el('div', 'pe-scene-head');
+    head.append(el('span', 'mono', `${fmt(s.start)}–${fmt(s.end)}`), el('b', undefined, s.kind), el('span', 'muted', `${SET_LABEL[s.set]} · ${s.shot}`));
+    li.append(head, el('p', 'pe-visual', s.visual));
+    if (s.line) {
+      const q = el('p', 'pe-line');
+      q.append(el('b', undefined, `${s.line.who}: `), s.line.text);
+      li.append(q);
+    }
+    if (s.onScreen) li.append(el('p', 'pe-onscreen', `On screen: ${s.onScreen}`));
+    li.append(el('p', 'pe-sound', `Sound: ${s.sound}`));
+    li.addEventListener('click', () => seek(s.start + 0.05));
+    list.append(li);
+  }
+  $<HTMLTextAreaElement>('#s-caption').value = captionEdit ?? script.caption;
+  $<HTMLInputElement>('#s-tags-input').value = tagsEdit ?? script.hashtags.join(' ');
+  $<HTMLInputElement>('#s-thumb').value = thumbEdit ?? script.thumbnail;
+  updateTime();
+}
+$<HTMLTextAreaElement>('#s-caption').addEventListener('input', (e) => (captionEdit = (e.target as HTMLTextAreaElement).value));
+$<HTMLInputElement>('#s-tags-input').addEventListener('input', (e) => (tagsEdit = (e.target as HTMLInputElement).value));
+$<HTMLInputElement>('#s-thumb').addEventListener('input', (e) => (thumbEdit = (e.target as HTMLInputElement).value));
+
+const fmt = (t: number): string => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+
+function ctaLine(): string {
+  if (!script) return '';
+  return brief.cta === 'play' ? 'Play PAKO in PIXPAKO' : brief.cta === 'comment' ? 'Comment below' : 'Follow for more PAKO';
+}
+
+const frameInfo = (t: number) => ({
+  t,
+  voice: soundtrack?.voice,
+  draft: script?.approval !== 'approved',
+  cta: ctaLine(),
+  captions: sound.captions,
+});
+
+/** Renders the frame at time t after running the scene briefly, so poses look right after a jump. */
+function settle(t: number): void {
+  if (!script || !director.loaded) {
+    if (script) director.frame(script, frameInfo(t));
+    return;
+  }
+  director.reset();
+  const sc = script.scenes.find((s) => t >= s.start && t < s.end) ?? script.scenes[0]!;
+  const from = Math.max(sc.start, t - 1);
+  for (let x = from; x < t; x += 1 / 30) director.frame(script, frameInfo(x));
+  director.frame(script, frameInfo(t));
+}
+
+function redraw(): void {
+  if (!playing && !exporting) settle(scrubT);
+}
+
+function seek(t: number): void {
+  if (!script) return;
+  const was = playing;
+  stopPlayback();
+  scrubT = Math.max(0, Math.min(script.duration_sec - 0.01, t));
+  $<HTMLInputElement>('#t-scrub').value = String(scrubT);
+  settle(scrubT);
+  updateTime();
+  if (was) void startPlayback();
+}
+
+function updateTime(): void {
+  if (!script) return;
+  $('#t-time').textContent = `${fmt(scrubT)} / ${fmt(script.duration_sec)}`;
+}
+
+// ---- Sound ----------------------------------------------------------------------------------------
+
+function joinUrl(base: string, path: string): string {
+  return `${base.replace(/\/+$/, '')}/${path}`;
+}
+
+async function cloudVoice(text: string, voice: string): Promise<AudioBuffer> {
+  const key = `${voice}|${text}`;
+  const hit = voiceCache.get(key);
+  if (hit) return hit;
+  const s = studio.value;
+  let res: Response;
+  if (s.aiMode === 'proxy') {
+    const t = secrets.get('proxyToken');
+    res = await fetch('/api/tts', { method: 'POST', headers: { 'content-type': 'application/json', ...(t ? { 'x-pixelloom-token': t } : {}) }, body: JSON.stringify({ input: text, voice }) });
+  } else {
+    const k = secrets.get('aiKey');
+    res = await fetch(joinUrl(s.aiBaseUrl.trim() || 'https://api.openai.com/v1', 'audio/speech'), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(k ? { authorization: `Bearer ${k}` } : {}) },
+      body: JSON.stringify({ model: 'tts-1', input: text, voice, response_format: 'mp3' }),
+    });
+  }
+  if (!res.ok) {
+    let msg = `Voice service returned ${res.status}.`;
+    try {
+      const j = (await res.json()) as { error?: string | { message?: string } };
+      msg = typeof j.error === 'string' ? j.error : j.error?.message ?? msg;
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(msg);
+  }
+  const buf = await player.decode(await res.arrayBuffer());
+  voiceCache.set(key, buf);
+  return buf;
+}
+
+async function ensureSoundtrack(): Promise<void> {
+  if (!script || (!soundDirty && soundtrack)) return;
+  const voices = new Map<number, AudioBuffer>();
+  if (sound.voice === 'cloud') {
+    const lines = script.scenes.map((s, i) => ({ s, i })).filter((x) => x.s.line);
+    let done = 0;
+    for (const { s, i } of lines) {
+      busy(`Recording voice ${++done}/${lines.length}…`);
+      const v = s.line!.who === 'PAKO' || s.line!.who === 'THE HUM' ? sound.pakoVoice : sound.castVoice;
+      voices.set(i, await cloudVoice(s.line!.text, v));
+    }
+  }
+  if (sound.music === 'upload' && (!upload || !$<HTMLInputElement>('#f-upload-rights').checked)) {
+    toast(upload ? 'Confirm you own or license the track to use it. Playing without music.' : 'Choose a track file first. Playing without music.');
+  }
+  busy('Mixing sound…');
+  soundtrack = await renderSoundtrack(script, {
+    music: sound.music,
+    musicLevel: sound.level,
+    sfx: sound.sfx,
+    upload: sound.music === 'upload' && $<HTMLInputElement>('#f-upload-rights').checked ? upload : null,
+    voices,
+  });
+  soundDirty = false;
+}
+
+function speakInBrowser(from: number): void {
+  if (sound.voice !== 'browser' || !script || typeof speechSynthesis === 'undefined') return;
+  speechSynthesis.cancel();
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith('en'));
+  script.scenes.forEach((s) => {
+    if (!s.line || s.start + 0.12 < from) return;
+    speechTimers.push(
+      window.setTimeout(() => {
+        const u = new SpeechSynthesisUtterance(s.line!.text);
+        u.rate = s.line!.who === 'PAKO' ? 0.92 : 1;
+        u.pitch = s.line!.who === 'PAKO' ? 0.8 : s.line!.who === 'PIP' ? 1.5 : 1.1;
+        const v = s.line!.who === 'PAKO' ? voices[0] : voices[1] ?? voices[0];
+        if (v) u.voice = v;
+        speechSynthesis.speak(u);
+      }, (s.start + 0.12 - from) * 1000),
+    );
+  });
+}
+
+// ---- Playback -------------------------------------------------------------------------------------
+
+async function startPlayback(): Promise<void> {
+  if (!script || exporting) return;
+  try {
+    await ensureSoundtrack();
+  } catch (err) {
+    busy(null);
+    toast(err instanceof Error ? err.message : String(err), 'error', 6000);
+    return;
+  } finally {
+    busy(null);
+  }
+  if (scrubT >= script.duration_sec - 0.05) scrubT = 0;
+  director.reset();
+  settle(scrubT);
+  await player.play(soundtrack?.buffer ?? null, scrubT);
+  if (clipVideo) {
+    clipVideo.currentTime = scrubT % (clipVideo.duration || 1);
+    void clipVideo.play().catch(() => undefined);
+  }
+  speakInBrowser(scrubT);
+  playing = true;
+  document.body.classList.add('pe-playing');
+}
+
+function stopPlayback(): void {
+  if (!playing) return;
+  playing = false;
+  scrubT = player.time;
+  player.stop();
+  clipVideo?.pause();
+  speechTimers.forEach((t) => clearTimeout(t));
+  speechTimers = [];
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  document.body.classList.remove('pe-playing');
+  if (script && scrubT >= script.duration_sec - 0.05) scrubT = script.duration_sec - 0.01;
+}
+
+const toggle = (): void => {
+  if (playing) stopPlayback();
+  else void startPlayback();
+};
+$('#t-play').addEventListener('click', toggle);
+$('#pe-bigplay').addEventListener('click', toggle);
+$('#t-restart').addEventListener('click', () => {
+  seek(0);
+  void startPlayback();
+});
+$<HTMLInputElement>('#t-scrub').addEventListener('input', (e) => seek(Number((e.target as HTMLInputElement).value)));
+window.addEventListener('keydown', (e) => {
+  if (e.code !== 'Space' || /INPUT|TEXTAREA|SELECT|BUTTON/.test((e.target as HTMLElement).tagName)) return;
+  e.preventDefault();
+  toggle();
+});
+
+function loop(): void {
+  requestAnimationFrame(loop);
+  if (!script || !(playing || exporting)) return;
+  const t = player.time;
+  director.frame(script, frameInfo(t));
+  scrubT = t;
+  $<HTMLInputElement>('#t-scrub').value = String(t);
+  updateTime();
+  if (t >= script.duration_sec && playing) stopPlayback();
+}
+requestAnimationFrame(loop);
+
+// ---- Export ---------------------------------------------------------------------------------------
+
+function exportBlocker(): string {
+  if (!script) return 'Nothing to export.';
+  if (script.approval !== 'approved') return 'Approve the PROPOSED material first (see the note above).';
+  if (script.series === 'shield_moments' && !(clipVideo && $<HTMLInputElement>('#f-clip-own').checked)) return 'Shield Moments must be real gameplay: add your own PIXPAKO recording on the left.';
+  if (!$<HTMLInputElement>('#x-review').checked) return 'Tick the review box to confirm a person approved this post.';
+  if (typeof MediaRecorder === 'undefined' || !('captureStream' in canvas)) return 'This browser cannot record video. Try a recent Chrome, Edge or Firefox.';
+  return '';
+}
+
+function updateExport(): void {
+  const why = exportBlocker();
+  $<HTMLButtonElement>('#x-video').disabled = !!why || exporting;
+  $<HTMLButtonElement>('#x-thumb').disabled = !script || exporting;
+  $<HTMLButtonElement>('#x-json').disabled = !script;
+  $<HTMLButtonElement>('#x-posted').disabled = !script || script.approval !== 'approved';
+  $('#x-hint').textContent = why || `Records in real time (${script ? fmt(script.duration_sec) : ''}). Keep this tab open and visible until it finishes.`;
+}
+$<HTMLInputElement>('#x-review').addEventListener('change', updateExport);
+
+const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
+
+function pickMime(): string {
+  const types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return types.find((m) => MediaRecorder.isTypeSupported(m)) ?? '';
+}
+
+$('#x-video').addEventListener('click', async () => {
+  if (exportBlocker() || !script) return;
+  stopPlayback();
+  try {
+    await ensureSoundtrack();
+  } catch (err) {
+    busy(null);
+    toast(err instanceof Error ? err.message : String(err), 'error', 6000);
+    return;
+  }
+  exporting = true;
+  updateExport();
+  const s = script;
+  busy('Recording… 0%');
+  director.reset();
+  const mime = pickMime();
+  const video = canvas.captureStream(30).getVideoTracks();
+  const audio = player.stream.stream.getAudioTracks();
+  const rec = new MediaRecorder(new MediaStream([...video, ...audio]), { mimeType: mime || undefined, videoBitsPerSecond: sound.hd ? 12_000_000 : 6_000_000, audioBitsPerSecond: 160_000 });
+  const chunks: Blob[] = [];
+  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise<void>((res) => (rec.onstop = () => res()));
+  rec.start(250);
+  if (clipVideo) {
+    clipVideo.currentTime = 0;
+    void clipVideo.play().catch(() => undefined);
+  }
+  await player.play(soundtrack?.buffer ?? null, 0);
+  const timer = window.setInterval(() => busy(`Recording… ${Math.min(100, Math.round((player.time / s.duration_sec) * 100))}%`), 250);
+  await new Promise<void>((res) => {
+    const check = (): void => (player.time >= s.duration_sec + 0.15 ? res() : void setTimeout(check, 50));
+    check();
+  });
+  window.clearInterval(timer);
+  rec.stop();
+  await done;
+  video.forEach((t) => t.stop());
+  player.stop();
+  clipVideo?.pause();
+  exporting = false;
+  busy(null);
+  const type = rec.mimeType || mime || 'video/webm';
+  const ext = type.includes('mp4') ? 'mp4' : 'webm';
+  download(new Blob(chunks, { type }), `pako-${slug(s.title)}-${s.aspect.replace(':', 'x')}.${ext}`);
+  toast(`Exported ${ext.toUpperCase()}. Mark it as posted once it is live.`, 'ok', 5000);
+  scrubT = s.duration_sec - 0.01;
+  updateExport();
+});
+
+$('#x-thumb').addEventListener('click', async () => {
+  if (!script) return;
+  stopPlayback();
+  const blob = await director.thumbnail(script, $<HTMLInputElement>('#s-thumb').value || script.thumbnail);
+  if (blob) download(blob, `pako-${slug(script.title)}-thumbnail.png`);
+  settle(scrubT);
+});
+
+function disclosure(): string {
+  return sound.voice === 'cloud' ? 'Made with AI-assisted video and an AI voice.' : 'Made with AI-assisted video.';
+}
+
+function postJson(s: Script): Record<string, unknown> {
+  const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `cloud (${sound.pakoVoice} / ${sound.castVoice})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
+  if (s === script) {
+    if (captionEdit !== null) j.caption = `${captionEdit} ${disclosure()}`.trim();
+    if (tagsEdit !== null) j.hashtags = tagsEdit.split(/\s+/).filter(Boolean);
+    if (thumbEdit !== null) j.thumbnail_text = thumbEdit;
+  }
+  return j;
+}
+
+$('#x-json').addEventListener('click', () => {
+  if (!script) return;
+  download(new Blob([JSON.stringify(postJson(script), null, 2)], { type: 'application/json' }), `pako-${slug(script.title)}.json`);
+});
+
+$('#x-posted').addEventListener('click', () => {
+  if (!script) return;
+  ledger = recordPost(ledger, script);
+  save(KEYS.ledger, ledger);
+  toast('Added to the ledger. It will not be repeated.', 'ok');
+  renderLedger();
+  fillItems();
+  setBrief(brief.series === 'story' ? { episode_id: null } : { item_id: null });
+});
+
+// ---- Batch ----------------------------------------------------------------------------------------
+
+const today = new Date();
+const bStart = $<HTMLInputElement>('#b-start');
+bStart.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+const bSize = $<HTMLInputElement>('#b-size');
+bSize.value = String(brief.batch_size);
+bSize.addEventListener('change', () => (brief = { ...brief, batch_size: Math.max(1, Math.min(60, Number(bSize.value) || 14)) }));
+let ppd: 1 | 2 = 2;
+seg('#b-ppd', '2', (v) => (ppd = v === '1' ? 1 : 2));
+const bSeries = $('#b-series');
+const defaultMix: SeriesId[] = ['story', 'invoice', 'rates_it', 'ask_merc', 'frozen_frame', 'quiz', 'countdown', 'garage_files'];
+for (const s of SERIES) {
+  const l = el('label', 'pe-check');
+  const c = el('input');
+  c.type = 'checkbox';
+  c.value = s.id;
+  c.checked = defaultMix.includes(s.id);
+  l.append(c, ` ${s.name}`, el('small', 'muted', ` ${s.canon}`));
+  bSeries.append(l);
+}
+
+$('#b-plan').addEventListener('click', () => {
+  const series = $$<HTMLInputElement>('input', bSeries).filter((c) => c.checked).map((c) => c.value as SeriesId);
+  const [y, m, d] = bStart.value.split('-').map(Number);
+  const start = y && m && d ? new Date(y, m - 1, d) : new Date();
+  brief.batch_size = Math.max(1, Math.min(60, Number(bSize.value) || 14));
+  save(KEYS.brief, brief);
+  batch = planBatch(brief, ledger, approvals, { series, startDate: start, postsPerDay: ppd });
+  const note = $('#b-note');
+  note.hidden = batch.length >= brief.batch_size;
+  note.textContent = `Planned ${batch.length} of ${brief.batch_size}. The rest would repeat material or run one vibe three times in a row. Add series with other vibes, allow PROPOSED material, or approve more items.`;
+  renderBatch();
+  $<HTMLButtonElement>('#b-json').disabled = !batch.length;
+});
+
+function renderBatch(): void {
+  const list = $('#b-list');
+  list.innerHTML = '';
+  for (const p of batch) {
+    const li = el('li');
+    const b = el('button', 'pe-batch-row');
+    b.type = 'button';
+    const meta = el('span', 'pe-batch-meta mono', `${p.date}${p.slot ? ' · 2' : ''}`);
+    const title = el('b', undefined, p.script.title);
+    const sub = el('span', 'muted', `${seriesInfo(p.script.series).name} · ${TONE_LABEL[p.script.tone]} · ${p.script.duration_sec}s`);
+    b.append(meta, title, sub, canonTag(p.script.canon, p.script.origin));
+    b.addEventListener('click', () => {
+      const first = p.script.items[0]!;
+      const m = findMaterial(first);
+      setBrief(m?.episode ? { series: 'story', episode_id: m.episode.id, item_id: null } : { series: p.script.series, item_id: first, episode_id: null });
+      syncForm();
+      showTab('create');
+    });
+    li.append(b);
+    list.append(li);
+  }
+}
+
+$('#b-json').addEventListener('click', () => {
+  const out = { engine: 'PAKOENGINE', created: new Date().toISOString(), config: brief, posts: batch.map((p) => ({ date: p.date, slot: p.slot, ...postJson(p.script) })) };
+  download(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), `pakoengine-batch-${fileStamp()}.json`);
+});
+
+function renderLedger(): void {
+  const n = Object.keys(ledger.used).length;
+  $('#b-ledger').textContent = n ? `${n} items posted, ${ledger.jokes.length} jokes and lines spent. Recent vibes: ${ledger.tones.slice(-4).map((t) => TONE_LABEL[t]).join(', ') || 'none'}.` : 'Nothing posted yet. Use "Mark as posted" after a post goes live.';
+  $('#chip-ledger-text').textContent = `${n} posted`;
+}
+$('#b-reset').addEventListener('click', () => {
+  if (!confirm('Forget everything that was marked as posted? Batches may then repeat old posts.')) return;
+  ledger = emptyLedger();
+  save(KEYS.ledger, ledger);
+  renderLedger();
+  fillItems();
+  rebuild();
+});
+
+// ---- Bible ----------------------------------------------------------------------------------------
+
+let bibleFilter = 'all';
+seg('#bi-filter', 'all', (v) => {
+  bibleFilter = v;
+  renderBible();
+});
+$('#bi-approve-owner').addEventListener('click', () => {
+  approvals = approveOwnerBible(approvals);
+  save(KEYS.approvals, approvals);
+  toast('Approved every PROPOSED item from your bible. PAKOENGINE drafts still need your review.', 'ok', 5000);
+  renderBible();
+  fillItems();
+  rebuild();
+});
+
+const passes = (canon: Canon, origin: Origin): boolean =>
+  bibleFilter === 'all' || (bibleFilter === 'engine' ? origin === 'engine' : canon === bibleFilter);
+
+function approveButtons(id: string): HTMLElement {
+  const wrap = el('span', 'pe-approve');
+  const state = approvals[id];
+  for (const [v, label] of [['approved', 'Approve'], ['rejected', 'Reject']] as const) {
+    const b = el('button', `pe-mini${state === v ? ' on' : ''}`, state === v ? (v === 'approved' ? 'Approved' : 'Rejected') : label);
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      if (approvals[id] === v) delete approvals[id];
+      else approvals[id] = v;
+      save(KEYS.approvals, approvals);
+      renderBible();
+      fillItems();
+      rebuild();
+    });
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+function entryList(title: string, entries: readonly Entry[]): HTMLElement | null {
+  const shown = entries.filter((e) => passes(e.canon, e.origin));
+  if (!shown.length) return null;
+  const sec = el('section', 'pe-bible-sec');
+  sec.append(el('h3', undefined, title));
+  const ul = el('ul', 'pe-entries');
+  for (const e of shown) {
+    const li = el('li');
+    const head = el('div', 'pe-entry-head');
+    head.append(el('b', undefined, e.name), canonTag(e.canon, e.origin));
+    li.append(head, el('p', undefined, e.text));
+    ul.append(li);
+  }
+  sec.append(ul);
+  return sec;
+}
+
+function renderBible(): void {
+  const body = $('#bi-body');
+  body.innerHTML = '';
+  if (bibleFilter === 'all' || bibleFilter === 'CANON') {
+    const core = el('section', 'pe-bible-sec');
+    core.append(el('h3', undefined, 'Canon core'));
+    const ol = el('ul', 'pe-plain');
+    for (const c of CANON_CORE) ol.append(el('li', undefined, c));
+    core.append(ol, el('p', 'pe-hint', `Playable today: ${PLAYABLE_TODAY.join(', ')}. Story only: ${STORY_ONLY.join(', ')}.`));
+    body.append(core);
+  }
+  const voice = entryList('PAKO', TRAITS);
+  if (voice) body.append(voice);
+  const lines = entryList('Voice', VOICE_LINES);
+  if (lines) {
+    const notes = el('ul', 'pe-plain');
+    for (const n of VOICE_NOTES) notes.append(el('li', undefined, n));
+    lines.append(notes);
+    body.append(lines);
+  }
+  if (bibleFilter === 'all') {
+    const rules = el('section', 'pe-bible-sec');
+    rules.append(el('h3', undefined, 'Rules'));
+    const ul = el('ul', 'pe-plain');
+    for (const r of RULES) ul.append(el('li', undefined, r));
+    rules.append(ul);
+    body.append(rules);
+  }
+  for (const [title, list] of [['Acts', ACTS], ['Places', PLACES], ['Cast', CAST], ['Running gags', GAGS]] as const) {
+    const s = entryList(title, list);
+    if (s) body.append(s);
+  }
+  const mys = MYSTERIES.filter((m) => bibleFilter === 'all' || bibleFilter === 'PROPOSED' || (bibleFilter === 'engine' && m.origin === 'engine'));
+  if (mys.length) {
+    const s = el('section', 'pe-bible-sec');
+    s.append(el('h3', undefined, 'Open mysteries (never resolve)'));
+    const ul = el('ul', 'pe-plain');
+    for (const m of mys) {
+      const li = el('li', undefined, m.question);
+      if (m.origin === 'engine') li.append(' ', el('span', 'pe-tag engine', 'PAKOENGINE draft'));
+      ul.append(li);
+    }
+    s.append(ul);
+    body.append(s);
+  }
+
+  // Seasons with their episodes.
+  for (const season of SEASONS) {
+    const eps = EPISODES.filter((e) => e.season === season.n && passes(e.canon, e.origin));
+    if (!eps.length) continue;
+    const s = el('section', 'pe-bible-sec');
+    const h = el('h3', undefined, `Season ${season.n} · ${season.title}`);
+    if (season.origin === 'engine') h.append(' ', el('span', 'pe-tag engine', 'PAKOENGINE draft'));
+    s.append(h, el('p', 'pe-hint', season.logline));
+    for (const e of eps) {
+      const d = el('details', 'pe-ep');
+      const sum = el('summary');
+      sum.append(el('span', 'mono', e.id), el('b', undefined, e.title), canonTag(e.canon, e.origin));
+      if (ledger.used[`ep.${e.id}`]) sum.append(el('span', 'pe-tag ok', 'posted'));
+      d.append(sum);
+      const beats = el('ol', 'pe-beats');
+      for (const [k, b] of [['Hook', e.hook], ['Setup', e.setup], ['Complication', e.complication], ['Turn', e.turn], ['Choice', e.choice], ['Ending', e.ending]] as const) {
+        const li = el('li');
+        li.append(el('b', undefined, `${k}: `), b.visual);
+        if (b.line) li.append(el('q', undefined, `${b.line.who}: ${b.line.text}`));
+        if (b.onScreen) li.append(el('i', undefined, ` [${b.onScreen}]`));
+        beats.append(li);
+      }
+      d.append(beats);
+      if (e.invoice) d.append(el('p', 'pe-hint', `Invoice line: ${e.invoice}`));
+      if (e.draftedBeats && e.origin === 'owner') d.append(el('p', 'pe-hint', 'Title from your bible; beats drafted by PAKOENGINE.'));
+      const acts = el('div', 'pe-actions');
+      if (e.canon === 'PROPOSED') acts.append(approveButtons(`ep.${e.id}`));
+      const make = el('button', 'btn pe-small', 'Make video');
+      make.type = 'button';
+      make.addEventListener('click', () => {
+        setBrief({ series: 'story', episode_id: e.id, item_id: null });
+        syncForm();
+        showTab('create');
+      });
+      acts.append(make);
+      d.append(acts);
+      s.append(d);
+    }
+    body.append(s);
+  }
+
+  // Series and their items.
+  const s = el('section', 'pe-bible-sec');
+  s.append(el('h3', undefined, 'Endless series'));
+  for (const info of SERIES.filter((x) => x.id !== 'story')) {
+    const items = materialFor(info.id).filter((m) => passes(m.canon, m.origin));
+    if (!items.length && !passes(info.canon, info.origin)) continue;
+    const d = el('details', 'pe-ep');
+    const sum = el('summary');
+    sum.append(el('b', undefined, info.name), canonTag(info.canon, info.origin), el('span', 'muted', `${materialFor(info.id).length} items`));
+    d.append(sum, el('p', 'pe-hint', info.pitch));
+    const ul = el('ul', 'pe-items');
+    for (const m of items) {
+      const li = el('li');
+      const label = m.item?.turn.line?.text ?? m.item?.turn.onScreen ?? m.title;
+      li.append(el('span', undefined, m.series === 'invoice' || m.series === 'countdown' ? label : `${m.title.replace(/^[^:]+:\s*/, '')}: ${label}`));
+      if (m.origin === 'engine') li.append(el('span', 'pe-tag engine', 'draft'));
+      if (ledger.used[m.id]) li.append(el('span', 'pe-tag ok', 'posted'));
+      if (m.canon === 'PROPOSED' || m.origin === 'engine') li.append(approveButtons(m.id));
+      ul.append(li);
+    }
+    d.append(ul);
+    s.append(d);
+  }
+  body.append(s);
+}
+
+// ---- Growth ---------------------------------------------------------------------------------------
+
+function renderGrowth(): void {
+  const lore = loreCoverage(ledger, approvals, brief.allow_proposed);
+  $('#g-lore-fill').style.width = `${lore.total ? (lore.known / lore.total) * 100 : 0}%`;
+  $('#g-lore').textContent = `${lore.known} of ${lore.total} facts shown so far${brief.allow_proposed ? ' (CANON and PROPOSED)' : ' (CANON only)'}. ${lore.next.length ? `Next to reveal: ${lore.next.join(' · ')}` : 'Fans have seen everything. Time for a new season.'}`;
+
+  const stages = $('#g-stages');
+  stages.innerHTML = '';
+  stages.append(el('span', 'pe-label', 'Growth plan'));
+  const days = Math.max(0, Math.ceil((new Date(today.getFullYear(), 11, 24).getTime() - today.getTime()) / 86400000));
+  stages.append(el('p', 'pe-note', today.getMonth() === 11 && today.getDate() <= 24 ? `Christmas Countdown is live: ${days} days to Christmas Eve. Post today's countdown (December ${today.getDate()}).` : 'Christmas Countdown runs 1–24 December.'));
+  for (const g of GROWTH_STAGES) {
+    const d = el('details', 'pe-ep');
+    const sum = el('summary');
+    sum.append(el('b', undefined, g.name), el('span', 'muted', g.weeks));
+    d.append(sum, el('p', 'pe-hint', g.goal));
+    const ul = el('ul', 'pe-plain');
+    for (const m of g.moves) ul.append(el('li', undefined, m));
+    d.append(ul);
+    stages.append(d);
+  }
+  stages.append(el('p', 'pe-hint', 'No tool can promise an audience size. What compounds is a consistent voice, a daily habit, and mysteries fans want to talk about.'));
+
+  const gHost = $('#g-guard');
+  gHost.innerHTML = '';
+  for (const g of GUARDRAILS) {
+    const l = el('label', 'pe-check');
+    const c = el('input');
+    c.type = 'checkbox';
+    c.checked = !!guard[g.id];
+    c.addEventListener('change', () => {
+      guard[g.id] = c.checked;
+      save(KEYS.guard, guard);
+    });
+    l.append(c, ` ${g.text}`);
+    gHost.append(l);
+  }
+
+  const mHost = $('#g-metrics');
+  mHost.innerHTML = '';
+  const posted = Object.entries(ledger.used).filter(([, d]) => d !== 'planned').sort((a, b) => (a[1] < b[1] ? 1 : -1));
+  if (!posted.length) {
+    mHost.append(el('p', 'pe-hint', 'Mark posts as posted to log their results here.'));
+    return;
+  }
+  const table = el('table', 'pe-table');
+  const head = el('tr');
+  head.append(el('th', undefined, 'Post'), ...METRICS.map((m) => el('th', undefined, m.name)), el('th', undefined, 'Follows / 1k'));
+  table.append(head);
+  const totals = { views: 0, follows: 0 };
+  for (const [id, date] of posted.slice(0, 40)) {
+    const m = findMaterial(id);
+    const row = el('tr');
+    row.append(el('td', undefined, `${date} · ${m?.title ?? id}`));
+    const rec = (metrics[id] ??= {});
+    const per = el('td', 'mono');
+    const calc = (): void => {
+      per.textContent = rec.views ? ((rec.follows ?? 0) / rec.views * 1000).toFixed(1) : '–';
+    };
+    for (const k of METRICS) {
+      const td = el('td');
+      const inp = el('input');
+      inp.type = 'number';
+      inp.min = '0';
+      inp.placeholder = k.hint;
+      inp.value = rec[k.id] !== undefined ? String(rec[k.id]) : '';
+      inp.addEventListener('change', () => {
+        if (inp.value === '') delete rec[k.id];
+        else rec[k.id] = Number(inp.value);
+        save(KEYS.metrics, metrics);
+        calc();
+      });
+      td.append(inp);
+      row.append(td);
+    }
+    calc();
+    row.append(per);
+    table.append(row);
+    totals.views += rec.views ?? 0;
+    totals.follows += rec.follows ?? 0;
+  }
+  mHost.append(el('div', 'pe-table-wrap'));
+  mHost.lastElementChild!.append(table);
+  if (totals.views) mHost.append(el('p', 'pe-hint', `Overall: ${(totals.follows / totals.views * 1000).toFixed(1)} follows per 1,000 views across ${totals.views.toLocaleString()} views.`));
+}
+
+// ---- Start ----------------------------------------------------------------------------------------
+
+fillItems();
+showConfig();
+renderLedger();
+rebuild();
+
+const hints = readDeviceHints();
+director
+  .load(useLiteCharacter(hints, 2))
+  .then(() => {
+    const chip = $('#chip-model');
+    chip.classList.add('on');
+    $('#chip-model-text').textContent = 'PAKO ready';
+    redraw();
+  })
+  .catch((err: unknown) => {
+    $('#chip-model').classList.add('err');
+    $('#chip-model-text').textContent = 'PAKO failed to load';
+    toast(`Could not load the PAKO model: ${err instanceof Error ? err.message : String(err)}`, 'error', 8000);
+  });
+
+// Debug handle for the browser test harness.
+(window as unknown as { pakoengine: unknown }).pakoengine = {
+  director,
+  get script() {
+    return script;
+  },
+  setBrief,
+  player,
+};
+
