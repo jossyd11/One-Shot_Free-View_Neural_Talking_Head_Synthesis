@@ -116,7 +116,7 @@ export const DEFAULTS: Readonly<Settings> = Object.freeze({
   avatarSource: 'builtin',
   ipfsGateway: 'https://amber-above-tern-129.mypinata.cloud',
   skinColor: '#ffcfa8',
-  hairColor: '#5b3cc4',
+  hairColor: '#1c1c1f',
   background: 'gradient',
   bgColor: '#27272a',
   zoom: 1,

@@ -1,4 +1,5 @@
 import type { SettingsStore, ThemePref } from '../app/settings';
+import { revealTheme } from './fx';
 
 export type ResolvedTheme = 'light' | 'dark';
 
@@ -34,8 +35,14 @@ export function bindTheme(store: SettingsStore, toggle: HTMLElement | null): { t
 
   store.subscribe((_s, key) => key === 'theme' && apply());
   mql?.addEventListener('change', () => store.value.theme === 'system' && apply());
-  const flip = (): void => store.set('theme', nextTheme(current()));
-  toggle?.addEventListener('click', flip);
+  // The reveal starts from the toggle (or from where it was clicked).
+  const flip = (e?: MouseEvent): void => {
+    const r = toggle?.getBoundingClientRect();
+    const x = e && e.clientX ? e.clientX : r ? r.left + r.width / 2 : undefined;
+    const y = e && e.clientY ? e.clientY : r ? r.top + r.height / 2 : undefined;
+    revealTheme(() => store.set('theme', nextTheme(current())), x, y);
+  };
+  toggle?.addEventListener('click', (e) => flip(e));
   apply();
-  return { toggle: flip };
+  return { toggle: () => flip() };
 }

@@ -29,8 +29,8 @@ export class ProceduralAvatar implements Avatar {
   };
   private readonly head = new Group();
   private readonly skinMat = new MeshToonMaterial({ color: '#ffcfa8' });
-  private readonly hairMat = new MeshToonMaterial({ color: '#5b3cc4' });
-  private readonly shirtMat = new MeshToonMaterial({ color: '#25d0ee' });
+  private readonly hairMat = new MeshToonMaterial({ color: '#1c1c1f' });
+  private readonly shirtMat = new MeshToonMaterial({ color: '#f1f1f3' });
   private readonly cheekMat = new MeshBasicMaterial({ color: '#ff7a9c', transparent: true, opacity: 0 });
   private readonly mouth: Mesh;
   private readonly tongue: Mesh;

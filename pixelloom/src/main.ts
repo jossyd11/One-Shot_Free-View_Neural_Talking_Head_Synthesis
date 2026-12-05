@@ -1,6 +1,7 @@
 // First import: picks the language and translates the page before any other module runs.
 import { bindLanguagePicker } from './i18n';
 import './styles.css';
+import './premium.css';
 import { Studio } from './app/Studio';
 import { bindSettings, bindTabs } from './ui/Controls';
 import { $ } from './ui/dom';
@@ -16,9 +17,11 @@ import { bindVibesPanel } from './ui/panels/vibesPanel';
 import { bindBodyPanel } from './ui/panels/bodyPanel';
 import { guardGpu, reportUnexpectedErrors } from './ui/resilience';
 import { setupPwa } from './ui/pwa';
+import { setupFx } from './ui/fx';
 import { toast } from './ui/dom';
 
 reportUnexpectedErrors(toast);
+setupFx();
 bindLanguagePicker(document.getElementById('lang-select') as HTMLSelectElement | null);
 setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const studio = new Studio($<HTMLVideoElement>('#cam'));

@@ -2,6 +2,7 @@
 import { bindLanguagePicker } from '../i18n';
 import '../styles.css';
 import './pixpako.css';
+import '../premium.css';
 import { SecretStore, SettingsStore } from '../app/settings';
 import { ChatHub, localMessage } from '../chat/ChatHub';
 import { TwitchChat } from '../chat/TwitchChat';
@@ -9,6 +10,7 @@ import { normalizeTwitchChannel } from '../chat/irc';
 import { $, toast } from '../ui/dom';
 import { guardGpu, reportUnexpectedErrors } from '../ui/resilience';
 import { setupPwa } from '../ui/pwa';
+import { setupFx } from '../ui/fx';
 import { bindTheme, resolveTheme } from '../ui/theme';
 import { GiftEngine, type GiftResult } from '../gifts/GiftEngine';
 import { SoundFx } from './audio/sfx';
@@ -40,6 +42,7 @@ sfx.enabled = prefs.value.sound;
 
 const stage = $<HTMLElement>('#pp-stage');
 reportUnexpectedErrors(toast);
+setupFx();
 bindLanguagePicker(document.getElementById('lang-select') as HTMLSelectElement | null);
 setupPwa(document.getElementById('btn-install') as HTMLButtonElement | null);
 const view = new GameView($<HTMLCanvasElement>('#pp-canvas'), $('#pp-labels'));
