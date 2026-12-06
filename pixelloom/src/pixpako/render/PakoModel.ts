@@ -105,11 +105,37 @@ export function loadPako(lite: boolean, onProgress?: (f: number) => void): Promi
     const loader = new GLTFLoader();
     loader.setMeshoptDecoder(MeshoptDecoder);
     const gltf = await loader.loadAsync(lite ? PAKO_URLS.lite : PAKO_URLS.full, (e) => e.total && onProgress?.(e.loaded / e.total));
+    tuneMaterials(gltf.scene);
     const height = new Box3().setFromObject(gltf.scene).getSize(new Vector3()).y;
     return { gltf, clips: prepareClips(gltf.animations), height: height || 1.7 };
   })();
   assetPromise.catch(() => (assetPromise = null));
   return assetPromise;
+}
+
+/**
+ * PIXPAKO's material is one baked scan texture set. Its metalness map reads as dark chrome once
+ * the sky environment is on, and its baked shading goes muddy in shadow. So: metalness scaled
+ * to 35%, reflections at 75%, and a faint self-light from the colour map (8%) so the face and
+ * suit keep their colours in shade. Every actor's clone inherits this.
+ */
+export function tuneMaterials(root: Object3D): void {
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      const std = mat as MeshStandardMaterial;
+      if (!std.isMeshStandardMaterial) continue;
+      std.metalness = Math.min(std.metalness, 0.35);
+      std.envMapIntensity = 0.75;
+      if (std.map && !std.emissiveMap) {
+        std.emissiveMap = std.map;
+        std.emissive.set('#ffffff');
+        std.emissiveIntensity = 0.08;
+      }
+      std.needsUpdate = true;
+    }
+  });
 }
 
 /** Keeps every clip in place: hip x/z translation (root motion) is pinned to its first value. */
