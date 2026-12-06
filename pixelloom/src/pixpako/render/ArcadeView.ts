@@ -14,6 +14,7 @@ import {
   type WebGLRenderer,
 } from 'three';
 import type { ActorModel, ArcadeEvent, ArcadeGame, BoxModel, RenderModel } from '../arcade/types';
+import { ContactShadows } from './contact';
 import { Effects } from './Effects';
 import { KrampusMesh } from './Krampus';
 import { SpriteFactory, type Sprite } from './MonsterSprites';
@@ -68,6 +69,7 @@ export class ArcadeView {
   private readonly lines = new Map<string, Mesh>();
   private readonly tags = new Map<string, Tag>();
   private boss: KrampusMesh | null = null;
+  private readonly contacts: ContactShadows;
   private cam = { x: 0, y: 2, z: 0, dist: Number.NaN };
   private shake = 0;
   private theme: 'light' | 'dark' = 'light';
@@ -83,6 +85,7 @@ export class ArcadeView {
     this.world = new World(this.scene);
     this.world.setRenderer(renderer);
     this.effects = new Effects(this.scene);
+    this.contacts = new ContactShadows(this.scene);
   }
 
   async load(lite: boolean): Promise<void> {
@@ -102,6 +105,7 @@ export class ArcadeView {
 
   setQuality(q: TierSettings): void {
     this.world.setQuality(q);
+    this.contacts.strength = q.shadows ? 0.32 : 0.55;
   }
 
   resize(w: number, h: number): void {
@@ -473,14 +477,53 @@ export class ArcadeView {
       this.camera.position.set(this.cam.x + sx, this.cam.y + 1.6 + sy, dist);
       this.camera.lookAt(this.cam.x, this.cam.y - 0.2, 0);
     }
+    const depth = model.arena.depth ?? 3;
+    if (c.style === 'top') {
+      this.world.setShadowView({ halfW: model.arena.width / 2 + 1, yMin: -0.5, yMax: 4, zMin: -depth / 2 - 1, zMax: depth / 2 + 1 });
+    } else {
+      const halfH = Math.tan((fov * Math.PI) / 360) * dist;
+      this.world.setShadowView({ halfW: halfH * this.camera.aspect + 1, yMin: this.cam.y - halfH - 1.5, yMax: this.cam.y + halfH + 1, zMin: -depth / 2 - 0.5, zMax: depth / 2 + 0.5 });
+    }
     this.world.update(dt, [], -1, this.cam.x, this.cam.y);
+    this.groundContacts(model);
     this.effects.update(dt);
     present(this.renderer, this.scene, this.camera);
   }
 
+  /** Soft blobs under actors, monsters and Krampus, on the floor or the box below each. */
+  private groundContacts(model: RenderModel): void {
+    const c = this.contacts;
+    const boxes = model.boxes ?? [];
+    const floor = model.arena.floorY ?? 0;
+    const below = (x: number, y: number, z: number): number => {
+      let best = floor;
+      for (const b of boxes) {
+        if (b.flat || (b.opacity ?? 1) < 0.5) continue;
+        const top = b.y + b.h / 2;
+        const d = b.d ?? 1;
+        if (top <= y + 0.05 && top > best && Math.abs(x - b.x) <= b.w / 2 && Math.abs(z - (b.z ?? 0)) <= d / 2) best = top;
+      }
+      return best;
+    };
+    c.begin();
+    for (const a of model.actors) {
+      const z = a.z ?? 0;
+      c.add(a.x, below(a.x, a.y, z), z, a.y, 0.42 * (a.scale ?? 1));
+    }
+    for (const sp of model.sprites ?? []) {
+      if (!sp.alive) continue;
+      const z = sp.z ?? 0.3;
+      c.add(sp.x, below(sp.x, sp.y, z), z, sp.y, 0.45 * (sp.scale ?? 1));
+    }
+    const boss = model.boss;
+    if (boss && boss.state !== 'dead') c.add(boss.x, below(boss.x, boss.y, 0), 0, boss.y, 1.1 * (boss.scale ?? 1));
+    c.end();
+  }
+
   dispose(): void {
+    this.contacts.dispose();
     this.reset();
-    this.world.clear();
+    this.world.dispose();
   }
 }
 

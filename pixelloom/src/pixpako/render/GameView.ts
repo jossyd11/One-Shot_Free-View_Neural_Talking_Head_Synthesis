@@ -18,6 +18,7 @@ import { RACER } from '../core/racer';
 import { hangHeight } from '../core/climb';
 import { gripPoints } from './grip';
 import type { LevelDef } from '../core/types';
+import { ContactShadows, groundBelow } from './contact';
 import { Effects } from './Effects';
 import { MonsterSprites } from './MonsterSprites';
 import { loadPako, PakoActor, SKIN_TINTS, type PakoAsset } from './PakoModel';
@@ -42,6 +43,7 @@ export class GameView {
   readonly world: World;
   readonly effects: Effects;
   private readonly monsters: MonsterSprites;
+  private readonly contacts: ContactShadows;
   private asset: PakoAsset | null = null;
   private hero: PakoActor | null = null;
   private heroLabel: HTMLElement | null = null;
@@ -75,6 +77,7 @@ export class GameView {
     this.world.setRenderer(this.renderer);
     this.effects = new Effects(this.scene);
     this.monsters = new MonsterSprites(this.scene);
+    this.contacts = new ContactShadows(this.scene);
   }
 
   /** Loads the PIXPAKO character (the lighter file on phones) and the monster sprites. */
@@ -104,6 +107,8 @@ export class GameView {
     const hadShadows = this.renderer.shadowMap.enabled;
     this.renderer.shadowMap.enabled = q.shadows;
     this.world.setQuality(q);
+    // Without a shadow map the blobs are the only grounding, so they are darker.
+    this.contacts.strength = q.shadows ? 0.32 : 0.55;
     if (typeof document !== 'undefined') postFor(this.renderer).setTier(tier);
     for (const v of this.racers.values()) v.actor.setShadow(q.racerShadows);
     // Shader programs depend on whether shadows are on.
@@ -324,10 +329,35 @@ export class GameView {
     this.camera.position.set(this.camX + sx, this.camY + 1.6 + sy, this.camDistance());
     this.camera.lookAt(this.camX, this.camY - 0.2, 0);
 
+    // The shadow map covers what is on screen (and a little more).
+    const halfH = Math.tan((this.camera.fov * Math.PI) / 360) * this.camDistance();
+    this.world.setShadowView({ halfW: halfH * this.camera.aspect + 1, yMin: this.camY - halfH - 1.5, yMax: this.camY + halfH + 1, zMin: -1.6, zMax: 1.6 });
     this.world.update(dt, game.moverBoxes, game.checkpoint, this.camX, this.camY);
+    this.groundContacts(game);
     this.effects.update(dt);
     present(this.renderer, this.scene, this.camera);
     this.placeLabels(game);
+  }
+
+  /** Soft blobs under PIXPAKO, the racers and the monsters, on whatever surface is below each. */
+  private groundContacts(game: Game): void {
+    const c = this.contacts;
+    c.begin();
+    const ground = [...game.level.solids, ...game.moverBoxes];
+    const h = game.hero;
+    if (game.heroActive && h.alive && this.hero?.root.visible) {
+      const b = h.body;
+      c.add(b.x, groundBelow(ground, b.x, b.y), 0, b.y, 0.42);
+    }
+    for (const r of game.racers.values()) {
+      const b = r.body;
+      c.add(b.x, groundBelow(ground, b.x, b.y), -0.55, b.y, 0.3);
+    }
+    for (const m of game.monsters) {
+      if (!m.alive) continue;
+      c.add(m.x, groundBelow(ground, m.x, m.y), 0.3, m.y, 0.45);
+    }
+    c.end();
   }
 
   private camDistance(): number {
@@ -358,6 +388,7 @@ export class GameView {
     this.heroLabel?.remove();
     this.world.dispose();
     this.monsters.clear();
+    this.contacts.dispose();
     if (typeof document !== 'undefined') postFor(this.renderer).dispose();
     this.renderer.dispose();
   }

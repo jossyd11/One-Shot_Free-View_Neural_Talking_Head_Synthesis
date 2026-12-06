@@ -21,6 +21,7 @@ import {
   SRGBColorSpace,
   type Material,
   type Scene,
+  Vector3,
   type WebGLRenderer,
 } from 'three';
 import { COMMAND_HELP } from '../core/commands';
@@ -83,11 +84,27 @@ export const PALETTES: Readonly<Record<'light' | 'dark', Palette>> = Object.free
 
 const DEPTH = 3;
 
+/** The part of the world the camera sees, which the sun's shadow map has to cover. */
+export interface ShadowView {
+  /** Half the visible width around the focus x. */
+  halfW: number;
+  yMin: number;
+  yMax: number;
+  zMin: number;
+  zMax: number;
+}
+
+const corner = new Vector3();
+
 /** Level geometry, backdrop, lights and snowfall. Rebuilt on level change, recoloured on theme change. */
 export class World {
   readonly group = new Group();
   readonly sun = new DirectionalLight('#ffffff', 2.2);
   private readonly hemi = new HemisphereLight('#ffffff', '#55606e', 1.1);
+  /** A cool light from behind the action that picks out silhouettes against the backdrop. */
+  readonly rim = new DirectionalLight('#cfe3ff', 1);
+  private shadowView: ShadowView | null = null;
+  private readonly shadowKey = { l: 0, r: 0, t: 0, b: 0, n: 0, f: 0 };
   private readonly mats = {
     rock: new MeshStandardMaterial({ roughness: 0.9 }),
     snow: new MeshStandardMaterial({ roughness: 0.6 }),
@@ -119,7 +136,8 @@ export class World {
   private envOn = true;
 
   constructor(private readonly scene: Scene) {
-    scene.add(this.group, this.hemi, this.sun, this.sun.target);
+    scene.add(this.group, this.hemi, this.sun, this.sun.target, this.rim);
+    this.rim.target = this.sun.target;
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const cam = this.sun.shadow.camera;
@@ -429,6 +447,8 @@ export class World {
     this.hemi.intensity = dark ? 0.75 : 1.2;
     this.sun.color.set(t.sun);
     this.sun.intensity = dark ? 1.5 : 2.4;
+    this.rim.color.set(t.hemiSky);
+    this.rim.intensity = dark ? 1.4 : 1;
     const dim = (hex: string, k: number): string => `#${new Color(hex).multiplyScalar(k).getHexString()}`;
     this.applyEnvironment(
       { top: night(t.sky[0], 0.6), mid: night(t.sky[1], 0.45), horizon, ground: night(t.hemiGround, 0.3), sun: dim(t.sun, dark ? 0.35 : 0.8) },
@@ -488,6 +508,8 @@ export class World {
     this.hemi.groundColor.set(dark ? '#141a26' : '#6b7684');
     this.sun.intensity = dark ? 1.3 : 2.3;
     this.sun.color.set(dark ? '#b8c8ff' : '#ffffff');
+    this.rim.color.set(dark ? '#7fa8ff' : '#cfe3ff');
+    this.rim.intensity = dark ? 1.4 : 1;
     this.applyEnvironment(
       dark
         ? { top: '#05070d', mid: p.sky, horizon: p.far, ground: '#141a26', sun: '#3a4052' }
@@ -518,6 +540,50 @@ export class World {
     }
     this.sun.position.set(focusX - 8, focusY + 18, 14);
     this.sun.target.position.set(focusX, focusY, 0);
+    this.rim.position.set(focusX + 6, focusY + 7, -14);
+    if (this.shadowView && this.sun.castShadow) this.fitShadow(focusX, this.shadowView);
+  }
+
+  /** What the camera sees (the views call this each frame); null keeps the fixed default box. */
+  setShadowView(v: ShadowView | null): void {
+    this.shadowView = v;
+  }
+
+  /**
+   * Fits the sun's orthographic shadow camera around what is on screen: the visible box's eight
+   * corners in light space, plus a metre of margin, snapped to half metres so the map doesn't
+   * shimmer as the size changes. Tighter than the old fixed 44 x 28 m box, so sharper shadows.
+   */
+  private fitShadow(focusX: number, v: ShadowView): void {
+    const cam = this.sun.shadow.camera;
+    cam.position.copy(this.sun.position);
+    cam.lookAt(this.sun.target.position);
+    cam.updateMatrixWorld(true);
+    const inv = cam.matrixWorldInverse;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (let i = 0; i < 8; i++) {
+      corner.set(i & 1 ? focusX + v.halfW : focusX - v.halfW, i & 2 ? v.yMax : v.yMin, i & 4 ? v.zMax : v.zMin).applyMatrix4(inv);
+      minX = Math.min(minX, corner.x);
+      maxX = Math.max(maxX, corner.x);
+      minY = Math.min(minY, corner.y);
+      maxY = Math.max(maxY, corner.y);
+      minZ = Math.min(minZ, corner.z);
+      maxZ = Math.max(maxZ, corner.z);
+    }
+    const snap = (x: number, up: boolean): number => (up ? Math.ceil(x * 2) : Math.floor(x * 2)) / 2;
+    const k = this.shadowKey;
+    const l = snap(minX - 1, false), r = snap(maxX + 1, true), b = snap(minY - 1, false), t = snap(maxY + 1, true);
+    // Camera space looks down -z: near is the closest corner, with room for casters above.
+    const n = Math.max(0.5, snap(-maxZ - 6, false)), f = snap(-minZ + 2, true);
+    if (k.l === l && k.r === r && k.t === t && k.b === b && k.n === n && k.f === f) return;
+    Object.assign(k, { l, r, t, b, n, f });
+    cam.left = l;
+    cam.right = r;
+    cam.top = t;
+    cam.bottom = b;
+    cam.near = n;
+    cam.far = f;
+    cam.updateProjectionMatrix();
   }
 
   /** Frees everything, including the environment map. */
