@@ -21,6 +21,7 @@ import type { LevelDef } from '../core/types';
 import { Effects } from './Effects';
 import { MonsterSprites } from './MonsterSprites';
 import { loadPako, PakoActor, SKIN_TINTS, type PakoAsset } from './PakoModel';
+import { postFor, present } from './post';
 import { TIERS, type Tier } from './quality';
 import { PALETTES, World } from './World';
 
@@ -103,6 +104,7 @@ export class GameView {
     const hadShadows = this.renderer.shadowMap.enabled;
     this.renderer.shadowMap.enabled = q.shadows;
     this.world.setQuality(q);
+    if (typeof document !== 'undefined') postFor(this.renderer).setTier(tier);
     for (const v of this.racers.values()) v.actor.setShadow(q.racerShadows);
     // Shader programs depend on whether shadows are on.
     if (hadShadows !== q.shadows) this.scene.traverse((o) => {
@@ -218,7 +220,7 @@ export class GameView {
   /** Syncs the scene to the game state and draws a frame. */
   frame(game: Game, events: readonly GameEvent[], dt: number, chatBoard: boolean): void {
     if (!this.level || !this.asset) {
-      this.renderer.render(this.scene, this.camera);
+      present(this.renderer, this.scene, this.camera);
       return;
     }
     this.react(events, game);
@@ -324,7 +326,7 @@ export class GameView {
 
     this.world.update(dt, game.moverBoxes, game.checkpoint, this.camX, this.camY);
     this.effects.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    present(this.renderer, this.scene, this.camera);
     this.placeLabels(game);
   }
 
@@ -356,6 +358,7 @@ export class GameView {
     this.heroLabel?.remove();
     this.world.dispose();
     this.monsters.clear();
+    if (typeof document !== 'undefined') postFor(this.renderer).dispose();
     this.renderer.dispose();
   }
 }

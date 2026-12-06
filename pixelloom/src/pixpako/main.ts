@@ -26,6 +26,7 @@ import type { MotionStatus } from './input/motion';
 import { adviceFor } from './input/setupCheck';
 import { formatTime, isBetterRun, PrefStore } from './prefs';
 import { GameView } from './render/GameView';
+import { postFor } from './render/post';
 import { AdaptiveQuality, initialTier, readDeviceHints, TIERS, useLiteCharacter, type Tier } from './render/quality';
 import { bindGifts } from './ui/gifts';
 import { ADVENTURE, ArcadeMode } from './ui/arcadeMode';
@@ -1137,6 +1138,7 @@ Promise.all([
     return game;
   },
   view,
+  post: postFor(view.renderer),
   motion,
   gestures,
   gifts: giftEngine,

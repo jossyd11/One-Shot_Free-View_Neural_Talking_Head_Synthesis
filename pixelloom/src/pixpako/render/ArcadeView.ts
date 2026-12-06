@@ -18,6 +18,7 @@ import { Effects } from './Effects';
 import { KrampusMesh } from './Krampus';
 import { SpriteFactory, type Sprite } from './MonsterSprites';
 import { loadPako, PakoActor, type PakoAsset } from './PakoModel';
+import { present } from './post';
 import type { TierSettings } from './quality';
 import { GAME_THEMES } from './gameThemes';
 import { PALETTES, World } from './World';
@@ -474,7 +475,7 @@ export class ArcadeView {
     }
     this.world.update(dt, [], -1, this.cam.x, this.cam.y);
     this.effects.update(dt);
-    this.renderer.render(this.scene, this.camera);
+    present(this.renderer, this.scene, this.camera);
   }
 
   dispose(): void {

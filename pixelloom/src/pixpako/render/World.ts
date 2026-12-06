@@ -480,7 +480,7 @@ export class World {
     m.lanternOff.color.set(p.near);
     m.lanternOn.color.set(p.lantern);
     m.lanternOn.emissive.set(p.lantern);
-    m.lanternOn.emissiveIntensity = 1.4;
+    m.lanternOn.emissiveIntensity = 4;
     m.far.color.set(p.far);
     m.near.color.set(p.near);
     const dark = p === PALETTES.dark;
