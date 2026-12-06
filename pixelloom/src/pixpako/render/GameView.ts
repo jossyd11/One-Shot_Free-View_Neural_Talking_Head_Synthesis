@@ -71,6 +71,7 @@ export class GameView {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.world = new World(this.scene);
+    this.world.setRenderer(this.renderer);
     this.effects = new Effects(this.scene);
     this.monsters = new MonsterSprites(this.scene);
   }
@@ -353,7 +354,7 @@ export class GameView {
     for (const name of [...this.racers.keys()]) this.removeRacer(name);
     this.hero?.dispose();
     this.heroLabel?.remove();
-    this.world.clear();
+    this.world.dispose();
     this.monsters.clear();
     this.renderer.dispose();
   }

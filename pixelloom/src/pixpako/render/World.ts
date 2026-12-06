@@ -21,6 +21,7 @@ import {
   SRGBColorSpace,
   type Material,
   type Scene,
+  type WebGLRenderer,
 } from 'three';
 import { COMMAND_HELP } from '../core/commands';
 import type { TierSettings } from './quality';
@@ -28,6 +29,7 @@ import type { Box, LevelDef } from '../core/types';
 import { tr } from '../../i18n';
 import type { GameTheme } from './gameThemes';
 import { RUNG } from './grip';
+import { SkyEnvironment, type SkyColours } from './environment';
 
 export interface Palette {
   sky: string;
@@ -111,6 +113,10 @@ export class World {
   private board: Mesh | null = null;
   private boardTexture: CanvasTexture | null = null;
   palette: Palette = PALETTES.light;
+  /** Image-based light from the sky colours (only with a renderer; headless tests skip it). */
+  private env: SkyEnvironment | null = null;
+  /** The quality tier allows the environment map (off on Low, where it costs too much). */
+  private envOn = true;
 
   constructor(private readonly scene: Scene) {
     scene.add(this.group, this.hemi, this.sun, this.sun.target);
@@ -125,6 +131,29 @@ export class World {
     cam.far = 80;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.02;
+  }
+
+  /** Turns on image-based lighting (the environment map needs a renderer to prefilter it). */
+  setRenderer(renderer: WebGLRenderer): void {
+    // Headless (tests, workers): no GL context to prefilter with.
+    if (typeof document === 'undefined') return;
+    this.env?.dispose();
+    this.env = new SkyEnvironment(renderer);
+    this.applyPalette();
+  }
+
+  /**
+   * The sky as the scene's environment: glossy and metal surfaces reflect it and everything gets
+   * a little sky fill. The hemisphere light drops by about as much, so overall brightness holds.
+   */
+  private applyEnvironment(c: SkyColours, dark: boolean): void {
+    if (!this.env || !this.envOn) {
+      this.scene.environment = null;
+      return;
+    }
+    this.scene.environment = this.env.texture(c);
+    this.scene.environmentIntensity = dark ? 0.45 : 0.6;
+    this.hemi.intensity *= 0.55;
   }
 
   build(level: LevelDef): void {
@@ -334,6 +363,10 @@ export class World {
       shadow.map = null as never;
     }
     this.sun.castShadow = q.shadows;
+    if (this.envOn !== q.environment) {
+      this.envOn = q.environment;
+      this.applyPalette();
+    }
     if (this.snow && this.snowVel) this.snow.geometry.setDrawRange(0, Math.round(this.snowVel.length * q.snow));
   }
 
@@ -396,6 +429,11 @@ export class World {
     this.hemi.intensity = dark ? 0.75 : 1.2;
     this.sun.color.set(t.sun);
     this.sun.intensity = dark ? 1.5 : 2.4;
+    const dim = (hex: string, k: number): string => `#${new Color(hex).multiplyScalar(k).getHexString()}`;
+    this.applyEnvironment(
+      { top: night(t.sky[0], 0.6), mid: night(t.sky[1], 0.45), horizon, ground: night(t.hemiGround, 0.3), sun: dim(t.sun, dark ? 0.35 : 0.8) },
+      dark,
+    );
     this.fall = t.fall;
     if (this.snow) {
       const mat = this.snow.material as PointsMaterial;
@@ -450,6 +488,12 @@ export class World {
     this.hemi.groundColor.set(dark ? '#141a26' : '#6b7684');
     this.sun.intensity = dark ? 1.3 : 2.3;
     this.sun.color.set(dark ? '#b8c8ff' : '#ffffff');
+    this.applyEnvironment(
+      dark
+        ? { top: '#05070d', mid: p.sky, horizon: p.far, ground: '#141a26', sun: '#3a4052' }
+        : { top: '#b9c9da', mid: p.sky, horizon: p.fog, ground: '#6b7684', sun: '#cccccc' },
+      dark,
+    );
     // White flakes read on the night sky; on the pale day sky they need a touch of blue-grey.
     if (this.snow) (this.snow.material as PointsMaterial).color.set(dark ? '#ffffff' : '#a9b8c8');
     this.drawBoard();
@@ -474,6 +518,14 @@ export class World {
     }
     this.sun.position.set(focusX - 8, focusY + 18, 14);
     this.sun.target.position.set(focusX, focusY, 0);
+  }
+
+  /** Frees everything, including the environment map. */
+  dispose(): void {
+    this.clear();
+    this.env?.dispose();
+    this.env = null;
+    this.scene.environment = null;
   }
 
   clear(): void {

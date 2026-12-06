@@ -80,6 +80,7 @@ export class ArcadeView {
     private readonly popLayer: HTMLElement,
   ) {
     this.world = new World(this.scene);
+    this.world.setRenderer(renderer);
     this.effects = new Effects(this.scene);
   }
 
