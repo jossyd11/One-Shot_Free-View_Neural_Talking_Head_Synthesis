@@ -1,8 +1,8 @@
 import {
-  ACESFilmicToneMapping,
   AdditiveBlending,
   Mesh,
   MeshBasicMaterial,
+  NeutralToneMapping,
   PCFSoftShadowMap,
   PerspectiveCamera,
   Scene,
@@ -70,7 +70,11 @@ export class GameView {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: false });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     this.renderer.outputColorSpace = SRGBColorSpace;
-    this.renderer.toneMapping = ACESFilmicToneMapping;
+    // Khronos PBR Neutral (picked over ACES and AgX from side-by-side shots of every theme):
+    // close to identity below ~0.76, so each theme's designed sky, fog and mountain colours come
+    // through the post chain as drawn, and PIXPAKO's reds stay red. ACES lifted and shifted the
+    // skies once they went through the output pass; AgX greyed everything.
+    this.renderer.toneMapping = NeutralToneMapping;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     this.world = new World(this.scene);

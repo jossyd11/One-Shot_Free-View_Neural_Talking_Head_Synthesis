@@ -448,7 +448,7 @@ export class World {
     this.sun.color.set(t.sun);
     this.sun.intensity = dark ? 1.5 : 2.4;
     this.rim.color.set(t.hemiSky);
-    this.rim.intensity = dark ? 1.4 : 1;
+    this.rim.intensity = dark ? 0.9 : 1;
     const dim = (hex: string, k: number): string => `#${new Color(hex).multiplyScalar(k).getHexString()}`;
     this.applyEnvironment(
       { top: night(t.sky[0], 0.6), mid: night(t.sky[1], 0.45), horizon, ground: night(t.hemiGround, 0.3), sun: dim(t.sun, dark ? 0.35 : 0.8) },
@@ -507,9 +507,9 @@ export class World {
     this.hemi.intensity = dark ? 0.7 : 1.15;
     this.hemi.groundColor.set(dark ? '#141a26' : '#6b7684');
     this.sun.intensity = dark ? 1.3 : 2.3;
-    this.sun.color.set(dark ? '#b8c8ff' : '#ffffff');
-    this.rim.color.set(dark ? '#7fa8ff' : '#cfe3ff');
-    this.rim.intensity = dark ? 1.4 : 1;
+    this.sun.color.set(dark ? '#c4ceef' : '#ffffff');
+    this.rim.color.set(dark ? '#a9bfff' : '#cfe3ff');
+    this.rim.intensity = dark ? 0.9 : 1;
     this.applyEnvironment(
       dark
         ? { top: '#05070d', mid: p.sky, horizon: p.far, ground: '#141a26', sun: '#3a4052' }
