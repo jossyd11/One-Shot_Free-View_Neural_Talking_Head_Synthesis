@@ -32,6 +32,7 @@ import type { GameTheme } from './gameThemes';
 import { RUNG } from './grip';
 import { RoundedBoxCache } from './rounded';
 import { applySurface } from './surfaces';
+import { RidgeMaterial, ridgeLayer, SNOW_LINE, type Ridge } from './backdrop';
 import { SkyEnvironment, type SkyColours } from './environment';
 
 export interface Palette {
@@ -118,10 +119,15 @@ export class World {
     pole: new MeshStandardMaterial({ roughness: 0.6 }),
     lanternOff: new MeshStandardMaterial({ roughness: 0.4 }),
     lanternOn: new MeshStandardMaterial({ roughness: 0.4 }),
-    far: new MeshBasicMaterial(),
-    near: new MeshBasicMaterial(),
+    /** Mountain layers, farthest first (see backdrop.ts). */
+    farthest: new RidgeMaterial(SNOW_LINE.peaks, 0.75),
+    far: new RidgeMaterial(SNOW_LINE.peaks, 0.6),
+    near: new RidgeMaterial(SNOW_LINE.peaks, 0.45),
   };
   private readonly movers: Group[] = [];
+  /** The silhouette the backdrop was built with, and for which level (rebuilt when a theme changes it). */
+  private builtRidge: Ridge = 'peaks';
+  private backdropLevel: LevelDef | null = null;
   private lanterns: Mesh[] = [];
   private snow: Points | null = null;
   private snowVel: Float32Array | null = null;
@@ -303,24 +309,53 @@ export class World {
     return grp;
   }
 
-  /** Two layers of mountains far behind: free parallax with the perspective camera. */
+  /**
+   * Three layers of mountains far behind (free parallax with the perspective camera), each one
+   * merged into a single mesh: hazy at the foot, snow on the tips, in the theme's silhouette.
+   */
   private backdrop(level: LevelDef): void {
     const xs = level.solids.flatMap((s) => [s.x, s.x + s.w]);
-    const min = Math.min(...xs) - 40;
-    const max = Math.max(...xs) + 40;
-    const layer = (z: number, mat: Material, heightMin: number, heightMax: number, step: number, seed: number): void => {
-      let r = seed;
-      const rnd = (): number => ((r = (r * 9301 + 49297) % 233280) / 233280);
-      for (let x = min; x < max; x += step * (0.6 + rnd() * 0.8)) {
-        const h = heightMin + rnd() * (heightMax - heightMin);
-        const m = new Mesh(new ConeGeometry(h * 0.9, h, 4 + ((rnd() * 3) | 0)), mat);
-        m.position.set(x, h / 2 - 6, z);
-        m.rotation.y = rnd() * Math.PI;
-        this.group.add(m);
-      }
+    const min = Math.min(...xs) - 50;
+    const max = Math.max(...xs) + 50;
+    const ridge: Ridge = this.game?.ridge ?? 'peaks';
+    this.builtRidge = ridge;
+    const layer = (z: number, mat: RidgeMaterial, hMin: number, hMax: number, step: number, seed: number, shape = ridge): void => {
+      // Feet well below the arena, so no sky shows between narrow silhouettes.
+      const m = new Mesh(ridgeLayer(shape, min, max, z, -10, hMin + 4, hMax + 4, step, seed), mat);
+      m.frustumCulled = false;
+      this.group.add(m);
     };
+    this.mats.far.snowLine = this.mats.near.snowLine = SNOW_LINE[ridge];
+    this.mats.farthest.snowLine = SNOW_LINE.peaks;
+    // The farthest range is always broad peaks: a continuous backstop behind any silhouette.
+    layer(-88, this.mats.farthest, 26, 44, 22, 3, 'peaks');
     layer(-60, this.mats.far, 18, 34, 16, 7);
     layer(-34, this.mats.near, 9, 18, 9, 13);
+    this.backdropLevel = level;
+  }
+
+  /** Swaps the mountain meshes for another silhouette (the rest of the level stays). */
+  private rebuildBackdrop(): void {
+    const ridgeMats = new Set<Material>([this.mats.farthest, this.mats.far, this.mats.near]);
+    for (const o of [...this.group.children]) {
+      const m = o as Mesh;
+      if (m.isMesh && ridgeMats.has(m.material as Material)) {
+        m.geometry.dispose();
+        m.removeFromParent();
+      }
+    }
+    this.backdrop(this.backdropLevel!);
+  }
+
+  /** Haze, snow and the farthest layer's colour follow the near layers and the horizon. */
+  private tintBackdrop(snow: string): void {
+    const m = this.mats;
+    const fog = (this.scene.fog as Fog | null)?.color ?? new Color(this.palette.fog);
+    for (const r of [m.farthest, m.far, m.near]) {
+      r.haze.copy(fog);
+      r.snow.set(snow);
+    }
+    m.farthest.color.copy(m.far.color).lerp(fog, 0.35);
   }
 
   private snowfall(): void {
@@ -407,6 +442,7 @@ export class World {
   /** Switches to an arcade game's look, or back to the winter palette with null. */
   setGameTheme(theme: GameTheme | null): void {
     this.game = theme;
+    if ((theme?.ridge ?? 'peaks') !== this.builtRidge && this.backdropLevel) this.rebuildBackdrop();
     this.applyPalette();
   }
 
@@ -446,6 +482,7 @@ export class World {
     this.scene.fog = new Fog(horizon, 28, 90);
     m.far.color.set(night(t.far, 0.35));
     m.near.color.set(night(t.near, 0.4));
+    this.tintBackdrop(night(t.cap, 0.3));
     m.rock.color.set(night(t.floor, 0.25));
     m.snow.color.set(night(t.cap, 0.15));
     m.pole.color.set(night(t.floor, 0.25));
@@ -520,6 +557,7 @@ export class World {
     m.lanternOn.emissiveIntensity = 4;
     m.far.color.set(p.far);
     m.near.color.set(p.near);
+    this.tintBackdrop(p === PALETTES.dark ? '#9aa6c2' : '#ffffff');
     const dark = p === PALETTES.dark;
     this.hemi.intensity = dark ? 0.7 : 1.15;
     this.hemi.groundColor.set(dark ? '#141a26' : '#6b7684');
