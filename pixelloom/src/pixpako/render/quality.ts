@@ -16,12 +16,14 @@ export interface TierSettings {
   fullRateRacers: number;
   /** Image-based light from the sky (an extra cube-map lookup per pixel on every lit surface). */
   environment: boolean;
+  /** Generated normal and roughness maps on rock, snow, ice and wood. */
+  surfaceMaps: boolean;
 }
 
 export const TIERS: Readonly<Record<Tier, TierSettings>> = Object.freeze({
-  0: { label: tr('Low'), pixelRatio: 1, shadows: false, shadowMapSize: 512, snow: 0.3, racerShadows: false, fullRateRacers: 4, environment: false },
-  1: { label: tr('Medium'), pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, snow: 0.6, racerShadows: false, fullRateRacers: 8, environment: true },
-  2: { label: tr('High'), pixelRatio: 2, shadows: true, shadowMapSize: 2048, snow: 1, racerShadows: true, fullRateRacers: 30, environment: true },
+  0: { label: tr('Low'), pixelRatio: 1, shadows: false, shadowMapSize: 512, snow: 0.3, racerShadows: false, fullRateRacers: 4, environment: false, surfaceMaps: false },
+  1: { label: tr('Medium'), pixelRatio: 1.5, shadows: true, shadowMapSize: 1024, snow: 0.6, racerShadows: false, fullRateRacers: 8, environment: true, surfaceMaps: true },
+  2: { label: tr('High'), pixelRatio: 2, shadows: true, shadowMapSize: 2048, snow: 1, racerShadows: true, fullRateRacers: 30, environment: true, surfaceMaps: true },
 });
 
 export interface DeviceHints {

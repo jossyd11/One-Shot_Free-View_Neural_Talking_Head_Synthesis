@@ -31,6 +31,7 @@ import { tr } from '../../i18n';
 import type { GameTheme } from './gameThemes';
 import { RUNG } from './grip';
 import { RoundedBoxCache } from './rounded';
+import { applySurface } from './surfaces';
 import { SkyEnvironment, type SkyColours } from './environment';
 
 export interface Palette {
@@ -137,6 +138,8 @@ export class World {
   private readonly rounded = new RoundedBoxCache();
   /** The quality tier allows the environment map (off on Low, where it costs too much). */
   private envOn = true;
+  /** The quality tier allows generated surface detail maps (off on Low). */
+  private surfacesOn = true;
 
   constructor(private readonly scene: Scene) {
     scene.add(this.group, this.hemi, this.sun, this.sun.target, this.rim);
@@ -384,8 +387,9 @@ export class World {
       shadow.map = null as never;
     }
     this.sun.castShadow = q.shadows;
-    if (this.envOn !== q.environment) {
+    if (this.envOn !== q.environment || this.surfacesOn !== q.surfaceMaps) {
       this.envOn = q.environment;
+      this.surfacesOn = q.surfaceMaps;
       this.applyPalette();
     }
     if (this.snow && this.snowVel) this.snow.geometry.setDrawRange(0, Math.round(this.snowVel.length * q.snow));
@@ -450,6 +454,7 @@ export class World {
     this.hemi.intensity = dark ? 0.75 : 1.2;
     this.sun.color.set(t.sun);
     this.sun.intensity = dark ? 1.5 : 2.4;
+    this.applySurfaces(t.surface ?? null);
     this.rim.color.set(t.hemiSky);
     this.rim.intensity = dark ? 0.9 : 1;
     const dim = (hex: string, k: number): string => `#${new Color(hex).multiplyScalar(k).getHexString()}`;
@@ -471,6 +476,15 @@ export class World {
       }
       col.needsUpdate = true;
     }
+  }
+
+  /** Bumps and roughness detail: the floor's kind on the rock material, snow caps, ice. */
+  private applySurfaces(floor: 'rock' | 'snow' | 'ice' | 'wood' | null): void {
+    const on = this.surfacesOn;
+    applySurface(this.mats.rock, on ? floor : null, 0.9);
+    // Themes without a floor kind (PAKOENGINE sets) keep plain materials throughout.
+    applySurface(this.mats.snow, on && floor ? 'snow' : null, 0.6);
+    applySurface(this.mats.ice, on && floor ? 'ice' : null, 0.15);
   }
 
   private applyPalette(): void {
@@ -511,6 +525,7 @@ export class World {
     this.hemi.groundColor.set(dark ? '#141a26' : '#6b7684');
     this.sun.intensity = dark ? 1.3 : 2.3;
     this.sun.color.set(dark ? '#c4ceef' : '#ffffff');
+    this.applySurfaces('rock');
     this.rim.color.set(dark ? '#a9bfff' : '#cfe3ff');
     this.rim.intensity = dark ? 0.9 : 1;
     this.applyEnvironment(

@@ -1,3 +1,5 @@
+import type { SurfaceKind } from './surfaces';
+
 /**
  * A world look for each arcade game: sky gradient, mountains, floor, lighting and particles.
  * The page around the game stays black and white; the games themselves are vibrant, and each
@@ -25,6 +27,8 @@ export interface GameTheme {
   size: number;
   /** The game's accent colour (menu card glow, pop-ups). */
   accent: string;
+  /** Detail maps on the arena floor (bumps and roughness; see surfaces.ts). None when unset. */
+  surface?: SurfaceKind;
 }
 
 const SNOW = ['#ffffff'];
@@ -44,6 +48,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: -0.55,
     size: 0.08,
     accent: '#ff6b3d',
+    surface: 'rock',
   },
   // Snowball Showdown: a crisp, bright winter noon.
   showdown: {
@@ -59,6 +64,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 1,
     size: 0.1,
     accent: '#4dabf7',
+    surface: 'snow',
   },
   // Pako Blaster: synthwave night with neon stars.
   blaster: {
@@ -74,6 +80,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.35,
     size: 0.07,
     accent: '#ff4fa3',
+    surface: 'ice',
   },
   // Fort Frost: a teal winter dusk.
   fort: {
@@ -89,6 +96,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.9,
     size: 0.09,
     accent: '#3bc9db',
+    surface: 'snow',
   },
   // Tug-of-War: a stadium split between Team Snow blue and Team Fire red.
   tug: {
@@ -104,6 +112,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.6,
     size: 0.08,
     accent: '#ff6b6b',
+    surface: 'wood',
   },
   // Present Tower: golden-hour candy sky with confetti.
   tower: {
@@ -119,6 +128,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.55,
     size: 0.11,
     accent: '#f59f00',
+    surface: 'wood',
   },
   // Dance-Off: a disco club under purple and pink lights.
   danceoff: {
@@ -134,6 +144,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.4,
     size: 0.12,
     accent: '#f06595',
+    surface: 'ice',
   },
   // Sled Derby: an aurora over a frozen mountain pass.
   derby: {
@@ -149,6 +160,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 1.2,
     size: 0.09,
     accent: '#20c997',
+    surface: 'ice',
   },
   // Pako Quiz: a game-show stage in violet and blue.
   quiz: {
@@ -164,6 +176,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.25,
     size: 0.07,
     accent: '#7048e8',
+    surface: 'wood',
   },
   // Ice Breaker: a sunlit glacier cave in aqua.
   breaker: {
@@ -179,6 +192,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.5,
     size: 0.07,
     accent: '#15aabf',
+    surface: 'ice',
   },
   // Present Push: a spring meadow with drifting petals.
   sokoban: {
@@ -194,6 +208,7 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.35,
     size: 0.08,
     accent: '#82c91e',
+    surface: 'snow',
   },
   // Pako's Workshop: a warm, cozy workshop evening.
   workshop: {
@@ -209,5 +224,6 @@ export const GAME_THEMES: Readonly<Record<string, GameTheme>> = Object.freeze({
     fall: 0.7,
     size: 0.08,
     accent: '#40c057',
+    surface: 'wood',
   },
 });
