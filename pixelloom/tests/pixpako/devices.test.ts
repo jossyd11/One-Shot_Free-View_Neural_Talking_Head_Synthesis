@@ -279,4 +279,65 @@ describe('graphics quality', () => {
     for (let i = 0; i < 50; i++) expect(q.sample(500)).toBeNull();
     expect(q.tier).toBe(2);
   });
+
+  // Feeds `ms` frames for `seconds`; returns tier changes.
+  const feed = (q: AdaptiveQuality, ms: number, seconds: number): number[] => {
+    const changes: number[] = [];
+    for (let t = 0; t < seconds; t += ms / 1000) {
+      const c = q.sample(ms);
+      if (c !== null) changes.push(c);
+    }
+    return changes;
+  };
+
+  it('recovers on a 60 Hz screen once the game holds 60 fps again', () => {
+    const q = new AdaptiveQuality(2);
+    feed(q, 16.7, 5);
+    expect(q.refreshMs).toBeCloseTo(16.67, 1);
+    expect(feed(q, 30, 4)).toEqual([1]); // a slowdown
+    expect(feed(q, 16.7, 20)).toEqual([2]); // back to full speed: back up
+    expect(q.tier).toBe(2);
+  });
+
+  it('recovers on a 120 Hz screen, and treats 60 fps there as healthy, not as headroom', () => {
+    const q = new AdaptiveQuality(2);
+    feed(q, 8.33, 5);
+    expect(q.refreshMs).toBeCloseTo(8.33, 1);
+    expect(feed(q, 30, 4)).toEqual([1]);
+    expect(feed(q, 16.7, 20)).toEqual([]); // 60 fps: no step down, but not "fast" either
+    expect(feed(q, 8.33, 20)).toEqual([2]);
+  });
+
+  it('never mistakes a device stuck at 30 fps for a 30 Hz screen', () => {
+    const q = new AdaptiveQuality(1, 2);
+    expect(feed(q, 33.4, 60)).toEqual([0]);
+    expect(q.refreshMs).toBeCloseTo(16.67, 1);
+    expect(feed(q, 33.4, 60)).toEqual([]);
+  });
+
+  it('ignores a stall in the middle of steady play', () => {
+    const q = new AdaptiveQuality(2);
+    feed(q, 16.7, 3);
+    // An uncapped 900 ms hitch (tab switch) followed by normal frames changes nothing.
+    expect(q.sample(900)).toBeNull();
+    expect(feed(q, 16.7, 10)).toEqual([]);
+    expect(q.tier).toBe(2);
+  });
+
+  it('backs off when stepping up keeps failing', () => {
+    const q = new AdaptiveQuality(1, 2);
+    const upAt = (): number => {
+      let t = 0;
+      for (; t < 400; t += 0.0167) if (q.sample(16.7) !== null) return t;
+      return Infinity;
+    };
+    const first = upAt();
+    expect(first).toBeLessThan(15);
+    // The higher tier was too much (slow for longer than the 4 s cooldown after a change).
+    expect(feed(q, 30, 8)).toEqual([1]);
+    const second = upAt();
+    expect(second).toBeGreaterThan(first * 1.8); // waited about twice as long
+    expect(feed(q, 30, 8)).toEqual([1]);
+    expect(upAt()).toBeGreaterThan(second * 1.8);
+  });
 });

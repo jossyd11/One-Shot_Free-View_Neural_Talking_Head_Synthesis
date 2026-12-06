@@ -1002,7 +1002,9 @@ let acc = 0;
 let last = performance.now();
 
 function frame(now: number): void {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  // The real interval (for quality, which ignores stalls itself), and a capped step for the game.
+  const frameMs = now - last;
+  const dt = Math.min(0.1, frameMs / 1000);
   last = now;
   motion.frame(now);
   gestures.update(now);
@@ -1026,7 +1028,7 @@ function frame(now: number): void {
   for (const a of padActions) onPadAction(a);
   showGesture();
   if (prefs.value.graphics === 'auto') {
-    const t = adaptive.sample(dt * 1000);
+    const t = adaptive.sample(frameMs);
     if (t !== null) applyQuality(t);
   }
 
