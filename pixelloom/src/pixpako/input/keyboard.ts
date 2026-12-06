@@ -1,6 +1,6 @@
 import type { Controls } from '../core/controls';
 
-type Button = 'left' | 'right' | 'run' | 'jump' | 'crouch' | 'kick' | 'block' | 'dance';
+type Button = 'left' | 'right' | 'run' | 'jump' | 'up' | 'crouch' | 'kick' | 'block' | 'dance';
 
 /** Key bindings by KeyboardEvent.code, so they work on any layout (AZERTY gets the same keys). */
 export const KEY_BINDINGS: Readonly<Record<string, Button>> = Object.freeze({
@@ -11,8 +11,9 @@ export const KEY_BINDINGS: Readonly<Record<string, Button>> = Object.freeze({
   ShiftLeft: 'run',
   ShiftRight: 'run',
   Space: 'jump',
-  ArrowUp: 'jump',
-  KeyW: 'jump',
+  // Up climbs on a climbable; everywhere else it jumps (sample() sets both up and jump).
+  ArrowUp: 'up',
+  KeyW: 'up',
   ArrowDown: 'crouch',
   KeyS: 'crouch',
   KeyJ: 'kick',
@@ -79,7 +80,11 @@ export class KeyboardInput {
     const move = l && r ? this.lastDir : r ? 1 : l ? -1 : 0;
     if (move !== 0) out.move = move;
     out.run ||= this.on('run');
-    out.jump ||= this.on('jump');
+    const jumpKey = this.on('jump');
+    const up = this.on('up');
+    out.jump ||= jumpKey || up;
+    out.up ||= up;
+    out.jumpKey ||= jumpKey;
     out.crouch ||= this.on('crouch');
     out.kick ||= this.on('kick');
     out.block ||= this.on('block');

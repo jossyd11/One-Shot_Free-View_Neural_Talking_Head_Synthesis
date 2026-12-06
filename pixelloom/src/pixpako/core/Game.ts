@@ -91,6 +91,9 @@ export class Game {
     this.moverBoxes = level.movers.map((m) => moverBox(m, 0));
     this.moverDelta = level.movers.map(() => ({ x: 0, y: 0 }));
     this.solids = [...level.solids.map((s) => ({ ...s })), ...this.moverBoxes];
+    // Climbing: the level's climbable surfaces, and the static solids a climb can pull up onto.
+    this.hero.climbables = level.climbables ?? [];
+    this.hero.ledges = this.solids.slice(0, this.staticCount);
     const lowest = Math.min(0, ...level.solids.map((s) => s.y), ...level.spikes.map((s) => s.y));
     this.killY = lowest - 4;
   }
@@ -177,6 +180,7 @@ export class Game {
     const prevBottom = b.y;
     if (!hero.mantling) moveBody(b, dt, this.solids, HERO.cornerNudge);
     this.inherit(b, rode, dt, hero);
+    hero.afterClimbMove();
     hero.ledgeAssist(this.solids, this.staticCount);
     hero.afterMove(he);
     for (const e of he) {

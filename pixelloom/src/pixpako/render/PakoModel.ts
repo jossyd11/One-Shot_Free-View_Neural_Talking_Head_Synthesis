@@ -52,6 +52,10 @@ const CLIP_RULES: Record<HeroAnim, { names: string[]; pattern: RegExp }> = {
   win: { names: ['Superlove_Pop_Dance', 'ymca_dance'], pattern: /dance|cheer|victory/i },
   // Pulling up onto a ledge: the knees-up gather at the start of the jump clip.
   climb: { names: ['Back_Jump_inplace'], pattern: /climb|jump/i },
+  // Placeholder poses until real climbing and hanging clips are retargeted onto the rig: the held
+  // "arms forward" frames of Block5. Clips named *climb* / *hang* in a re-exported GLB win.
+  climbwall: { names: ['Climbing', 'Climbing_Up_Wall'], pattern: /climb(ing)?_?(up|wall)?$|ladder/i },
+  hang: { names: ['Hanging_Idle', 'Hanging'], pattern: /hang/i },
 };
 
 /**
@@ -145,6 +149,22 @@ export function cut(clip: AnimationClip, from = 0, to = clip.duration): Animatio
   return new AnimationClip(`${clip.name}@${from}`, end - from, tracks);
 }
 
+/**
+ * Stand-in poses for states the file has no clip for (instead of walking in mid-air): the clip and
+ * the held part of it. Replaced automatically once a GLB brings real climb / hang clips.
+ */
+const PLACEHOLDER: Partial<Record<HeroAnim, { clip: string; cut: ClipCut }>> = {
+  climbwall: { clip: 'Block5', cut: { from: 0.3, to: 0.7, speed: 0.8, hold: true } },
+  hang: { clip: 'Block5', cut: { from: 0.55, to: 0.7, speed: 0.6, hold: true } },
+};
+
+/** Playback settings for a prepared clip (`state:ClipName`), placeholders included. */
+function cutOf(state: HeroAnim, preparedName: string): ClipCut | undefined {
+  const stand = PLACEHOLDER[state];
+  if (stand && preparedName === `${state}:${stand.clip}`) return stand.cut;
+  return CUTS[state];
+}
+
 export function prepareClips(all: readonly AnimationClip[]): Map<HeroAnim, AnimationClip[]> {
   const out = new Map<HeroAnim, AnimationClip[]>();
   const byName = new Map(all.map((c) => [c.name, c]));
@@ -152,8 +172,13 @@ export function prepareClips(all: readonly AnimationClip[]): Map<HeroAnim, Anima
   for (const [state, rule] of Object.entries(CLIP_RULES) as [HeroAnim, (typeof CLIP_RULES)[HeroAnim]][]) {
     let found = rule.names.map((n) => byName.get(n)).filter((c): c is AnimationClip => !!c);
     if (!found.length) found = all.filter((c) => rule.pattern.test(c.name)).slice(0, 2);
+    let c = CUTS[state];
+    const stand = PLACEHOLDER[state];
+    if (!found.length && stand && byName.get(stand.clip)) {
+      found = [byName.get(stand.clip)!];
+      c = stand.cut;
+    }
     if (!found.length && walk) found = [walk];
-    const c = CUTS[state];
     if (c?.first) found = found.slice(0, 1);
     out.set(
       state,
@@ -272,16 +297,16 @@ export class PakoActor {
     const list = this.asset.clips.get(state);
     if (!list?.length) return null;
     const clip = list[this.variant % list.length]!;
+    const c = cutOf(state, clip.name);
     let a = this.actions.get(clip.name);
     if (!a) {
       a = this.mixer.clipAction(clip);
-      const c = CUTS[state];
       const once = c?.hold || (c && c.loop === false) || state === 'kick';
       a.setLoop(once ? LoopOnce : c?.pingPong ? LoopPingPong : LoopRepeat, once ? 1 : Infinity);
       a.clampWhenFinished = !!c?.hold;
       this.actions.set(clip.name, a);
     }
-    a.timeScale = CUTS[state]?.speed ?? 1;
+    a.timeScale = c?.speed ?? 1;
     return a;
   }
 
@@ -303,6 +328,8 @@ export class PakoActor {
 
   /** Faces left or right, turned a little towards the camera so the face stays visible. */
   face(dir: number, dt: number): void {
+    // Back to side-view behaviour (body lean) after a faceAngle() turn, e.g. climbing.
+    this.topDown = false;
     const target = dir >= 0 ? Math.PI / 2 - 0.4 : -(Math.PI / 2 - 0.4);
     this.yaw += (target - this.yaw) * Math.min(1, dt * 12);
     this.model.rotation.y = this.yaw;

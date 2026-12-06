@@ -230,7 +230,9 @@ export class GameView {
       const anim = h.anim();
       const speed = Math.abs(b.vx);
       hero.play(anim, anim === 'run' ? speed / 5.2 : anim === 'walk' ? speed / 1.9 : 1);
-      hero.face(h.facing, dt);
+      // Climbing or hanging: turned towards the surface (back to the camera).
+      if (anim === 'climbwall' || anim === 'hang') hero.faceAngle(Math.PI, dt);
+      else hero.face(h.facing, dt);
       // Losing a life: spin and shrink into the snow puff, then pop back at the checkpoint.
       if (!h.alive) {
         this.deathSpin = Math.min(1, this.deathSpin + dt * 3);

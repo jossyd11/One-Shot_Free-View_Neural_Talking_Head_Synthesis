@@ -6,6 +6,7 @@ import type { ArcadeEvent, ArcadeGame, ArcadeInput } from '../arcade/types';
 import type { Sfx } from '../audio/sfx';
 import { ArcadeView } from '../render/ArcadeView';
 import { ArcadeHud } from './arcadeHud';
+import { noControls } from '../core/controls';
 import { tr } from '../../i18n';
 import { GAME_THEMES } from '../render/gameThemes';
 
@@ -232,4 +233,4 @@ export class ArcadeMode {
   }
 }
 
-const NO_INPUT = Object.freeze({ move: 0, run: false, jump: false, crouch: false, kick: false, block: false, dance: false });
+const NO_INPUT = Object.freeze(noControls());

@@ -6,8 +6,18 @@ export interface Controls {
   /** -1 (left) .. 1 (right). */
   move: number;
   run: boolean;
-  /** Held: a press starts a jump, letting go early makes it shorter. */
+  /** Held: a press starts a jump, letting go early makes it shorter. Keyboard ↑ / W set it too. */
   jump: boolean;
+  /**
+   * Held: the up direction (keyboard ↑ / W). On a climbable it climbs instead of jumping; anywhere
+   * else ↑ / W still jump, because they also set `jump`.
+   */
+  up: boolean;
+  /**
+   * Held: a jump that is not just "up" (Space, or any input that jumps without an up direction).
+   * On a climbable only this jumps off. Filled in by mergeControls for inputs that don't set it.
+   */
+  jumpKey: boolean;
   /** Held while standing: charges a power jump (released by jumping). */
   crouch: boolean;
   /** Pulse: one kick per rising edge. */
@@ -22,6 +32,8 @@ export const noControls = (): Controls => ({
   move: 0,
   run: false,
   jump: false,
+  up: false,
+  jumpKey: false,
   crouch: false,
   kick: false,
   block: false,
@@ -33,6 +45,9 @@ export function mergeControls(into: Controls, from: Readonly<Controls>): Control
   if (Math.abs(from.move) > Math.abs(into.move)) into.move = from.move;
   into.run ||= from.run;
   into.jump ||= from.jump;
+  into.up ||= from.up;
+  // A jump from an input with no up direction (touch, camera, gamepad A) is a real jump press.
+  into.jumpKey ||= from.jumpKey || (from.jump && !from.up);
   into.crouch ||= from.crouch;
   into.kick ||= from.kick;
   into.block ||= from.block;

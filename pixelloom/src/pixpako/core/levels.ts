@@ -28,6 +28,9 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
     movers: [],
     checkpoints: [{ x: 30, y: 0 }],
     monsters: [{ kind: 'goblin', x: 39, y: 0, range: 8 }],
+    // Tutorial ladder: an ice ladder up the left face of the 2 m step. Optional (the step can
+    // still be jumped), and safe (a fall lands on the floor).
+    climbables: [{ x: 15.2, y: 0, w: 0.8, h: 2 }],
     par: 25,
   },
   {

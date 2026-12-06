@@ -145,6 +145,7 @@ export class World {
       g.add(holder);
     }
     for (const s of level.spikes) g.add(this.icicles(s));
+    for (const c of level.climbables ?? []) g.add(this.ladder(c));
     g.add(this.goal(level.goal));
     this.lanterns = level.checkpoints.map((p) => {
       const post = new Group();
@@ -174,6 +175,26 @@ export class World {
     this.backdrop({ solids: [floor] } as LevelDef);
     this.snowfall();
     this.applyPalette();
+  }
+
+  /** An ice ladder over a climbable box: two rails and a rung every 35 cm, just behind PIXPAKO. */
+  private ladder(c: Box): Group {
+    const grp = new Group();
+    const z = -0.35;
+    for (const x of [c.x + 0.06, c.x + c.w - 0.06]) {
+      const rail = new Mesh(new BoxGeometry(0.08, c.h, 0.08), this.mats.ice);
+      rail.position.set(x, c.y + c.h / 2, z);
+      rail.castShadow = true;
+      grp.add(rail);
+    }
+    const rung = new BoxGeometry(c.w - 0.12, 0.06, 0.06);
+    for (let y = c.y + 0.3; y < c.y + c.h - 0.05; y += 0.35) {
+      const r = new Mesh(rung, this.mats.ice);
+      r.position.set(c.x + c.w / 2, y, z);
+      r.castShadow = true;
+      grp.add(r);
+    }
+    return grp;
   }
 
   /** A rock (or ice) block with a snow cap, as [body, cap]. */

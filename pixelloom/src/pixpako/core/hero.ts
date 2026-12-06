@@ -1,4 +1,4 @@
-import type { Controls } from './controls';
+import { noControls, type Controls } from './controls';
 import { makeBody, type Body } from './physics';
 import { overlaps, type Box } from './types';
 
@@ -49,9 +49,24 @@ export const HERO = Object.freeze({
   stompBounce: 9,
   respawnDelay: 1.2,
   invulnerable: 1.4,
+  /** Hand-over-hand climbing speed, up and down (m/s). */
+  climbSpeed: 2,
+  /** How far beside a climbable PIXPAKO can still grab it (m, from his centre to its edge). */
+  climbReach: 0.15,
+  /** Hanging at the top: hands at this fraction of his height above the feet. */
+  hangGrip: 0.92,
+  /** Holding up this long while hanging pulls him over (a fresh press does it at once). */
+  hangPull: 0.2,
+  /** After letting go or jumping off, no grabbing the same surface again for this long. */
+  climbRegrab: 0.3,
+  /** Leaping off a climbable: sideways and upward speed. */
+  climbJumpVx: 3.2,
+  climbJumpVy: 9.5,
+  /** Easing onto the climbable's centre line (1/s). */
+  climbSnap: 14,
 });
 
-export type HeroAnim = 'idle' | 'walk' | 'run' | 'jump' | 'flip' | 'fall' | 'kick' | 'block' | 'crouch' | 'dance' | 'hurt' | 'win' | 'climb';
+export type HeroAnim = 'idle' | 'walk' | 'run' | 'jump' | 'flip' | 'fall' | 'kick' | 'block' | 'crouch' | 'dance' | 'hurt' | 'win' | 'climb' | 'climbwall' | 'hang';
 
 export type HeroEvent =
   | { type: 'jump'; power: number }
@@ -92,6 +107,15 @@ export class Hero {
   private coyote = 0;
   private buffer = 0;
   private kickBuffered = 0;
+  /** Climbable surfaces of the level (set by Game). */
+  climbables: readonly Box[] = [];
+  /** Holding a climbable: which one, and whether hanging at its top edge. No gravity meanwhile. */
+  climb: { box: Box; hang: boolean; hangFor: number } | null = null;
+  /** Static solids for pull-ups at the top of a climbable (set by Game). */
+  ledges: readonly Box[] = [];
+  private regrab = 0;
+  private prevUp = false;
+  private prevDown = false;
   /** An active pull-up onto a ledge (positions are eased; physics is paused meanwhile). */
   mantle: { t: number; dur: number; x0: number; y0: number; x1: number; y1: number; dir: 1 | -1 } | null = null;
   private lastMove = 0;
@@ -145,13 +169,23 @@ export class Hero {
     const stunned = this.stun > 0;
     if (stunned) this.stun -= dt;
     const input = stunned ? NO_INPUT : c;
+    if (this.regrab > 0) this.regrab -= dt;
+
+    // With a climbable at hand, up (↑ / W) climbs and only a real jump button jumps. Anywhere else
+    // up still jumps, exactly as before.
+    const atClimbable = !!this.climb || !!this.reachable();
+    const jumpHeld = atClimbable ? c.jumpKey : c.jump;
+    const upEdge = c.up && !this.prevUp;
+    const downEdge = c.crouch && !this.prevDown;
+    this.prevUp = c.up;
+    this.prevDown = c.crouch;
 
     // Edges come from the real buttons even while stunned, so a jump held through a knock-back
     // doesn't fire by itself when the stun ends (a press during the stun is still buffered).
-    const jumpEdge = c.jump && !this.prevJump;
+    const jumpEdge = jumpHeld && !this.prevJump;
     const kickEdge = c.kick && !this.prevKick;
     const danceEdge = c.dance && !this.prevDance;
-    this.prevJump = c.jump;
+    this.prevJump = jumpHeld;
     this.prevKick = c.kick;
     this.prevDance = c.dance;
     const jumpPressed = jumpEdge && !stunned;
@@ -162,6 +196,18 @@ export class Hero {
     if (this.mantle) {
       this.stepMantle(dt, input);
       return;
+    }
+    if (this.climb) {
+      this.stepClimb(dt, input, jumpPressed, upEdge, downEdge && !stunned, events);
+      return;
+    }
+    // Grab: touching a climbable and pressing up (not mid-kick, not stunned, not just let go).
+    if (input.up && this.regrab <= 0 && this.kickT < 0) {
+      const box = this.reachable();
+      if (box) {
+        this.startClimb(box);
+        return;
+      }
     }
 
     // Kick (buffered: pressed just before the last one finished still counts).
@@ -219,11 +265,146 @@ export class Hero {
       this.dancing = false;
       this.jumps++;
       events.push({ type: 'jump', power });
-    } else if (!input.jump && b.vy > 0 && !this.cut && this.jumpPower === 0 && !grounded) {
+    } else if (!(jumpHeld && !stunned) && b.vy > 0 && !this.cut && this.jumpPower === 0 && !grounded) {
       b.vy *= HERO.jumpCut;
       this.cut = true;
     }
-    this.gravity(dt, input.jump && !grounded);
+    this.gravity(dt, jumpHeld && !stunned && !grounded);
+  }
+
+  // ---- Climbing -----------------------------------------------------------------------------
+
+  get climbing(): boolean {
+    return this.climb !== null;
+  }
+
+  /** A climbable PIXPAKO is touching: his centre within reach of it, his body overlapping it. */
+  reachable(): Box | null {
+    if (!this.alive || this.won || !this.climbables.length) return null;
+    const b = this.body;
+    for (const c of this.climbables) {
+      if (b.x < c.x - HERO.climbReach || b.x > c.x + c.w + HERO.climbReach) continue;
+      // Some of it must be beside his body: feet below its top, head above its bottom.
+      if (b.y >= c.y + c.h - 0.05 || b.y + b.h <= c.y + 0.2) continue;
+      return c;
+    }
+    return null;
+  }
+
+  private startClimb(box: Box): void {
+    const b = this.body;
+    this.climb = { box, hang: false, hangFor: 0 };
+    b.vx = b.vy = 0;
+    this.ownVx = this.momentum = 0;
+    this.kickT = -1;
+    this.charge = 0;
+    this.jumpPower = 0;
+    this.dancing = this.blocking = this.crouching = false;
+    // Grabbing mid-fall is not a landing.
+    this.peakFall = 0;
+  }
+
+  private endClimb(regrab: number = HERO.climbRegrab): void {
+    this.climb = null;
+    this.regrab = regrab;
+  }
+
+  /** Hand over hand: up and down at climbSpeed, no gravity. At the top he hangs, then pulls over. */
+  private stepClimb(dt: number, input: Readonly<Controls>, jumpPressed: boolean, upEdge: boolean, downEdge: boolean, events: HeroEvent[]): void {
+    const b = this.body;
+    const cl = this.climb!;
+    const box = cl.box;
+    this.ownVx = this.momentum = 0;
+    if (jumpPressed) {
+      // Leap off, away from the wall beside the climbable (or the way he is pushing / facing).
+      const wall = this.wallBeside(box);
+      const dir: 1 | -1 = input.move !== 0 ? (input.move > 0 ? 1 : -1) : wall ? (-wall as 1 | -1) : this.facing;
+      this.facing = dir;
+      b.vx = this.ownVx = dir * HERO.climbJumpVx;
+      b.vy = HERO.climbJumpVy;
+      this.cut = false;
+      this.coyote = 0;
+      this.buffer = 0;
+      this.jumps++;
+      this.endClimb();
+      events.push({ type: 'jump', power: 0 });
+      return;
+    }
+    if (cl.hang) {
+      b.vx = b.vy = 0;
+      if (downEdge) {
+        // Let go: drop from the top edge.
+        this.endClimb();
+        return;
+      }
+      cl.hangFor = input.up ? cl.hangFor + dt : 0;
+      if (upEdge || cl.hangFor >= HERO.hangPull) this.pullOver(box);
+      return;
+    }
+    // Hands meet the rungs: ease onto the climbable's centre line.
+    const centre = box.x + box.w / 2;
+    b.x += (centre - b.x) * Math.min(1, dt * HERO.climbSnap);
+    b.vx = 0;
+    const dirY = (input.up ? 1 : 0) - (input.crouch ? 1 : 0);
+    b.vy = dirY * HERO.climbSpeed;
+    // Climbing down onto the floor: step off.
+    if (dirY < 0 && b.grounded) this.endClimb(0.15);
+  }
+
+  /** Call after moveBody(): stops at the top edge (hang), and lets go below the bottom. */
+  afterClimbMove(): void {
+    const cl = this.climb;
+    if (!cl) return;
+    const b = this.body;
+    const top = cl.box.y + cl.box.h;
+    const hangY = top - HERO.h * HERO.hangGrip;
+    if (b.y >= hangY - 1e-6) {
+      b.y = hangY;
+      if (b.vy > 0) b.vy = 0;
+      if (!cl.hang) {
+        cl.hang = true;
+        cl.hangFor = 0;
+      }
+    } else if (cl.hang && b.y < hangY - 0.01) cl.hang = false;
+    // Climbed (or slid) off the bottom of a climbable that ends in the air.
+    if (b.y + b.h < cl.box.y + 0.2) this.endClimb();
+  }
+
+  /** The solid wall right beside a climbable (-1 left, 1 right, 0 none), for jumping away from it. */
+  private wallBeside(box: Box): -1 | 0 | 1 {
+    for (const s of this.ledges) {
+      const vertical = s.y < box.y + box.h && s.y + s.h > box.y;
+      if (!vertical) continue;
+      if (Math.abs(s.x - (box.x + box.w)) < 0.25) return 1;
+      if (Math.abs(s.x + s.w - box.x) < 0.25) return -1;
+    }
+    return 0;
+  }
+
+  /** Pull-up from the hang onto the ledge level with the climbable's top (reuses stepMantle). */
+  private pullOver(box: Box): void {
+    const b = this.body;
+    const top = box.y + box.h;
+    let best: { x1: number; d: number } | null = null;
+    for (const s of this.ledges) {
+      const sTop = s.y + s.h;
+      if (Math.abs(sTop - top) > 0.2) continue;
+      // Beside or behind the climbable, wide enough to stand on.
+      if (s.x > box.x + box.w + 0.9 || s.x + s.w < box.x - 0.9 || s.w < b.w + 0.1) continue;
+      const lo = s.x + b.w / 2 + 0.06;
+      const hi = s.x + s.w - b.w / 2 - 0.06;
+      // Onto the near edge of the ledge, a short step from the climbable.
+      const x1 = s.x >= box.x + box.w / 2 ? lo + 0.06 : s.x + s.w <= box.x + box.w / 2 ? hi - 0.06 : Math.min(hi, Math.max(lo, b.x));
+      const spot: Box = { x: x1 - b.w / 2, y: sTop + 0.001, w: b.w, h: b.h };
+      if (this.ledges.some((o) => o !== s && overlaps(spot, o))) continue;
+      const d = Math.abs(x1 - b.x);
+      if (!best || d < best.d) best = { x1, d };
+    }
+    if (!best) return; // a free-standing pole: nowhere to climb onto, keep hanging
+    const dir: 1 | -1 = best.x1 >= b.x ? 1 : -1;
+    this.climb = null;
+    this.mantle = { t: 0, dur: 0.36, x0: b.x, y0: b.y, x1: best.x1, y1: top, dir };
+    this.facing = dir;
   }
 
   private gravity(dt: number, holdingJump = false): void {
@@ -272,7 +453,7 @@ export class Hero {
    */
   ledgeAssist(solids: readonly Box[], count = solids.length): boolean {
     const b = this.body;
-    if (this.mantle || !this.alive || this.won || this.stun > 0 || this.blocking) return false;
+    if (this.mantle || this.climb || !this.alive || this.won || this.stun > 0 || this.blocking) return false;
     const dir = b.wall as -1 | 0 | 1;
     if (!dir || Math.sign(this.lastMove) !== dir) return false;
     if (!b.grounded && b.vy > 6) return false; // still rising fast: the jump itself will make it
@@ -302,6 +483,11 @@ export class Hero {
   /** Call after moveBody(): turns ground contact changes into events. */
   afterMove(events: HeroEvent[]): void {
     const b = this.body;
+    if (this.climb) {
+      this.airborne = false;
+      this.peakFall = 0;
+      return;
+    }
     if (!b.grounded) {
       this.airborne = true;
       this.peakFall = Math.min(this.peakFall, b.vy);
@@ -326,6 +512,8 @@ export class Hero {
   }
 
   knockBack(dir: number): void {
+    // Getting hit knocks him off whatever he is holding.
+    if (this.climb) this.endClimb(0.5);
     this.momentum = 0;
     this.ownVx = dir * 6;
     this.body.vx = dir * 6;
@@ -336,6 +524,7 @@ export class Hero {
   kill(): boolean {
     if (!this.alive || this.won) return false;
     this.mantle = null;
+    this.climb = null;
     this.alive = false;
     this.deadFor = 0;
     this.deaths++;
@@ -354,6 +543,8 @@ export class Hero {
     b.ground = -1;
     this.alive = true;
     this.mantle = null;
+    this.climb = null;
+    this.regrab = 0;
     this.invulnerable = HERO.invulnerable;
     this.charge = this.stun = 0;
     this.jumpPower = 0;
@@ -375,6 +566,7 @@ export class Hero {
     if (!this.alive) return 'hurt';
     if (this.won) return 'win';
     if (this.mantle) return 'climb';
+    if (this.climb) return this.climb.hang ? 'hang' : 'climbwall';
     if (this.kickT >= 0) return 'kick';
     if (this.blocking) return 'block';
     if (!b.grounded) {
@@ -390,12 +582,4 @@ export class Hero {
   }
 }
 
-const NO_INPUT: Readonly<Controls> = Object.freeze({
-  move: 0,
-  run: false,
-  jump: false,
-  crouch: false,
-  kick: false,
-  block: false,
-  dance: false,
-});
+const NO_INPUT: Readonly<Controls> = Object.freeze(noControls());

@@ -44,6 +44,11 @@ export interface LevelDef {
   /** Feet positions. Reaching one makes it the respawn point. */
   checkpoints: Vec[];
   monsters: MonsterDef[];
+  /**
+   * Climbable surfaces (ice ladders, vines, candy-cane poles). Not solid: PIXPAKO grabs one by
+   * pressing up while touching it. Only marked surfaces can be climbed, so jump puzzles stay intact.
+   */
+  climbables?: Box[];
   /** Target time in seconds for the "fast" medal. */
   par: number;
 }
