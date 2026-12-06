@@ -4,6 +4,7 @@ import {
   ConeGeometry,
   Group,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   SphereGeometry,
   TorusGeometry,
@@ -11,10 +12,12 @@ import {
   type Material,
 } from 'three';
 import type { BossModel } from '../arcade/types';
+import { surfaceMaps } from './surfaces';
 
 const FUR = '#4a2511';
 const ICE = new Color('#a5d8ff');
 const HURT = new Color('#ffffff');
+const tmp = new Color();
 
 /**
  * Krampus, built in code: a shaggy horned giant with glowing eyes, long arms and a chain. Poses
@@ -26,21 +29,29 @@ export class KrampusMesh {
   private readonly armL = new Group();
   private readonly armR = new Group();
   private readonly head = new Group();
-  private readonly furMats: MeshStandardMaterial[] = [];
+  private readonly furMats: MeshPhysicalMaterial[] = [];
   private readonly eyeMat = new MeshStandardMaterial({ color: '#ffec99', emissive: new Color('#ffd43b'), emissiveIntensity: 2 });
   private readonly all: Material[] = [];
 
   constructor() {
-    const fur = (c = FUR, rough = 0.95): MeshStandardMaterial => {
-      const m = new MeshStandardMaterial({ color: c, roughness: rough });
+    // Fur: sheen gives the soft bright edge of hair against the light; a little of the rock
+    // detail map breaks up the flat capsules. Horns are polished bone, the chain real metal
+    // (it reflects the sky environment from 1.1).
+    const furMaps = surfaceMaps('rock');
+    const fur = (c = FUR, rough = 0.95): MeshPhysicalMaterial => {
+      const m = new MeshPhysicalMaterial({ color: c, roughness: rough, sheen: 0.45, sheenRoughness: 0.35, clearcoat: 0.01, sheenColor: new Color(c).lerp(new Color('#ffcf9e'), 0.35) });
+      if (furMaps) {
+        m.normalMap = furMaps.normal;
+        m.normalScale.set(0.35, 0.35);
+      }
       this.furMats.push(m);
       this.all.push(m);
       return m;
     };
-    const horn = new MeshStandardMaterial({ color: '#f1e3c6', roughness: 0.5 });
+    const horn = new MeshPhysicalMaterial({ color: '#f1e3c6', roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.3 });
     const dark = new MeshStandardMaterial({ color: '#1a0f08', roughness: 0.8 });
-    const chain = new MeshStandardMaterial({ color: '#868e96', metalness: 0.8, roughness: 0.3 });
-    const tongue = new MeshStandardMaterial({ color: '#e03131', roughness: 0.5 });
+    const chain = new MeshStandardMaterial({ color: '#adb5bd', metalness: 1, roughness: 0.28 });
+    const tongue = new MeshPhysicalMaterial({ color: '#e03131', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.15 });
     this.all.push(horn, dark, chain, tongue, this.eyeMat);
     const mesh = (geo: ConstructorParameters<typeof Mesh>[0], m: Material, x = 0, y = 0, z = 0): Mesh => {
       const o = new Mesh(geo, m);
@@ -133,11 +144,18 @@ export class KrampusMesh {
     this.head.rotation.x = headTilt;
     this.body.scale.set(s * (2 - squash) ** 0.5, s * squash, s * (2 - squash) ** 0.5);
     const tint = m.state === 'frozen' ? ICE : m.state === 'hurt' ? HURT : null;
+    const frozen = m.state === 'frozen';
     for (const f of this.furMats) {
       if (!f.userData.base) f.userData.base = f.color.clone();
-      f.color.copy(tint ? (f.userData.base as Color).clone().lerp(tint, m.state === 'frozen' ? 0.75 : 0.6) : (f.userData.base as Color));
-      f.emissive.set(m.state === 'frozen' ? '#1c7ed6' : '#000000');
-      f.emissiveIntensity = m.state === 'frozen' ? 0.35 : 0;
+      const base = f.userData.base as Color;
+      f.color.copy(tint ? tmp.copy(base).lerp(tint, frozen ? 0.75 : 0.6) : base);
+      f.emissive.set(frozen ? '#1c7ed6' : '#000000');
+      f.emissiveIntensity = frozen ? 0.35 : 0;
+      // Frozen: a glassy ice coat over the fur. Neither value reaches 0, so the shader (which
+      // compiles clearcoat and sheen in only when they are above 0) never recompiles mid-fight.
+      f.clearcoat = frozen ? 1 : 0.01;
+      f.clearcoatRoughness = 0.1;
+      f.sheen = frozen ? 0.05 : 0.45;
     }
   }
 
