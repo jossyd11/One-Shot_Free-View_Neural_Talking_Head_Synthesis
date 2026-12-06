@@ -30,6 +30,7 @@ import type { Box, LevelDef } from '../core/types';
 import { tr } from '../../i18n';
 import type { GameTheme } from './gameThemes';
 import { RUNG } from './grip';
+import { RoundedBoxCache } from './rounded';
 import { SkyEnvironment, type SkyColours } from './environment';
 
 export interface Palette {
@@ -132,6 +133,8 @@ export class World {
   palette: Palette = PALETTES.light;
   /** Image-based light from the sky colours (only with a renderer; headless tests skip it). */
   private env: SkyEnvironment | null = null;
+  /** Rock, ice, snow caps and presents: bevelled boxes at their real size. */
+  private readonly rounded = new RoundedBoxCache();
   /** The quality tier allows the environment map (off on Low, where it costs too much). */
   private envOn = true;
 
@@ -247,11 +250,11 @@ export class World {
 
   /** A rock (or ice) block with a snow cap, as [body, cap]. */
   private block(b: Box, mat: Material, depth = DEPTH): Mesh[] {
-    const body = new Mesh(new BoxGeometry(b.w, b.h, depth), mat);
+    const body = new Mesh(this.rounded.get(b.w, b.h, depth), mat);
     body.position.set(b.x + b.w / 2, b.y + b.h / 2, 0);
     body.receiveShadow = true;
     body.castShadow = true;
-    const cap = new Mesh(new BoxGeometry(b.w + 0.12, 0.16, depth + 0.12), this.mats.snow);
+    const cap = new Mesh(this.rounded.get(b.w + 0.12, 0.16, depth + 0.12), this.mats.snow);
     cap.position.set(b.x + b.w / 2, b.y + b.h - 0.06, 0);
     cap.receiveShadow = true;
     return [body, cap];
@@ -277,7 +280,7 @@ export class World {
   private goal(b: Box): Group {
     const grp = new Group();
     const { mats } = this;
-    const gift = new Mesh(new BoxGeometry(1.3, 1.1, 1.3), mats.gift);
+    const gift = new Mesh(this.rounded.get(1.3, 1.1, 1.3), mats.gift);
     gift.position.set(b.x + b.w / 2, b.y + 0.55, 0);
     gift.castShadow = true;
     const r1 = new Mesh(new BoxGeometry(1.34, 1.14, 0.22), mats.ribbon);
@@ -599,6 +602,7 @@ export class World {
       const m = o as Mesh;
       if (m.geometry) m.geometry.dispose();
     });
+    this.rounded.dispose();
     this.boardTexture?.dispose();
     (this.board?.material as Material | undefined)?.dispose();
     // Snow gets a fresh material per build (its colours and size follow the theme).

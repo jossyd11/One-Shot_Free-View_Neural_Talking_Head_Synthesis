@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { ActorModel, ArcadeEvent, ArcadeGame, BoxModel, RenderModel } from '../arcade/types';
 import { ContactShadows } from './contact';
+import { RoundedBoxCache } from './rounded';
 import { Effects } from './Effects';
 import { KrampusMesh } from './Krampus';
 import { SpriteFactory, type Sprite } from './MonsterSprites';
@@ -70,6 +71,8 @@ export class ArcadeView {
   private readonly tags = new Map<string, Tag>();
   private boss: KrampusMesh | null = null;
   private readonly contacts: ContactShadows;
+  /** Box geometry at each box's real size, shared between boxes of the same size. */
+  private readonly rounded = new RoundedBoxCache();
   private cam = { x: 0, y: 2, z: 0, dist: Number.NaN };
   private shake = 0;
   private theme: 'light' | 'dark' = 'light';
@@ -126,6 +129,7 @@ export class ArcadeView {
     this.tags.clear();
     this.boss?.dispose();
     this.boss = null;
+    this.rounded.dispose();
     this.arenaKey = '';
     this.popLayer.replaceChildren();
   }
@@ -197,18 +201,16 @@ export class ArcadeView {
       let v = this.boxes.get(m.id);
       if (!v) {
         const mat = new MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
-        const mesh = new Mesh(BOX, mat);
+        const mesh = new Mesh(this.rounded.get(m.w, m.h, m.d ?? 1), mat);
         mesh.castShadow = !m.flat;
         mesh.receiveShadow = true;
         let ribbonMat: MeshStandardMaterial | null = null;
         const ribbon: Mesh[] = [];
         if (m.ribbon) {
           ribbonMat = new MeshStandardMaterial({ color: m.ribbon, roughness: 0.3, metalness: 0.3 });
-          // Two bands around the present (children scale with it).
+          // Two bands around the present (sized with it each frame).
           const a = new Mesh(BOX, ribbonMat);
-          a.scale.set(1.02, 1.02, 0.16);
           const b = new Mesh(BOX, ribbonMat);
-          b.scale.set(0.16, 1.02, 1.02);
           ribbon.push(a, b);
           mesh.add(a, b);
         }
@@ -217,7 +219,14 @@ export class ArcadeView {
         this.boxes.set(m.id, v);
       }
       v.mesh.position.set(m.x, m.y, m.z ?? 0);
-      v.mesh.scale.set(m.w, m.h, m.d ?? 1);
+      const d = m.d ?? 1;
+      const geo = this.rounded.get(m.w, m.h, d);
+      if (v.mesh.geometry !== geo) v.mesh.geometry = geo;
+      const [ra, rb] = v.ribbon;
+      if (ra && rb) {
+        ra.scale.set(m.w * 1.02, m.h * 1.02, d * 0.16);
+        rb.scale.set(m.w * 0.16, m.h * 1.02, d * 1.02);
+      }
       v.mesh.rotation.set(0, m.ry ?? 0, m.rz ?? 0);
       v.mat.color.set(m.color);
       v.mat.emissive.set(m.glow ? m.color : '#000000');
@@ -232,6 +241,8 @@ export class ArcadeView {
       if (m.label) this.tag(`b:${m.id}`, m.label, m.labelClass ?? '', m.x, m.y + m.h / 2 + 0.35, m.z ?? 0);
     }
     for (const id of [...this.boxes.keys()]) if (!seen.has(id)) this.dropBox(id);
+    // Sizes that animate leave unused entries behind: drop them once there are many.
+    if (this.rounded.size > 256) this.rounded.sweep(new Set([...this.boxes.values()].map((b) => b.mesh.geometry)));
   }
 
   private syncBalls(model: RenderModel, dt: number): void {
