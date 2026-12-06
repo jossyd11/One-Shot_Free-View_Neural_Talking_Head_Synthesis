@@ -16,7 +16,6 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   Points,
-  PointsMaterial,
   SphereGeometry,
   SRGBColorSpace,
   type Material,
@@ -32,6 +31,7 @@ import type { GameTheme } from './gameThemes';
 import { RUNG } from './grip';
 import { RoundedBoxCache } from './rounded';
 import { applySurface } from './surfaces';
+import { ParticleMaterial, SHAPES, type ParticleShape } from './particles';
 import { RidgeMaterial, ridgeLayer, SNOW_LINE, type Ridge } from './backdrop';
 import { SkyEnvironment, type SkyColours } from './environment';
 
@@ -98,6 +98,8 @@ export interface ShadowView {
 }
 
 const corner = new Vector3();
+/** Theme particle sizes were tuned for PointsMaterial's units; shaped particles are in metres. */
+const PARTICLE_SCALE = 0.8;
 
 /** Level geometry, backdrop, lights and snowfall. Rebuilt on level change, recoloured on theme change. */
 export class World {
@@ -131,6 +133,7 @@ export class World {
   private lanterns: Mesh[] = [];
   private snow: Points | null = null;
   private snowVel: Float32Array | null = null;
+  private snowSpin: Float32Array | null = null;
   /** An arcade game's own look (null: the platformer's winter palette). */
   private game: GameTheme | null = null;
   private skyTexture: CanvasTexture | null = null;
@@ -371,7 +374,21 @@ export class World {
     const geo = new BufferGeometry();
     geo.setAttribute('position', new BufferAttribute(pos, 3));
     geo.setAttribute('color', new BufferAttribute(new Float32Array(n * 3).fill(1), 3));
-    this.snow = new Points(geo, new PointsMaterial({ size: 0.09, color: '#ffffff', vertexColors: true, transparent: true, opacity: 0.85, depthWrite: false }));
+    // Per flake: a size (0.6 to 1.4 of the theme's), a turn and a spin, and the theme's shape.
+    const size = new Float32Array(n);
+    const rot = new Float32Array(n);
+    this.snowSpin = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      size[i] = 0.6 + Math.random() * 0.8;
+      rot[i] = Math.random() * Math.PI * 2;
+      this.snowSpin[i] = (Math.random() - 0.5) * 2;
+    }
+    geo.setAttribute('aSize', new BufferAttribute(size, 1));
+    geo.setAttribute('aRot', new BufferAttribute(rot, 1));
+    geo.setAttribute('aShape', new BufferAttribute(new Float32Array(n).fill(SHAPES.flake), 1));
+    const mat = new ParticleMaterial({ fog: true });
+    this.snow = new Points(geo, mat);
+    mat.track(this.snow);
     this.snow.frustumCulled = false;
     this.group.add(this.snow);
   }
@@ -501,10 +518,11 @@ export class World {
     );
     this.fall = t.fall;
     if (this.snow) {
-      const mat = this.snow.material as PointsMaterial;
-      mat.color.set('#ffffff');
-      mat.size = t.size;
-      mat.opacity = 0.9;
+      const mat = this.snow.material as ParticleMaterial;
+      mat.tint.set('#ffffff');
+      mat.sizeScale = t.size * PARTICLE_SCALE;
+      mat.alpha = 0.9;
+      this.setParticleShape(t.shape ?? 'flake');
       const col = this.snow.geometry.attributes.color as BufferAttribute;
       const c = new Color();
       for (let i = 0; i < col.count; i++) {
@@ -513,6 +531,13 @@ export class World {
       }
       col.needsUpdate = true;
     }
+  }
+
+  private setParticleShape(shape: ParticleShape): void {
+    const a = this.snow?.geometry.attributes.aShape as BufferAttribute | undefined;
+    if (!a || a.getX(0) === SHAPES[shape]) return;
+    (a.array as Float32Array).fill(SHAPES[shape]);
+    a.needsUpdate = true;
   }
 
   /** Bumps and roughness detail: the floor's kind on the rock material, snow caps, ice. */
@@ -537,8 +562,9 @@ export class World {
       const col = this.snow.geometry.attributes.color as BufferAttribute;
       (col.array as Float32Array).fill(1);
       col.needsUpdate = true;
-      (this.snow.material as PointsMaterial).size = 0.09;
-      (this.snow.material as PointsMaterial).opacity = 0.85;
+      (this.snow.material as ParticleMaterial).sizeScale = 0.09 * PARTICLE_SCALE;
+      (this.snow.material as ParticleMaterial).alpha = 0.85;
+      this.setParticleShape('flake');
     }
     this.hemi.color.set('#ffffff');
     this.scene.background = new Color(p.sky);
@@ -573,7 +599,7 @@ export class World {
       dark,
     );
     // White flakes read on the night sky; on the pale day sky they need a touch of blue-grey.
-    if (this.snow) (this.snow.material as PointsMaterial).color.set(dark ? '#ffffff' : '#a9b8c8');
+    if (this.snow) (this.snow.material as ParticleMaterial).tint.set(dark ? '#ffffff' : '#a9b8c8');
     this.drawBoard();
   }
 
@@ -593,6 +619,11 @@ export class World {
         else if (pos[j]! > focusX + 30) pos[j]! -= 60;
       }
       this.snow.geometry.attributes.position!.needsUpdate = true;
+      const rot = this.snow.geometry.attributes.aRot as BufferAttribute;
+      const r = rot.array as Float32Array;
+      const spin = this.snowSpin!;
+      for (let i = 0; i < r.length; i++) r[i]! += spin[i]! * dt;
+      rot.needsUpdate = true;
     }
     this.sun.position.set(focusX - 8, focusY + 18, 14);
     this.sun.target.position.set(focusX, focusY, 0);

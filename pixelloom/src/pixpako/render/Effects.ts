@@ -1,32 +1,7 @@
-import {
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  CanvasTexture,
-  Color,
-  NormalBlending,
-  Points,
-  PointsMaterial,
-  type Scene,
-} from 'three';
+import { AdditiveBlending, BufferAttribute, BufferGeometry, Color, NormalBlending, Points, type Scene } from 'three';
+import { ParticleMaterial, SHAPES, type ParticleShape } from './particles';
 
 const MAX = 1600;
-
-/** Soft round dot texture for particles. */
-function dotTexture(): CanvasTexture | null {
-  if (typeof document === 'undefined') return null;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  if (!g) return null;
-  const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.8)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  return new CanvasTexture(c);
-}
 
 /**
  * One pooled particle system for every effect: snow puffs (landing, stomps, losing a life),
@@ -41,35 +16,39 @@ export class Effects {
   private readonly drag = new Float32Array(MAX);
   private readonly grav = new Float32Array(MAX);
   private readonly base = new Float32Array(MAX * 3);
+  private readonly size = new Float32Array(MAX);
+  private readonly rot = new Float32Array(MAX);
+  private readonly spin = new Float32Array(MAX);
+  private readonly shape = new Float32Array(MAX);
   private next = 0;
   private readonly geo = new BufferGeometry();
   readonly points: Points;
   private readonly tmp = new Color();
   private readonly fade = new Color(0, 0, 0);
-  private readonly mat: PointsMaterial;
+  private readonly mat: ParticleMaterial;
 
   constructor(scene: Scene) {
     this.geo.setAttribute('position', new BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new BufferAttribute(this.col, 3));
-    const map = dotTexture();
-    const mat = new PointsMaterial({
-      size: 0.35,
-      vertexColors: true,
-      transparent: true,
-      depthWrite: false,
-      blending: AdditiveBlending,
-      ...(map ? { map } : {}),
-    });
+    this.geo.setAttribute('aSize', new BufferAttribute(this.size, 1));
+    this.geo.setAttribute('aRot', new BufferAttribute(this.rot, 1));
+    this.geo.setAttribute('aShape', new BufferAttribute(this.shape, 1));
+    const mat = new ParticleMaterial({ additive: true });
     this.mat = mat;
     this.points = new Points(this.geo, mat);
+    mat.track(this.points);
     this.points.frustumCulled = false;
     this.points.renderOrder = 5;
     scene.add(this.points);
     this.pos.fill(-9999);
   }
 
-  private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: string, gravity: number, drag: number): void {
+  private emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number, color: string, gravity: number, drag: number, shape: ParticleShape = 'dot', size = 0.12): void {
     const i = this.next;
+    this.size[i] = size * (0.6 + Math.random() * 0.8);
+    this.rot[i] = Math.random() * Math.PI * 2;
+    this.spin[i] = (Math.random() - 0.5) * (shape === 'confetti' ? 14 : 5);
+    this.shape[i] = SHAPES[shape];
     this.next = (this.next + 1) % MAX;
     this.pos.set([x, y, z], i * 3);
     this.vel.set([vx, vy, vz], i * 3);
@@ -93,13 +72,13 @@ export class Effects {
   sparkle(x: number, y: number, color = '#ffe066', z = 0.2): void {
     for (let k = 0; k < 26; k++) {
       const a = (k / 26) * Math.PI * 2;
-      this.emit(x, y, z, Math.cos(a) * 2.2, Math.sin(a) * 2.2 + 1.5, 0, 0.9, color, -2, 1.5);
+      this.emit(x, y, z, Math.cos(a) * 2.2, Math.sin(a) * 2.2 + 1.5, 0, 0.9, color, -2, 1.5, 'spark', 0.16);
     }
   }
 
   /** One short-lived particle (projectile trails). */
   dot(x: number, y: number, z: number, color: string): void {
-    this.emit(x, y, z, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0, 0.25, color, 0, 3);
+    this.emit(x, y, z, (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.3, 0, 0.25, color, 0, 3, 'dot', 0.1);
   }
 
   /** Several bursts of coloured sparks above (x, y). */
@@ -113,7 +92,7 @@ export class Effects {
         const a = Math.random() * Math.PI * 2;
         const e = Math.acos(2 * Math.random() - 1);
         const s = 4 + Math.random() * 2.5;
-        this.emit(cx, cy, -1, Math.sin(e) * Math.cos(a) * s, Math.cos(e) * s, Math.sin(e) * Math.sin(a) * s * 0.4, 1.2 + Math.random() * 0.6, color, -4, 1.2);
+        this.emit(cx, cy, -1, Math.sin(e) * Math.cos(a) * s, Math.cos(e) * s, Math.sin(e) * Math.sin(a) * s * 0.4, 1.2 + Math.random() * 0.6, color, -4, 1.2, k % 5 === 0 ? 'confetti' : 'spark', k % 5 === 0 ? 0.2 : 0.14);
       }
     }
   }
@@ -145,6 +124,7 @@ export class Effects {
       pos[j]! += vel[j]! * dt;
       pos[j + 1]! += vel[j + 1]! * dt;
       pos[j + 2]! += vel[j + 2]! * dt;
+      this.rot[i]! += this.spin[i]! * dt;
       const f = Math.min(1, (life[i]! / this.maxLife[i]!) * 1.6);
       col[j] = base[j]! * f + fade.r * (1 - f);
       col[j + 1] = base[j + 1]! * f + fade.g * (1 - f);
@@ -152,5 +132,8 @@ export class Effects {
     }
     this.geo.attributes.position!.needsUpdate = true;
     this.geo.attributes.color!.needsUpdate = true;
+    this.geo.attributes.aSize!.needsUpdate = true;
+    this.geo.attributes.aRot!.needsUpdate = true;
+    this.geo.attributes.aShape!.needsUpdate = true;
   }
 }
