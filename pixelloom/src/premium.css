@@ -1,0 +1,374 @@
+/* ==========================================================================
+   PIXELLOOM design layer v2 ("ink & paper").
+   Loaded last on both pages. Strictly monochrome: depth comes from light,
+   and every glass surface desaturates what is behind it,
+   not colour (gradient hairlines, layered shadows, glass, grain, a soft
+   cursor light). Colour stays reserved for meaning (live, ok, error).
+   ========================================================================== */
+
+:root,
+[data-theme='light'] {
+  --ink: #050505;
+  --paper: #ffffff;
+  --bg: #fbfbfb;
+  --bg-2: #ffffff;
+  --surface: #f4f4f5;
+  --surface-2: #ececee;
+  --stage-bg: #ededee;
+  --line: rgba(0, 0, 0, 0.075);
+  --line-strong: rgba(0, 0, 0, 0.16);
+  /* Gradient hairline: brighter at the top edge, like light falling on glass. */
+  --edge-hi: rgba(0, 0, 0, 0.12);
+  --edge-lo: rgba(0, 0, 0, 0.05);
+  --sheen: rgba(255, 255, 255, 0.9);
+  --glow: rgba(0, 0, 0, 0.055);
+  --overlay: rgba(255, 255, 255, 0.72);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05), 0 1px 1px rgba(0, 0, 0, 0.03);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px -6px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -8px rgba(0, 0, 0, 0.14), 0 40px 80px -24px rgba(0, 0, 0, 0.16);
+  --grain-opacity: 0.035;
+}
+
+[data-theme='dark'] {
+  --ink: #fafafa;
+  --paper: #000000;
+  --bg: #050505;
+  --bg-2: #0b0b0c;
+  --surface: #131315;
+  --surface-2: #1b1b1e;
+  --stage-bg: #020202;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --edge-hi: rgba(255, 255, 255, 0.16);
+  --edge-lo: rgba(255, 255, 255, 0.04);
+  --sheen: rgba(255, 255, 255, 0.06);
+  --glow: rgba(255, 255, 255, 0.06);
+  --overlay: rgba(12, 12, 13, 0.66);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.6);
+  --shadow-md: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 12px 32px -8px rgba(0, 0, 0, 0.8);
+  --shadow-lg: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 24px 64px -16px rgba(0, 0, 0, 0.9);
+  --grain-opacity: 0.05;
+}
+
+:root {
+  --r-sm: 10px;
+  --r-md: 14px;
+  --r-lg: 20px;
+  --r-xl: 26px;
+  /* Quick out, soft landing: the curve used for every UI motion. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
+  text-rendering: optimizeLegibility;
+}
+
+/* ---------- Ambient canvas: dot grid, top light, film grain ---------- */
+body {
+  background:
+    radial-gradient(1200px 600px at 50% -240px, var(--glow), transparent 70%),
+    radial-gradient(circle at 1px 1px, var(--line) 1px, transparent 0) 0 0 / 24px 24px,
+    var(--bg);
+}
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  opacity: var(--grain-opacity);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  mix-blend-mode: overlay;
+}
+body.clean::after { display: none; }
+
+/* ---------- Type ---------- */
+h1, .hero-card h1, .pp-hero-title h1 { letter-spacing: -0.02em; }
+.mono, output, .pp-stats b, .np-time, .meter .val { font-variant-numeric: tabular-nums; }
+h2 { font-size: 10.5px; letter-spacing: 0.18em; }
+h2::after { content: ''; flex: 1; height: 1px; margin-left: 12px; background: linear-gradient(90deg, var(--line), transparent); }
+h2:has(.status)::after, h2:has(output)::after { display: none; }
+
+/* ---------- Top bar: glass with a fading hairline ---------- */
+.topbar {
+  position: relative;
+  z-index: 10;
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+  backdrop-filter: grayscale(1) blur(18px);
+  -webkit-backdrop-filter: grayscale(1) blur(18px);
+  border-bottom: 0;
+}
+.topbar::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--line-strong) 20%, var(--line-strong) 80%, transparent);
+}
+.logo { box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, 0.18); transition: transform 0.4s var(--ease-spring); }
+.brand:hover .logo { transform: rotate(-8deg) scale(1.06); }
+.badge { border-color: var(--line-strong); background: var(--surface); }
+.chip {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border-color: var(--line);
+  box-shadow: inset 0 1px 0 var(--sheen);
+  transition: color 0.2s, border-color 0.2s, background 0.2s;
+}
+.chip.on { border-color: var(--line-strong); }
+.chip.on .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.icon-btn, .btn.pp-link {
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--sheen);
+  transition: transform 0.2s var(--ease), background 0.2s, border-color 0.2s;
+}
+.icon-btn:hover, .btn.pp-link:hover { transform: translateY(-1px); border-color: var(--ink); }
+.icon-btn:active, .btn.pp-link:active { transform: translateY(0) scale(0.96); }
+
+/* ---------- Surfaces: gradient hairlines and inner light ---------- */
+.stage, .panel, .pp-stage {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--surf-fill, var(--bg-2)), var(--surf-fill, var(--bg-2))) padding-box,
+    linear-gradient(180deg, var(--edge-hi), var(--edge-lo) 40%, var(--edge-lo)) border-box;
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--r-xl);
+}
+.stage, .pp-stage { --surf-fill: var(--stage-bg); }
+/* Soft vignette and a top highlight on the stage backdrop (painted under the output frame and UI). */
+.stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: radial-gradient(120% 80% at 50% 0%, var(--sheen), transparent 45%), radial-gradient(140% 100% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.12));
+  mix-blend-mode: soft-light;
+}
+.frame { border-radius: var(--r-md); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-lg); }
+
+/* ---------- Buttons ---------- */
+.btn {
+  border-radius: var(--r-md);
+  border-color: var(--line-strong);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--sheen);
+  transition: transform 0.2s var(--ease), box-shadow 0.2s var(--ease), background 0.2s, border-color 0.2s;
+  letter-spacing: -0.005em;
+}
+.btn:hover { background: var(--bg-2); border-color: var(--ink); transform: translateY(-1px); box-shadow: var(--shadow-md); }
+.btn:active { transform: translateY(0) scale(0.98); box-shadow: var(--shadow-sm); transition-duration: 0.06s; }
+.btn.primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 86%, var(--paper)), var(--ink));
+  border-color: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+[data-theme='dark'] .btn.primary { box-shadow: var(--shadow-md), inset 0 -1px 0 rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 32px -8px rgba(255, 255, 255, 0.18); }
+.btn.primary:hover { opacity: 1; background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 80%, var(--paper)), var(--ink)); box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+/* A light sweep across the primary button on hover. */
+.btn.primary::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, rgba(127, 127, 127, 0.28) 50%, transparent 65%);
+  transform: translateX(-120%);
+  transition: transform 0.7s var(--ease);
+}
+.btn.primary:hover::after { transform: translateX(120%); }
+.btn.danger, .btn.primary.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger::after { display: none; }
+.btn.ghost:hover { border-color: var(--line-strong); }
+
+/* Focus: a crisp double ring that works on both themes. */
+:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink) !important; border-radius: var(--r-sm); }
+
+/* ---------- Inputs ---------- */
+input[type='text'], input[type='url'], input[type='password'], select, textarea {
+  background: var(--bg-2);
+  border-color: var(--line-strong);
+  border-radius: var(--r-sm);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+input:hover, select:hover, textarea:hover { border-color: color-mix(in srgb, var(--ink) 40%, transparent); }
+input:focus, select:focus, textarea:focus { border-color: var(--ink); box-shadow: 0 0 0 4px var(--glow); }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 16px) 52%, calc(100% - 11px) 52%; background-size: 5px 5px; background-repeat: no-repeat; }
+input[type='range'] { height: 3px; background: var(--surface-2); }
+input[type='range']::-webkit-slider-thumb { width: 16px; height: 16px; border: 0; background: var(--ink); box-shadow: 0 0 0 4px var(--bg-2), 0 0 0 5px var(--line-strong), var(--shadow-md); transition: transform 0.2s var(--ease-spring); }
+input[type='range']:active::-webkit-slider-thumb { transform: scale(1.2); }
+.switch i { background: var(--surface-2); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12), inset 0 0 0 1px var(--line); transition: background 0.25s var(--ease); }
+.switch i::after { transition: transform 0.3s var(--ease-spring), background 0.25s; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+
+/* ---------- Tabs and segmented controls ---------- */
+.tabs { padding: 10px; gap: 4px; border-bottom: 1px solid var(--line); }
+.tab, .seg button { transition: background 0.25s var(--ease), color 0.2s, box-shadow 0.25s var(--ease), transform 0.2s var(--ease); }
+.tab:active, .seg button:active { transform: scale(0.96); }
+.tab.active, .seg button.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, var(--paper)), var(--ink));
+  color: var(--paper);
+  box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.seg { background: var(--surface); border-color: var(--line); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.04); border-radius: var(--r-md); }
+.tab-body { animation: rise 0.35s var(--ease); }
+
+/* ---------- Cards (avatars, levels, modes, tracks, vibes) ---------- */
+.card, .pp-lvl, .pp-mode, .track, .vibe-card, .np, .ai-hero, .feed, details.adv {
+  border-radius: var(--r-lg);
+  border-color: var(--line);
+  background: var(--bg-2);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 var(--sheen);
+}
+.card, .pp-lvl, .pp-mode { transition: transform 0.3s var(--ease), box-shadow 0.3s var(--ease), border-color 0.2s; }
+.card:hover, .pp-lvl:hover, .pp-mode:hover { transform: translateY(-3px); border-color: var(--line-strong); box-shadow: var(--shadow-lg); background: var(--bg-2); }
+.card.active, .track.current, .vibe-card.teaching { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink), var(--shadow-md); }
+.thumb { border-radius: var(--r-md); box-shadow: inset 0 0 0 1px var(--line); }
+.thumb.glb { background: radial-gradient(80% 90% at 30% 20%, var(--surface), var(--surface-2)); }
+.thumb .initials { letter-spacing: 0.04em; opacity: 0.6; }
+.pp-lvl.active, .pp-mode.active {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, var(--paper)), var(--ink));
+  border-color: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.drop { border-radius: var(--r-lg); border-width: 1px; background: repeating-linear-gradient(-45deg, transparent 0 10px, var(--surface) 10px 11px); transition: border-color 0.2s, background-color 0.2s, transform 0.3s var(--ease); }
+.drop:hover, .drop.over { transform: scale(1.01); }
+.cap { background: var(--bg-2); border-color: var(--line-strong); }
+
+/* Cursor light: a soft spot that follows the pointer over interactive surfaces (src/ui/fx.ts). */
+.fx-light { position: relative; isolation: isolate; }
+.fx-light::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s var(--ease);
+  background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), var(--glow), transparent 65%);
+}
+.fx-light:hover::before { opacity: 1; }
+[data-theme='dark'] .fx-light::before { background: radial-gradient(220px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.08), transparent 65%); }
+.fx-light > * { position: relative; z-index: 1; }
+/* Elements that place children absolutely keep their own positioning. */
+.fx-light > .thumb-tag, .fx-light > em, .fx-light > .pp-game-icon, .fx-light > .card-x { position: absolute; }
+
+/* ---------- Hero, dock, toasts, overlays ---------- */
+.hero-card, .dock, .pp-hud-card, .gpu-notice, .pp-card {
+  background: var(--overlay);
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  box-shadow: var(--shadow-lg), inset 0 1px 0 var(--sheen), 0 0 0 1px var(--line-strong);
+  backdrop-filter: grayscale(1) blur(22px);
+  -webkit-backdrop-filter: grayscale(1) blur(22px);
+}
+.pp-card { background: color-mix(in srgb, var(--bg-2) 92%, transparent); }
+.hero-card { border-radius: var(--r-xl); padding: 28px 32px; max-width: 520px; animation: heroIn 0.8s var(--ease) both; }
+.hero-card h1 { font-size: 34px; line-height: 1.1; margin-bottom: 10px; }
+.hero-card p { font-size: 14.5px; }
+/* "live." gets a slow light sweep. */
+.grad-text {
+  display: inline-block;
+  vertical-align: baseline;
+  line-height: 1.15;
+  background: linear-gradient(110deg, var(--ink) 40%, color-mix(in srgb, var(--ink) 55%, var(--paper)) 50%, var(--ink) 60%) 0 0 / 250% 100%;
+  animation: sheen 4.5s var(--ease) infinite;
+  border-radius: 8px;
+}
+.dock { border-radius: 22px; padding: 6px; gap: 2px; }
+.dock-btn { border-radius: 16px; transition: background 0.2s, color 0.2s, transform 0.25s var(--ease-spring); }
+.dock-btn:hover { transform: translateY(-3px); }
+.dock-btn:active { transform: translateY(-1px) scale(0.95); }
+.dock-btn.active { background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 88%, var(--paper)), var(--ink)); color: var(--paper); box-shadow: var(--shadow-md); }
+.dock-sep { background: linear-gradient(180deg, transparent, var(--line-strong), transparent); }
+.toast { border-radius: var(--r-md); box-shadow: var(--shadow-lg), inset 0 1px 0 rgba(255, 255, 255, 0.14); animation: toastIn 0.4s var(--ease-spring); }
+.pp-overlay { background: color-mix(in srgb, var(--bg) 55%, transparent); backdrop-filter: grayscale(1) blur(10px); -webkit-backdrop-filter: grayscale(1) blur(10px); }
+.pp-overlay:not([hidden]) .pp-card { animation: cardIn 0.5s var(--ease) both; }
+.spinner { width: 34px; height: 34px; border-width: 2px; border-color: var(--line); border-top-color: var(--ink); animation-duration: 0.9s; animation-timing-function: cubic-bezier(0.5, 0.1, 0.5, 0.9); }
+
+/* ---------- PIXPAKO: the games are allowed to be loud ----------
+   The page stays black and white; the game tiles are glossy, colourful and glow in each game's
+   accent colour (--glow-c, from src/pixpako/render/gameThemes.ts). */
+.pp-game {
+  border-radius: var(--r-lg);
+  border: 0;
+  background:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, 0.35), transparent 55%),
+    var(--art);
+  background-size: 100% 100%, 180% 180%;
+  background-position: 0 0, 0% 0%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 6px 18px -10px var(--glow-c, #000);
+  transition: transform 0.35s var(--ease-spring), box-shadow 0.35s var(--ease), background-position 1.2s var(--ease);
+}
+.pp-game:hover {
+  transform: translateY(-5px) rotate(-0.6deg) scale(1.02);
+  background-position: 0 0, 100% 100%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), inset 0 0 0 1px rgba(255, 255, 255, 0.2), 0 18px 40px -12px var(--glow-c, #000), 0 0 0 1px color-mix(in srgb, var(--glow-c, #000) 40%, transparent);
+}
+.pp-game:active { transform: translateY(-2px) scale(0.98); transition-duration: 0.08s; }
+.pp-game.active {
+  outline: 0;
+  transform: translateY(-3px);
+  background-position: 0 0, 100% 100%;
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow-c, var(--ink)), 0 18px 44px -10px var(--glow-c, #000);
+  animation: glowPulse 2.4s ease-in-out infinite;
+}
+.pp-game::after { background: linear-gradient(to top, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0) 68%); }
+/* The cursor light on tiles is a glossy white highlight. */
+.pp-game.fx-light::before { background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgba(255, 255, 255, 0.35), transparent 60%) !important; mix-blend-mode: soft-light; }
+.pp-game-icon { transition: transform 0.4s var(--ease-spring); }
+.pp-game:hover .pp-game-icon { transform: scale(1.25) rotate(-10deg) translateY(-2px); }
+.pp-game.active .pp-game-icon { animation: bob 1.6s ease-in-out infinite; }
+.pp-game em { background: rgba(0, 0, 0, 0.45); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.22); }
+.pp-game-detail {
+  position: relative; overflow: hidden; border-radius: var(--r-lg); background: var(--surface); padding-top: 18px;
+  box-shadow: inset 0 1px 0 var(--sheen), inset 0 0 0 1px var(--line), 0 12px 32px -18px var(--glow-c, transparent);
+  animation: rise 0.35s var(--ease);
+}
+/* The selected game's colours as a band across the top of its details. */
+.pp-game-detail::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--art); }
+.pp-game-detail .pp-pitch { background: var(--art); -webkit-background-clip: text; background-clip: text; color: transparent; filter: saturate(1.2); }
+[data-theme='light'] .pp-game-detail .pp-pitch { filter: saturate(1.3) brightness(0.8); }
+.pp-hero-title h1 { letter-spacing: 0.02em; }
+.pp-hero-title h1 b { box-shadow: var(--shadow-md), inset 0 1px 0 rgba(255, 255, 255, 0.16); background: linear-gradient(180deg, color-mix(in srgb, var(--ink) 86%, var(--paper)), var(--ink)); }
+.pp-kicker { letter-spacing: 0.24em; }
+.pp-tag { backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: var(--shadow-sm); }
+
+/* ---------- Scrollbars ---------- */
+* { scrollbar-color: var(--line-strong) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line-strong); border: 3px solid transparent; background-clip: padding-box; border-radius: 99px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ---------- Entrance: the workspace settles in once on load ---------- */
+.workspace > *, .pp-main > * { animation: settle 0.7s var(--ease) both; }
+.workspace > :nth-child(2), .pp-main > :nth-child(2) { animation-delay: 0.08s; }
+
+/* ---------- Theme switch: a circular reveal from the toggle (View Transitions) ---------- */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-new(root) { animation: reveal 0.6s var(--ease); }
+
+@keyframes glowPulse { 50% { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--glow-c, var(--ink)), 0 22px 54px -8px var(--glow-c, #000); } }
+@keyframes bob { 50% { transform: translateY(-3px) rotate(-6deg) scale(1.12); } }
+@keyframes reveal { from { clip-path: circle(0 at var(--vt-x, 50%) var(--vt-y, 0%)); } to { clip-path: circle(150% at var(--vt-x, 50%) var(--vt-y, 0%)); } }
+@keyframes settle { from { opacity: 0; transform: translateY(10px) scale(0.995); } }
+@keyframes heroIn { from { opacity: 0; transform: translateY(16px) scale(0.98); filter: blur(6px); } }
+@keyframes cardIn { from { opacity: 0; transform: translateY(14px) scale(0.98); } }
+@keyframes toastIn { from { opacity: 0; transform: translateY(-10px) scale(0.96); } }
+@keyframes sheen { 0%, 60% { background-position: 100% 0; } 100% { background-position: -150% 0; } }
+
+@media (max-width: 960px) {
+  body { background: var(--bg); }
+  .hero-card { padding: 22px; }
+  .hero-card h1 { font-size: 28px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body::after { display: none; }
+  .grad-text { background: var(--ink); }
+}

@@ -1,0 +1,40 @@
+name: PIXELLOOM
+
+# Runs the same checks as the Netlify build (tests, typecheck, build) on every push and pull
+# request that touches the app, so a broken change is caught before it reaches the live site.
+on:
+  push:
+    paths: ['pixelloom/**', 'netlify.toml', '.github/workflows/pixelloom.yml']
+  pull_request:
+    paths: ['pixelloom/**', 'netlify.toml', '.github/workflows/pixelloom.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pixelloom-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: pixelloom
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pixelloom/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - name: Bundle size report
+        run: |
+          echo "### Build output" >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          du -h dist/assets/*.js dist/assets/*.css dist/avatars/*.glb | sort -h >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
