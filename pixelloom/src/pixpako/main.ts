@@ -987,6 +987,28 @@ function applyGate(c: typeof controls): void {
   }
 }
 
+/**
+ * Climbing: tells the camera when a ladder is at hand (hand raises climb instead of jumping), and
+ * shows how to climb, once per input type, the first time PIXPAKO reaches one.
+ */
+const climbHintShown = new Set<Mode>();
+function climbHelp(): void {
+  const hero = game.hero;
+  const near = !arcade.active && phase === 'playing' && (hero.climbing || !!hero.reachable());
+  motion.climbContext = near;
+  if (!near || climbHintShown.has(mode)) return;
+  climbHintShown.add(mode);
+  const text =
+    mode === 'camera'
+      ? tr('Ladder: raise your left and right hands in turn to climb.')
+      : mode === 'touch'
+        ? tr('Ladder: swipe up and hold to climb. Swipe diagonally to jump off.')
+        : mode === 'pad'
+          ? tr('Ladder: push up to climb, A to jump off.')
+          : tr('Ladder: hold ↑ to climb, Space to jump off.');
+  toast(text, 'info', 4500);
+}
+
 /** Controller rumble, plus a short phone vibration when playing by touch (Android; iOS has no API). */
 function rumble(strength: number, ms: number): void {
   gamepad.rumble(strength, ms);
@@ -1027,6 +1049,7 @@ function frame(now: number): void {
   syncPads();
   for (const a of padActions) onPadAction(a);
   showGesture();
+  climbHelp();
   if (prefs.value.graphics === 'auto') {
     const t = adaptive.sample(frameMs);
     if (t !== null) applyQuality(t);
@@ -1049,6 +1072,8 @@ function frame(now: number): void {
     const input = phase === 'playing' ? controls : noControls();
     while (acc >= STEP) {
       game.step(input);
+      // Climb steps are a pulse: they count once per frame, not once per physics step.
+      input.climbSteps = 0;
       acc -= STEP;
     }
   } else acc = 0;

@@ -22,6 +22,7 @@ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js
 import type { WeaponName } from '../arcade/types';
 import type { HeroAnim } from '../core/hero';
 import { makeProp } from './props';
+import { curl, reach } from './grip';
 
 /**
  * The PIXPAKO character (from the project's Google Drive, 38 MB), bundled with meshopt-compressed
@@ -226,6 +227,10 @@ export class PakoActor {
   private propName: WeaponName | null = null;
   /** Holds the current pose (PAKOENGINE's "Still Reaching" freeze): animation and body feel stop. */
   frozen = false;
+  /** Arm chains for gripping: [upper arm, forearm], the hand, and its finger bones (per side). */
+  private readonly arms: { joints: Object3D[]; hand: Object3D; fingers: Object3D[] }[] = [];
+  /** World points the hands hold on to (climbing), or null for the animation's own arms. */
+  private grips: [Vector3, Vector3] | null = null;
 
   constructor(
     private readonly asset: PakoAsset,
@@ -256,6 +261,24 @@ export class PakoActor {
     this.model.traverse((o) => {
       if (!this.hand && /RightHand$/i.test(o.name)) this.hand = o;
     });
+    for (const side of ['Left', 'Right']) {
+      const find = (re: RegExp): Object3D | undefined => {
+        let hit: Object3D | undefined;
+        this.model.traverse((o) => {
+          if (!hit && re.test(o.name)) hit = o;
+        });
+        return hit;
+      };
+      const upper = find(new RegExp(`${side}Arm$`, 'i'));
+      const fore = find(new RegExp(`${side}ForeArm$`, 'i'));
+      const hand = find(new RegExp(`${side}Hand$`, 'i'));
+      if (!upper || !fore || !hand) continue;
+      const fingers: Object3D[] = [];
+      hand.traverse((o) => {
+        if (o !== hand && new RegExp(`${side}Hand(Thumb|Index|Middle|Ring|Pinky)[1-3]$`, 'i').test(o.name)) fingers.push(o);
+      });
+      this.arms.push({ joints: [upper, fore], hand, fingers });
+    }
   }
 
   /** Puts a prop (candy-cane sword, blaster, hammer, umbrella) in PIXPAKO's right hand. */
@@ -339,6 +362,25 @@ export class PakoActor {
     if (this.frozen) return;
     this.feel(dt);
     this.mixer.update(dt);
+    if (this.grips) this.applyGrips();
+  }
+
+  /**
+   * Hands on the grip points (left, right) in world space, e.g. ladder rungs; null releases them
+   * to the animation. Applied after each animation update.
+   */
+  setGrips(grips: [Vector3, Vector3] | null): void {
+    this.grips = grips;
+  }
+
+  private applyGrips(): void {
+    const [l, r] = this.grips!;
+    this.root.updateMatrixWorld(true);
+    // arms[0] is the rig's left side: with PIXPAKO facing the surface that is screen left.
+    this.arms.forEach((arm, i) => {
+      reach(arm.joints, arm.hand, i === 0 ? l : r);
+      curl(arm.fingers, 0.9);
+    });
   }
 
   /** Kick of squash (negative) or stretch (positive), e.g. from a game event. */

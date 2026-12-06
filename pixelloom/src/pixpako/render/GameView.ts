@@ -15,6 +15,8 @@ import type { Game, GameEvent } from '../core/Game';
 import { HERO_ID } from '../core/Game';
 import { HERO } from '../core/hero';
 import { RACER } from '../core/racer';
+import { hangHeight } from '../core/climb';
+import { gripPoints } from './grip';
 import type { LevelDef } from '../core/types';
 import { Effects } from './Effects';
 import { MonsterSprites } from './MonsterSprites';
@@ -226,13 +228,20 @@ export class GameView {
     hero.root.visible = game.heroActive;
     if (game.heroActive) {
       const b = h.body;
-      hero.root.position.set(b.x, b.y, 0);
+      // Climbing: a step closer to the ladder, so the short arms reach the rungs.
+      hero.root.position.set(b.x, b.y, h.climb ? -0.05 : 0);
       const anim = h.anim();
       const speed = Math.abs(b.vx);
       hero.play(anim, anim === 'run' ? speed / 5.2 : anim === 'walk' ? speed / 1.9 : 1);
-      // Climbing or hanging: turned towards the surface (back to the camera).
-      if (anim === 'climbwall' || anim === 'hang') hero.faceAngle(Math.PI, dt);
-      else hero.face(h.facing, dt);
+      // Climbing or hanging: turned towards the surface (back to the camera), hands on the rungs.
+      if (h.climb) {
+        hero.faceAngle(Math.PI, dt);
+        const g = gripPoints(h.climb.box, b.y, HERO.h, h.climb.hang);
+        hero.setGrips([g.left, g.right]);
+      } else {
+        hero.face(h.facing, dt);
+        hero.setGrips(null);
+      }
       // Losing a life: spin and shrink into the snow puff, then pop back at the checkpoint.
       if (!h.alive) {
         this.deathSpin = Math.min(1, this.deathSpin + dt * 3);
@@ -275,8 +284,18 @@ export class GameView {
       v.label.classList.toggle('supporter', r.supporter);
       v.pending += dt;
       if (!onScreen) continue;
-      v.actor.play(b.grounded ? 'idle' : b.vy > 0 ? 'jump' : 'fall');
-      v.actor.face(r.facing, dt);
+      if (r.climb) {
+        // Holding a ladder: the climbing pose, turned towards it (or hanging when at the top).
+        const atTop = b.y >= hangHeight(r.climb.box, RACER.h) - 0.01;
+        v.actor.play(atTop ? 'hang' : 'climbwall');
+        v.actor.faceAngle(Math.PI, dt);
+        const g = gripPoints(r.climb.box, b.y, RACER.h, atTop);
+        v.actor.setGrips([g.left, g.right]);
+      } else {
+        v.actor.play(b.grounded ? 'idle' : b.vy > 0 ? 'jump' : 'fall');
+        v.actor.face(r.facing, dt);
+        v.actor.setGrips(null);
+      }
       const fullRate = animated++ < TIERS[this.tier].fullRateRacers;
       if (fullRate || this.frameNo % 2 === 0) {
         v.actor.update(Math.min(v.pending, 0.25));

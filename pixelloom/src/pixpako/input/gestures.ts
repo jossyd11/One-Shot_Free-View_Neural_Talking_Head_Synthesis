@@ -40,7 +40,7 @@ export type GestureName =
   | 'hold-charge'
   | 'release-power-jump';
 
-type Phase = 'pending' | 'pair' | 'walk' | 'run' | 'charge' | 'block' | 'done';
+type Phase = 'pending' | 'pair' | 'walk' | 'run' | 'charge' | 'block' | 'up' | 'done';
 
 interface Finger {
   x0: number;
@@ -67,7 +67,9 @@ const PULSE_MS = 90;
  *
  *  - hold left / right side        walk that way (drag further that way to run)
  *  - swipe left / right            run that way while the finger stays down
- *  - swipe up                      jump (diagonal = jump that way)
+ *  - swipe up                      jump (diagonal = jump that way); at a ladder, swipe up and
+ *                                  keep the finger down to climb, swipe diagonally to leap off
+ *  - swipe down and hold           block; on a ladder, climbs down
  *  - hold the middle, then release power jump (longer hold = higher, like chat power 1-10)
  *  - swipe down and hold           block
  *  - tap                           kick
@@ -76,6 +78,8 @@ const PULSE_MS = 90;
 export class GestureRecognizer {
   private readonly fingers = new Map<number, Finger>();
   private jumpUntil = 0;
+  /** A straight swipe up is also "up" (it climbs at a ladder); a diagonal one is a real jump. */
+  private straightJump = false;
   private steerUntil = 0;
   private steerDir = 0;
   private kickUntil = 0;
@@ -181,11 +185,17 @@ export class GestureRecognizer {
         move = f.dir;
         out.run ||= f.phase === 'run';
       } else if (f.phase === 'charge') out.crouch = true;
-      else if (f.phase === 'block') out.block = true;
+      else if (f.phase === 'block') {
+        out.block = true;
+        // Down on a ladder (blocking wins on the ground, so this changes nothing there).
+        out.crouch = true;
+      } else if (f.phase === 'up') out.up = true;
     }
     if (t < this.steerUntil) move = this.steerDir;
     if (move !== 0 && Math.abs(move) >= Math.abs(out.move)) out.move = move;
-    out.jump ||= t < this.jumpUntil;
+    const jumping = t < this.jumpUntil;
+    out.jump ||= jumping;
+    if (jumping && this.straightJump) out.up = true;
     out.kick ||= t < this.kickUntil;
     out.dance ||= t < this.danceUntil;
   }
@@ -197,7 +207,9 @@ export class GestureRecognizer {
       const steer = Math.abs(dx) > -dy * 0.45 ? (Math.sign(dx) as -1 | 1) : 0;
       const name: GestureName = wasCharging ? 'release-power-jump' : steer < 0 ? 'swipe-jump-left' : steer > 0 ? 'swipe-jump-right' : 'swipe-jump';
       this.jump(t, steer, name);
-      f.phase = 'done';
+      // A straight swipe that stays down keeps pressing up (climbing a ladder).
+      f.phase = steer === 0 && !wasCharging ? 'up' : 'done';
+      this.straightJump = steer === 0 && !wasCharging;
     } else if (dy > Math.abs(dx)) {
       f.phase = 'block';
       this.last = { name: 'swipe-block', t };
@@ -210,6 +222,7 @@ export class GestureRecognizer {
 
   private jump(t: number, steer: number, name: GestureName): void {
     this.jumpUntil = t + JUMP_HOLD_MS;
+    this.straightJump = false;
     if (steer !== 0) {
       this.steerDir = steer;
       this.steerUntil = t + STEER_MS;

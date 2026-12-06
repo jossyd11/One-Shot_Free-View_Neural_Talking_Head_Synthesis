@@ -72,6 +72,9 @@ export function padToControls(p: PadLike, out: Controls): void {
   if (move !== 0 && Math.abs(move) >= Math.abs(out.move)) out.move = move;
   out.run ||= tiltRun || pressed(p, BTN.X) || pressed(p, BTN.RT) || pressed(p, BTN.LT);
   out.jump ||= pressed(p, BTN.A);
+  // A is a real jump button (it leaps off a ladder); up climbs. Up never jumped on a pad.
+  out.jumpKey ||= pressed(p, BTN.A);
+  out.up ||= pressed(p, BTN.UP) || (s.y < -CROUCH_TILT && Math.abs(s.x) < 0.5);
   out.crouch ||= pressed(p, BTN.DOWN) || (s.y > CROUCH_TILT && Math.abs(s.x) < 0.5);
   out.kick ||= pressed(p, BTN.B);
   out.block ||= pressed(p, BTN.RB) || pressed(p, BTN.LB);

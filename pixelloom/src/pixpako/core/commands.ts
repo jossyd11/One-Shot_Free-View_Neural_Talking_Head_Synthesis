@@ -7,7 +7,12 @@ export interface JumpCommand {
   power: number;
   /** Clock slot to jump on, or -1 to jump as soon as the racer is standing. */
   time: number;
+  /** A climb instead of a jump: steps up (+) or down (-) a climbable. dir and power are unused. */
+  climb?: number;
 }
+
+/** Most climb steps one command can ask for. */
+export const MAX_CLIMB = 10;
 
 export type ChatCommand =
   | { type: 'join'; skin: number }
@@ -27,7 +32,8 @@ const INT = /^-?\d{1,3}$/;
  *  - `join` or `join 3` (skin 0-8; random if omitted), `exit`, `reset`
  *  - `r 5` / `l 3`: jump right/left with power 1-10
  *  - `r 5 2`: the same, but wait until the clock shows 2
- *  - chains: `r 5 l 3 r 2 4`
+ *  - `c 3`: climb 3 steps up a ladder (`c -2` climbs down), when standing at or holding one
+ *  - chains: `r 5 l 3 r 2 4`, `c 3 r 4`
  * A leading `!` is accepted on every command (`!join`, `!r 5`). Anything else returns null,
  * so normal chat never moves anyone.
  */
@@ -47,6 +53,12 @@ export function parseCommand(text: string): ChatCommand | null {
   while (i < tokens.length && jumps.length < MAX_CHAIN) {
     const d = tokens[i];
     const p = tokens[i + 1];
+    if (d === 'c' && p && INT.test(p) && Number(p) !== 0) {
+      const n = Math.max(-MAX_CLIMB, Math.min(MAX_CLIMB, Number(p)));
+      jumps.push({ dir: 1, power: 0, time: -1, climb: n });
+      i += 2;
+      continue;
+    }
     if ((d !== 'r' && d !== 'l') || !p || !INT.test(p)) break;
     const power = Math.min(MAX_POWER, Math.max(1, Number(p)));
     let time = -1;
@@ -68,5 +80,6 @@ export const COMMAND_HELP = [
   tr('r 5  /  l 3   jump right / left, power 1-10'),
   tr('r 5 2   jump when the clock shows 2'),
   tr('r 5 l 3   chain jumps'),
+  tr('c 3   climb 3 steps up a ladder'),
   tr('reset  back to the start  ·  exit  leave'),
 ] as const;

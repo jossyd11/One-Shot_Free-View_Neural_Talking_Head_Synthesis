@@ -24,7 +24,8 @@ interface Body {
   y: number;
   /** 0 = standing tall, 1 = deep squat (knees forward, hips down). */
   bend: number;
-  arms: 'down' | 'guard' | 'up' | 'punch' | 'one';
+  /** one: the player's right hand up; oneL: the left hand up. */
+  arms: 'down' | 'guard' | 'up' | 'punch' | 'one' | 'oneL';
   knee: boolean;
 }
 
@@ -120,6 +121,8 @@ function skeleton(b: Body, o: SimOptions): [number, number][] {
             ? [shx + T * 0.6, sy, shx + T * 1.25, sy + T * 0.02]
             : kind === 'one' && side === -1
               ? [shx - T * 0.1, sy - T * 0.5, shx - T * 0.05, sy - T * 1.1]
+              : kind === 'oneL' && side === 1
+                ? [shx + T * 0.1, sy - T * 0.5, shx + T * 0.05, sy - T * 1.1]
               : [shx + side * T * 0.08, sy + T * 0.55, shx + side * T * 0.1, sy + T * 1.05];
     set(side === 1 ? 13 : 14, ex, ey);
     set(side === 1 ? 15 : 16, wx, wy);

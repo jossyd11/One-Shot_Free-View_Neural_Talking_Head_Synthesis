@@ -72,6 +72,9 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
       { kind: 'skeleton', x: 60, y: 10, range: 4 },
       { kind: 'goblin', x: 74, y: 0, range: 4 },
     ],
+    // Risky shortcut: leap from the high platform and grab the ice ladder on the tall wall (skips
+    // the power jump). A miss lands on the icicles in the pit.
+    climbables: [{ x: 56.2, y: 4, w: 0.8, h: 6 }],
     par: 40,
   },
   {
@@ -147,6 +150,9 @@ export const LEVELS: readonly LevelDef[] = Object.freeze([
       { kind: 'goblin', x: 70, y: 0, range: 6 },
       { kind: 'eye', x: 72, y: 2.2, range: 4 },
     ],
+    // From the sliding lift, leap and grab the ladder on the peak wall instead of the 2.2 m jump
+    // up to its top. It hangs over the icicle pit: hold on.
+    climbables: [{ x: 46.2, y: 2.5, w: 0.8, h: 5.9 }],
     par: 60,
   },
 ]);

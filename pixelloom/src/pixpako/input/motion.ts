@@ -14,7 +14,7 @@ export type MotionProfile = 'stand' | 'seat';
 export type MotionStatus = 'no-person' | 'step-back' | 'calibrating' | 'ready';
 
 /** Moves the classifier reports (also the vocabulary of setup checks and recorded fixtures). */
-export type MoveName = 'Left' | 'Right' | 'Run' | 'Jump' | 'Squat' | 'Duck' | 'Kick' | 'Punch' | 'Block' | 'Dance';
+export type MoveName = 'Left' | 'Right' | 'Run' | 'Jump' | 'Squat' | 'Duck' | 'Kick' | 'Punch' | 'Block' | 'Dance' | 'Climb';
 
 export interface MotionReading {
   controls: Controls;
@@ -78,6 +78,10 @@ export const MOTION = Object.freeze({
   },
   seat: { walk: 0.22, run: 0.55, crouchOn: 0.22, crouchOff: 0.12, crouchHold: 0.15, punch: 1.1, handUp: 0.35 },
   danceHold: 0.4,
+  /** Climbing: a wrist this far above the nose (body units) is a raised hand; below the shoulders it is down again. */
+  climbHandUp: 0.15,
+  /** A raise counts as a climb step once it has been the only raised hand this long (s): raising both (dance) never climbs. */
+  climbSettle: 0.15,
   kickCooldown: 0.35,
   /** How fast the standing height follows slow drift (per second). */
   drift: 0.25,
@@ -126,6 +130,17 @@ export class MotionClassifier {
   private bothUpSince = -1;
   private danced = false;
   private lastKick = -Infinity;
+  /**
+   * Set by the game while PIXPAKO is at or on a climbable. Then raising the left and right hand
+   * in turn climbs one step each, and one raised hand is never a (seated) jump.
+   */
+  climbContext = false;
+  /** Which hand is up for climbing (per hand), and which one climbed last (alternation). */
+  private climbUp: [boolean, boolean] = [false, false];
+  /** When each hand went up (s), and whether that raise has been counted. */
+  private climbSince: [number, number] = [-1, -1];
+  private climbCounted: [boolean, boolean] = [false, false];
+  private lastClimbHand: 0 | 1 | -1 = -1;
   /** A kick fires once per knee raise / punch; it re-arms when the limb comes back. */
   private kickArmed = true;
   private lastT = 0;
@@ -217,6 +232,7 @@ export class MotionClassifier {
 
     if (this.profile === 'stand') this.stand(p, out, seen, t);
     else this.seat(p, frame, out, seen, t);
+    this.climbHands(p, out, seen, t);
 
     // Follow slow height drift while standing normally (camera tilt, leaning back in a chair).
     if (!this.jumping && !this.crouching && Math.abs(out.lift) < 0.08 && Math.abs(this.rise) < 0.3) {
@@ -425,6 +441,62 @@ export class MotionClassifier {
       out.moves.push('Block');
     } else if (!this.jumping && this.punch(p, seen, this.th(cfg.punch) * u, 0.5 * u)) this.kick(out, t, 'Punch');
     else this.kickArmed = true;
+  }
+
+  /**
+   * Hand-over-hand: each new raise of the other hand is one climb step. The same hand twice in a
+   * row does nothing, and both hands up (dance) never climbs. Only counted in climb context.
+   */
+  private climbHands(p: ImagePoint[], out: MotionReading, seen: (i: number) => boolean, t: number): void {
+    if (!this.climbContext) {
+      this.climbUp = [false, false];
+      this.climbSince = [-1, -1];
+      this.climbCounted = [false, false];
+      this.lastClimbHand = -1;
+      return;
+    }
+    const u = this.base!.unit;
+    const nose = p[L.nose]!;
+    const shoulderY = (p[L.lShoulder]!.y + p[L.rShoulder]!.y) / 2;
+    const wrists = [L.lWrist, L.rWrist] as const;
+    const now = wrists.map((w, i) => {
+      if (!seen(w)) return false;
+      const y = p[w]!.y;
+      // Hysteresis: up above the head, down again only below the shoulders.
+      return this.climbUp[i] ? y < shoulderY : y < nose.y - MOTION.climbHandUp * u;
+    }) as [boolean, boolean];
+    // Strictly above the head (no hysteresis), for "is the other hand also up right now".
+    const high = wrists.map((w) => seen(w) && p[w]!.y < nose.y - MOTION.climbHandUp * u);
+    for (const i of [0, 1] as const) {
+      if (!now[i]) {
+        this.climbSince[i] = -1;
+        this.climbCounted[i] = false;
+        continue;
+      }
+      if (this.climbSince[i] < 0) this.climbSince[i] = t;
+      const other = (1 - i) as 0 | 1;
+      // Both up together is a dance, never a step: this raise is spent.
+      if (high[other] && this.climbSince[other] >= 0 && Math.abs(this.climbSince[other] - this.climbSince[i]) < MOTION.climbSettle) {
+        this.climbCounted[i] = true;
+        continue;
+      }
+      if (!this.climbCounted[i] && t - this.climbSince[i] >= MOTION.climbSettle && !high[other] && this.lastClimbHand !== i) {
+        this.climbCounted[i] = true;
+        out.controls.climbSteps++;
+        this.lastClimbHand = i;
+        if (!out.moves.includes('Climb')) out.moves.push('Climb');
+      }
+    }
+    this.climbUp = now;
+    // On a ladder a raised hand is a climb, never a jump or a dance.
+    if (now[0] || now[1]) {
+      if (this.profile === 'seat') {
+        out.controls.jump = false;
+        out.moves = out.moves.filter((m) => m !== 'Jump');
+      }
+      out.controls.dance = false;
+      out.moves = out.moves.filter((m) => m !== 'Dance');
+    }
   }
 
   /** A wrist straight out to the side at shoulder height. */

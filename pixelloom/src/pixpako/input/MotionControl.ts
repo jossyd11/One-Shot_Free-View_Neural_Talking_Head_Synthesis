@@ -259,6 +259,7 @@ export class MotionControl {
         this.lastPoints = points;
         const t = captured / 1000;
         this.reading = this.classifier.update(points, t, aspect);
+        this.pendingSteps += this.reading.controls.climbSteps;
         this.recorder?.add(points, t);
         if (this.check) {
           this.checkState = this.check.update(this.reading, t);
@@ -293,9 +294,19 @@ export class MotionControl {
     this.stats.fps = this.frameTimes.length;
   }
 
+  /** Camera climb steps counted since the last sample() (readings arrive at the camera's rate). */
+  private pendingSteps = 0;
+
+  /** Tell the classifier whether PIXPAKO is at a climbable (hand raises climb instead of jumping). */
+  set climbContext(on: boolean) {
+    this.classifier.climbContext = on;
+  }
+
   sample(out: Controls): void {
     const c = this.reading?.controls;
     if (!c || this.check) return; // no game input while checking moves
+    out.climbSteps += this.pendingSteps;
+    this.pendingSteps = 0;
     if (c.move !== 0 && Math.abs(c.move) >= Math.abs(out.move)) out.move = c.move;
     out.run ||= c.run;
     out.jump ||= c.jump;

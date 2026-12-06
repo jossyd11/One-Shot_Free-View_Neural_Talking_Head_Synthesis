@@ -251,7 +251,7 @@ export class Game {
       }
       const rode = this.carry(b);
       const prevBottom = b.y;
-      const fired = r.control(dt, ticked);
+      const fired = r.control(dt, ticked, this.level.climbables ?? [], this.hero.ledges);
       if (fired) this.events.push({ type: 'jump', who: r.name, power: fired.power, x: b.x, y: b.y });
       moveBody(b, dt, this.solids);
       this.inherit(b, rode, dt);

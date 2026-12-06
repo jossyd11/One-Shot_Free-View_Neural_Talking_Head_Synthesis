@@ -27,6 +27,7 @@ import type { TierSettings } from './quality';
 import type { Box, LevelDef } from '../core/types';
 import { tr } from '../../i18n';
 import type { GameTheme } from './gameThemes';
+import { RUNG } from './grip';
 
 export interface Palette {
   sky: string;
@@ -180,7 +181,7 @@ export class World {
   /** An ice ladder over a climbable box: two rails and a rung every 35 cm, just behind PIXPAKO. */
   private ladder(c: Box): Group {
     const grp = new Group();
-    const z = -0.35;
+    const z = RUNG.z;
     for (const x of [c.x + 0.06, c.x + c.w - 0.06]) {
       const rail = new Mesh(new BoxGeometry(0.08, c.h, 0.08), this.mats.ice);
       rail.position.set(x, c.y + c.h / 2, z);
@@ -188,7 +189,7 @@ export class World {
       grp.add(rail);
     }
     const rung = new BoxGeometry(c.w - 0.12, 0.06, 0.06);
-    for (let y = c.y + 0.3; y < c.y + c.h - 0.05; y += 0.35) {
+    for (let y = c.y + RUNG.first; y < c.y + c.h - 0.05; y += RUNG.spacing) {
       const r = new Mesh(rung, this.mats.ice);
       r.position.set(c.x + c.w / 2, y, z);
       r.castShadow = true;

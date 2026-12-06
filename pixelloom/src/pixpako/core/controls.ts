@@ -18,6 +18,8 @@ export interface Controls {
    * On a climbable only this jumps off. Filled in by mergeControls for inputs that don't set it.
    */
   jumpKey: boolean;
+  /** Pulse: discrete climb steps this frame (camera hand raises). 0 most frames. */
+  climbSteps: number;
   /** Held while standing: charges a power jump (released by jumping). */
   crouch: boolean;
   /** Pulse: one kick per rising edge. */
@@ -34,6 +36,7 @@ export const noControls = (): Controls => ({
   jump: false,
   up: false,
   jumpKey: false,
+  climbSteps: 0,
   crouch: false,
   kick: false,
   block: false,
@@ -48,6 +51,7 @@ export function mergeControls(into: Controls, from: Readonly<Controls>): Control
   into.up ||= from.up;
   // A jump from an input with no up direction (touch, camera, gamepad A) is a real jump press.
   into.jumpKey ||= from.jumpKey || (from.jump && !from.up);
+  into.climbSteps += from.climbSteps;
   into.crouch ||= from.crouch;
   into.kick ||= from.kick;
   into.block ||= from.block;
