@@ -1,6 +1,7 @@
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
+  Box3,
   BoxGeometry,
   CanvasTexture,
   Color,
@@ -657,7 +658,25 @@ export class Director {
     a.root.position.set(s.pose === 'walk' ? -0.8 : 0, 0.02, 0);
   }
 
-  private shoot(shot: Shot, p: number, t: number): void {
+  /** The camera set-up at time t: the scene's own shot, or the latest cut inside it. */
+  private shotAt(s: Scene, t: number): { shot: Shot; p: number; focus?: PropId } {
+    let shot = s.shot;
+    let from = s.start;
+    let to = s.end;
+    let focus: PropId | undefined;
+    for (const c of s.cuts ?? []) {
+      if (c.at > t) {
+        to = c.at;
+        break;
+      }
+      shot = c.shot;
+      focus = c.focus;
+      from = c.at;
+    }
+    return { shot, p: clamp01((t - from) / Math.max(0.01, to - from)), focus };
+  }
+
+  private shoot(shot: Shot, p: number, t: number, focus?: PropId): void {
     const cam = this.camera;
     const tall = this.aspect === '9:16';
     const k = tall ? 1 : 0.82;
@@ -691,6 +710,29 @@ export class Director {
         cam.position.set(1.3, 1.7, tall ? 4 : 4.6);
         look.y = 1.2;
         break;
+      case 'insert': {
+        // B-roll: a slow push on the prop that carries the scene (a receipt, a mitten crate, a window).
+        const o = focus ? this.props.get(focus) : undefined;
+        if (o?.visible) {
+          o.updateMatrixWorld(true);
+          const box = new Box3().setFromObject(o);
+          const at = box.getCenter(new Vector3());
+          const size = box.getSize(new Vector3());
+          // Back off far enough to frame the whole prop (it should read in under a second).
+          // Fit both the height (vertical field of view) and the width (narrow in 9:16).
+          const vHalf = Math.tan((cam.fov * Math.PI) / 360);
+          const hHalf = vHalf * cam.aspect;
+          const byHeight = Math.max(size.y, 0.3) / (2 * vHalf);
+          const byWidth = Math.max(size.x, size.z * 0.7, 0.3) / (2 * hHalf);
+          const dist = Math.max(byHeight, byWidth) * 1.25 + 0.3;
+          look.copy(at);
+          cam.position.set(at.x + dist * 0.28 - p * 0.08, at.y + dist * 0.22, at.z + dist - p * dist * 0.12);
+        } else {
+          cam.position.set(-0.3, 1.45, (tall ? 2.2 : 2.5) - p * 0.15);
+          look.y = 1.4;
+        }
+        break;
+      }
     }
     // A touch of handheld drift so nothing feels static.
     cam.position.x += Math.sin(t * 0.7) * 0.03;
@@ -725,9 +767,13 @@ export class Director {
       this.drawClip(ctx);
     } else {
       this.animate(s, p, t, dt, info);
-      this.shoot(s.shot, p, t);
+      const shot = this.shotAt(s, t);
+      this.shoot(shot.shot, shot.p, t, shot.focus);
       this.renderer.render(this.three, this.camera);
+      // A recap looks like memory: faded and cold.
+      if (s.transition === 'previously') ctx.filter = 'grayscale(0.85) contrast(1.05) brightness(0.92)';
       ctx.drawImage(this.renderer.domElement, 0, 0, this.w, this.h);
+      ctx.filter = 'none';
     }
     this.overlay(ctx, script, s, i, t, info);
   }
@@ -823,6 +869,21 @@ export class Director {
     const kind = this.drewClip ? 'GAMEPLAY' : script.series === 'shield_moments' ? 'PREVIEW · NOT GAMEPLAY' : script.canon === 'SKIT' ? 'SKIT · NOT CANON' : 'STORY';
     this.pill(ctx, kind, pad, pad + (tall ? 40 * u : 0), font(17), 'light');
     if (s.tag) this.pill(ctx, s.tag.toUpperCase(), pad, pad + (tall ? 40 * u : 0) + 44 * u, font(16, 600), 'dark');
+    else if (script.part) this.pill(ctx, `PART ${script.part}`, pad, pad + (tall ? 40 * u : 0) + 44 * u, font(16, 600), 'dark');
+
+    // Transitions: memory for a recap, a rewind out of a cold open.
+    const local = t - s.start;
+    if (s.transition === 'previously') {
+      this.pill(ctx, 'PREVIOUSLY', W / 2 - 70 * u, H * (tall ? 0.32 : 0.3), font(16, 700), 'dark');
+    } else if (s.transition === 'rewind' && local < 0.6) {
+      const a = 1 - local / 0.6;
+      ctx.fillStyle = `rgba(255,255,255,${0.55 * a})`;
+      ctx.fillRect(0, 0, W, H);
+      // Tape-rewind streaks.
+      ctx.fillStyle = `rgba(255,255,255,${0.35 * a})`;
+      for (let k = 0; k < 6; k++) ctx.fillRect(0, ((k * 0.17 + local * 3) % 1) * H, W, 3 * u);
+      this.pill(ctx, '◀◀ EARLIER', W / 2 - 78 * u, H * 0.46, font(18, 700), 'light');
+    }
     ctx.font = font(15, 600);
     const brand = 'PAKO';
     ctx.textAlign = 'right';

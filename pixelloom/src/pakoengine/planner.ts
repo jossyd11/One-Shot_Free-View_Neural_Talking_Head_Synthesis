@@ -20,6 +20,8 @@ import {
   type Speaker,
   type Tone,
 } from './bible';
+import { craftOf, type Craft } from './craft';
+import { FUNNEL_OF, threadsOf, type Funnel, type ThreadRole } from './story';
 
 /**
  * Turns Story Bible material into timed scripts and posting batches. Pure functions: no DOM, no
@@ -28,9 +30,10 @@ import {
 
 export type Aspect = '9:16' | '16:9';
 export type Cta = 'follow' | 'comment' | 'play';
-export type Shot = 'wide' | 'close' | 'push' | 'low' | 'orbit' | 'dutch';
+/** insert: a close-up of a prop (b-roll), aimed at Scene.cuts[].focus. */
+export type Shot = 'wide' | 'close' | 'push' | 'low' | 'orbit' | 'dutch' | 'insert';
 export type Sting = 'whoosh' | 'hit' | 'tick' | 'freeze' | 'bell' | 'hum' | 'button' | 'none';
-export type BeatKind = 'title' | 'hook' | 'setup' | 'complication' | 'turn' | 'choice' | 'ending' | 'button' | 'recap' | 'outro';
+export type BeatKind = 'title' | 'hook' | 'cold_open' | 'previously' | 'setup' | 'complication' | 'turn' | 'choice' | 'ending' | 'button' | 'recap' | 'outro';
 export type Approval = 'approved' | 'needs_approval' | 'rejected';
 
 /** The bible's config JSON (field names as in the bible). */
@@ -48,6 +51,8 @@ export interface Brief {
   cta: Cta;
   /** A specific series item (skits); empty picks the next unused one. */
   item_id?: string | null;
+  /** Which of the episode's three hook lines opens the post (0–2), for testing hooks against each other. */
+  hook?: number;
 }
 
 export const DEFAULT_BRIEF: Brief = {
@@ -81,6 +86,10 @@ export interface Scene {
   sound: string;
   /** Episode tag shown in a corner during compilations. */
   tag?: string;
+  /** Camera changes inside the scene (absolute times), so no shot holds too long. */
+  cuts?: { at: number; shot: Shot; focus?: PropId }[];
+  /** How the scene comes in: rewind after a cold open, or the faded look of a recap. */
+  transition?: 'rewind' | 'previously';
 }
 
 export interface Script {
@@ -101,6 +110,23 @@ export interface Script {
   thumbnail: string;
   facts: string[];
   jokes: string[];
+  /** The question this post asks (and, for story, answers). */
+  question: string;
+  /** The three hook lines and the one used. */
+  hooks: string[];
+  hook: number;
+  /** The comment to pin under the post. */
+  pinned: string;
+  /** One line pointing at the next post. */
+  tease: string;
+  /** Threads this post plants, echoes or pays (story only). */
+  threads: { id: string; name: string; role: ThreadRole; note: string }[];
+  /** Where it sits on the way from stranger to fan. */
+  funnel: Funnel;
+  /** Story part number across the whole series (1–61), for "Part N" markers. */
+  part?: number;
+  /** The concrete detail the shots should linger on. */
+  detail?: string;
 }
 
 /** What has been posted. Keeps batches from repeating episodes, jokes or invoice lines. */
@@ -313,6 +339,8 @@ export function fitSlots(slots: Slot[]): Slot[] {
 
 const SHOTS: Record<BeatKind, Shot> = {
   title: 'wide',
+  cold_open: 'push',
+  previously: 'wide',
   recap: 'wide',
   hook: 'push',
   setup: 'wide',
@@ -336,7 +364,7 @@ function shotFor(kind: BeatKind, tone: Tone, beat: Beat, i: number): Shot {
 function stingFor(kind: BeatKind, tone: Tone, beat: Beat): Sting {
   if (beat.props?.includes('countdown')) return 'tick';
   if (beat.pose === 'reach' && (kind === 'turn' || kind === 'choice' || kind === 'ending' || kind === 'hook')) return 'freeze';
-  if (kind === 'hook' || kind === 'title' || kind === 'recap') return 'whoosh';
+  if (kind === 'hook' || kind === 'title' || kind === 'recap' || kind === 'cold_open' || kind === 'previously') return 'whoosh';
   if (kind === 'turn') return tone === 'mystery' ? 'hum' : 'hit';
   if (kind === 'button' || kind === 'ending') return tone === 'dry_comedy' ? 'button' : tone === 'heartfelt' ? 'bell' : 'hit';
   if (beat.props?.includes('tree')) return 'bell';
@@ -356,7 +384,8 @@ const STING_NOTE: Record<Sting, string> = {
 
 function toScenes(slots: Slot[], tone: Tone, fallbackSet: SetId, offset = 0): Scene[] {
   let t = offset;
-  return fitSlots(slots).map((s, i) => {
+  const fitted = fitSlots(slots);
+  return fitted.map((s, i) => {
     const start = t;
     t += s.dur;
     const sting = stingFor(s.kind, tone, s.beat);
@@ -375,8 +404,41 @@ function toScenes(slots: Slot[], tone: Tone, fallbackSet: SetId, offset = 0): Sc
     if (s.beat.line) scene.line = s.beat.line;
     if (s.beat.onScreen) scene.onScreen = s.beat.onScreen;
     if (s.tag) scene.tag = s.tag;
+    if (s.kind === 'previously') scene.transition = 'previously';
+    // Coming out of a cold open: rewind to how it started.
+    if (i > 0 && fitted[i - 1]!.kind === 'cold_open') scene.transition = 'rewind';
+    scene.cuts = cutsFor(scene, i);
     return scene;
   });
+}
+
+/** Longest a single camera set-up holds before the edit moves (short-form pacing). */
+export const MAX_SHOT_SEC = 2.6;
+
+/**
+ * Cuts inside a scene: alternate between a close-up of a prop (b-roll), a reaction close-up and a
+ * wider angle, so nothing holds longer than MAX_SHOT_SEC. Spoken lines stay on PAKO (reaction).
+ */
+function cutsFor(s: Scene, index: number): Scene['cuts'] {
+  const len = s.end - s.start;
+  const n = Math.ceil(len / MAX_SHOT_SEC) - 1;
+  if (n <= 0) return undefined;
+  const props = s.props.filter((p) => p !== 'bubble' && p !== 'shield');
+  const step = len / (n + 1);
+  const cycle: Shot[] = s.line ? ['close', props.length ? 'insert' : 'dutch', 'wide'] : [props.length ? 'insert' : 'close', 'wide', 'close'];
+  const out: NonNullable<Scene['cuts']> = [];
+  let prev: Shot = s.shot;
+  for (let k = 1; k <= n; k++) {
+    // Next shot in the cycle that differs from the one on screen (a cut to the same angle is no cut).
+    let shot = cycle[(k - 1 + index) % cycle.length]!;
+    for (let j = 1; shot === prev && j <= cycle.length; j++) shot = cycle[(k - 1 + index + j) % cycle.length]!;
+    if (shot === prev) shot = prev === 'close' ? 'wide' : 'close';
+    prev = shot;
+    const cut: { at: number; shot: Shot; focus?: PropId } = { at: round(s.start + k * step), shot };
+    if (shot === 'insert') cut.focus = props[(k + index) % props.length];
+    out.push(cut);
+  }
+  return out;
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;
@@ -389,38 +451,70 @@ function bestLine(e: Episode): Beat {
   return { ...e.hook, line: withLine?.line, onScreen: e.title.toUpperCase() };
 }
 
-function episodeSlots(e: Episode, dur: number): Slot[] {
-  if (dur <= 10) return [{ kind: 'hook', beat: bestLine(e), dur }];
+interface StoryOpts {
+  hook: number;
+  /** The episode before this one, for the "previously" beat of longer cuts. */
+  prev?: Episode;
+}
+
+/** The hook slot: the beat's image and line, with the chosen hook line written on screen. */
+const hooked = (b: Beat, craft: Craft | undefined, hook: number): Beat => (craft ? { ...b, onScreen: craft.hooks[hook % 3] } : b);
+
+/**
+ * Story structures by length. On top of the bible's beat timings:
+ *  - the first two seconds carry one of the episode's hook lines;
+ *  - "cold" episodes open on the decisive moment, then rewind to how it happened;
+ *  - 60 s cuts open with a short "previously" from the last episode's ending.
+ */
+function episodeSlots(e: Episode, dur: number, opts: StoryOpts = { hook: 0 }): Slot[] {
+  const craft = craftOf(e.id);
+  const h = opts.hook;
+  if (dur <= 10) return [{ kind: 'hook', beat: hooked(bestLine(e), craft, h), dur }];
   if (dur <= 20) {
     // Hook 2 / turn 9 / button 4, scaled to the chosen length.
     const k = dur / 15;
     return [
-      { kind: 'hook', beat: e.hook, dur: 2 * k },
+      { kind: 'hook', beat: hooked(e.hook, craft, h), dur: 2 * k },
       { kind: 'complication', beat: e.complication, dur: 4.5 * k },
       { kind: 'turn', beat: e.choice.line ? e.choice : e.turn, dur: 4.5 * k },
       { kind: 'ending', beat: e.ending, dur: 4 * k },
     ];
   }
+  const cold = craft?.opening === 'cold';
+  // The cold open shows the decisive image without its line; the line lands when we get there.
+  const coldBeat = (k: number): Slot => ({ kind: 'cold_open', beat: hooked({ ...e.choice, line: undefined }, craft, h), dur: 2.5 * k });
   if (dur <= 40) {
     const k = dur / 30;
-    return [
-      { kind: 'hook', beat: e.hook, dur: 3 * k },
-      { kind: 'setup', beat: e.setup, dur: 7 * k },
-      { kind: 'complication', beat: e.complication, dur: 5 * k },
-      { kind: 'turn', beat: e.turn, dur: 5 * k },
-      { kind: 'choice', beat: e.choice, dur: 5 * k },
-      { kind: 'ending', beat: e.ending, dur: 5 * k },
-    ];
+    return cold
+      ? [
+          coldBeat(k),
+          { kind: 'setup', beat: e.setup, dur: 6 * k },
+          { kind: 'complication', beat: e.complication, dur: 5.5 * k },
+          { kind: 'turn', beat: e.turn, dur: 5 * k },
+          { kind: 'choice', beat: e.choice, dur: 6 * k },
+          { kind: 'ending', beat: e.ending, dur: 5 * k },
+        ]
+      : [
+          { kind: 'hook', beat: hooked(e.hook, craft, h), dur: 3 * k },
+          { kind: 'setup', beat: e.setup, dur: 7 * k },
+          { kind: 'complication', beat: e.complication, dur: 5 * k },
+          { kind: 'turn', beat: e.turn, dur: 5 * k },
+          { kind: 'choice', beat: e.choice, dur: 5 * k },
+          { kind: 'ending', beat: e.ending, dur: 5 * k },
+        ];
   }
   const k = dur / 60;
-  return [
-    { kind: 'hook', beat: e.hook, dur: 5 * k },
-    { kind: 'setup', beat: e.setup, dur: 12 * k },
-    { kind: 'complication', beat: e.complication, dur: 15 * k },
-    { kind: 'turn', beat: e.turn, dur: 8 * k },
-    { kind: 'choice', beat: e.choice, dur: 10 * k },
-    { kind: 'ending', beat: e.ending, dur: 10 * k },
-  ];
+  const prev: Slot[] = opts.prev
+    ? [{ kind: 'previously', beat: { ...opts.prev.ending, line: undefined, onScreen: opts.prev.ending.onScreen ?? opts.prev.title, set: opts.prev.ending.set ?? opts.prev.set }, dur: 4 * k }]
+    : [];
+  const open: Slot[] = cold ? [coldBeat(k * 1.6)] : [{ kind: 'hook', beat: hooked(e.hook, craft, h), dur: 5 * k }];
+  const used = prev.reduce((a, x) => a + x.dur, 0) + open.reduce((a, x) => a + x.dur, 0);
+  const rest = dur - used;
+  const body: [BeatKind, Beat, number][] = cold
+    ? [['hook', e.hook, 5], ['setup', e.setup, 10], ['complication', e.complication, 13], ['turn', e.turn, 8], ['choice', e.choice, 10], ['ending', e.ending, 10]]
+    : [['setup', e.setup, 12], ['complication', e.complication, 15], ['turn', e.turn, 8], ['choice', e.choice, 10], ['ending', e.ending, 10]];
+  const weight = body.reduce((a, x) => a + x[2], 0);
+  return [...prev, ...open, ...body.map(([kind, beat, w]): Slot => ({ kind, beat, dur: (rest * w) / weight }))];
 }
 
 function itemSlots(x: SeriesItem, dur: number): Slot[] {
@@ -479,7 +573,6 @@ const SERIES_TAG: Record<SeriesId, string> = {
   quiz: '#PAKOQuiz',
 };
 
-const TONE_TAG: Record<Tone, string> = { dry_comedy: '#comedy', mystery: '#mystery', action: '#action', heartfelt: '#christmas' };
 
 function ctaText(cta: Cta, m: Material, ok: (x: Material) => boolean = () => true): string {
   if (m.series === 'trailer') {
@@ -505,18 +598,94 @@ function ctaText(cta: Cta, m: Material, ok: (x: Material) => boolean = () => tru
   return 'Follow for tomorrow’s.';
 }
 
+/** The line a post is remembered by: what PAKO (or someone) actually says, or the sign we see. */
+function keyLine(m: Material): string {
+  if (m.episode && m.series === 'story') {
+    const e = m.episode;
+    const b = [e.hook, e.choice, e.ending, e.turn, e.complication, e.setup].find((x) => x.line);
+    return b?.line?.text ?? e.ending.onScreen ?? e.title;
+  }
+  if (m.series === 'trailer') return SEASONS.find((x) => x.n === m.episode!.season)!.tagline;
+  const x = m.item!;
+  return x.turn.line?.text ?? x.turn.onScreen ?? x.hook.onScreen ?? x.title;
+}
+
+/** "Part 12" across the whole story, so new viewers know there is more and where they are. */
+export const partOf = (epId: string): number => EPISODES.findIndex((e) => e.id === epId) + 1;
+
+/**
+ * Post copy the way a person writes it: the line people will quote, a series marker, one honest
+ * ask. No hype, no summary of what they just watched.
+ */
 function captionFor(m: Material, cta: Cta, ok: (x: Material) => boolean): string {
+  const line = keyLine(m);
+  const quoted = /^[A-Z0-9 .:,'’!?×-]+$/.test(line) ? line : `"${line}"`;
   if (m.series === 'trailer') {
     const season = SEASONS.find((x) => x.n === m.episode!.season)!;
-    return `${m.title}. ${season.tagline} ${ctaText(cta, m, ok)}`;
+    return `${quoted}\n\nPAKO · Season ${season.n}: ${season.title}\n${ctaText(cta, m, ok)}`;
+  }
+  if (m.episode) {
+    const e = m.episode;
+    const marker = `PAKO · Part ${partOf(e.id)} · S${e.season} E${e.id.split('.')[1]} "${e.title}"`;
+    const ask = cta === 'comment' ? (craftOf(e.id)?.pinned ?? ctaText(cta, m, ok)) : ctaText(cta, m, ok);
+    return `${quoted}\n\n${marker}\n${ask}`;
   }
   const label = m.canon === 'SKIT' ? ' (skit, not canon)' : '';
-  if (m.episode) {
-    const s = SEASONS.find((x) => x.n === m.episode!.season);
-    return `${m.title}${s ? ` · ${s.title}` : ''}. ${m.episode.hook.line?.text ?? m.episode.hook.onScreen ?? m.episode.hook.visual} ${ctaText(cta, m, ok)}`;
+  return `${quoted}\n\n${m.title}${label}\n${ctaText(cta, m, ok)}`;
+}
+
+/** The question a non-story post makes the viewer ask. */
+function itemQuestion(m: Material): string {
+  const x = m.item!;
+  switch (m.series) {
+    case 'invoice':
+      return 'What did CHAGY get billed for today?';
+    case 'rates_it':
+      return `What does PAKO think of ${m.title.replace(/^[^:]+:\s*/, '')}?`;
+    case 'garage_files':
+      return x.button.onScreen ?? 'What is it?';
+    case 'frozen_frame':
+      return 'What happens around a man who cannot move?';
+    case 'ask_merc':
+      return m.title.replace(/^[^:]+:\s*/, '');
+    case 'shield_moments':
+      return 'Can anything get past front-left?';
+    default:
+      return x.hook.onScreen ?? m.title;
   }
-  const line = m.item?.turn.line?.text ?? m.item?.turn.onScreen ?? '';
-  return `${m.title}${label}. ${line} ${ctaText(cta, m, ok)}`.replace(/\s+/g, ' ').trim();
+}
+
+/** The comment to pin: a ritual, a vote or a theory prompt. */
+function pinnedFor(m: Material): string {
+  if (m.episode && m.series === 'story') return craftOf(m.episode.id)?.pinned ?? 'What happens next?';
+  if (m.series === 'trailer') return SEASONS.find((x) => x.n === m.episode!.season)!.question;
+  switch (m.series) {
+    case 'invoice':
+      return 'Add one line to the invoice. The best one goes on the next bill.';
+    case 'rates_it':
+      return 'What should PAKO rate next?';
+    case 'garage_files':
+      return m.item!.button.onScreen ?? 'What is it?';
+    case 'frozen_frame':
+      return 'What should happen around him next time?';
+    case 'ask_merc':
+      return 'Ask the Merc. The best question gets answered.';
+    case 'shield_moments':
+      return 'What was your best save?';
+    case 'countdown':
+      return 'What are you counting down to?';
+    case 'quiz':
+      return 'Comment your letter. No looking it up.';
+    default:
+      return 'Tell us in the comments.';
+  }
+}
+
+/** Three hook lines for a non-story post: the opening sign, the punchline, the button. */
+function itemHooks(m: Material): string[] {
+  const x = m.item!;
+  const pick = (b: Beat | undefined): string | undefined => b?.onScreen ?? b?.line?.text;
+  return [pick(x.hook), pick(x.turn), pick(x.button)].filter((v): v is string => !!v).slice(0, 3);
 }
 
 function thumbnailFor(m: Material): string {
@@ -562,7 +731,7 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
     scenes = toScenes([{ kind: 'recap', beat: recap, dur: intro }], tone, first.set);
     let t = intro;
     for (const m of ms) {
-      const slots = m.episode ? episodeSlots(m.episode, per) : itemSlots(m.item!, per);
+      const slots = m.episode ? episodeSlots(m.episode, per, { hook: brief.hook ?? 0 }) : itemSlots(m.item!, per);
       const tag = m.series === 'trailer' ? m.title : m.episode ? `EP ${m.episode.id} · ${m.episode.title}` : m.title;
       slots[0] = { ...slots[0]!, tag };
       scenes.push(...toScenes(slots.map((s) => ({ ...s, tag })), m.tone, m.set, t));
@@ -572,7 +741,13 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
   } else if (ms.length >= 3 && !first.episode && dur > 40) {
     scenes = toScenes(tripleSlots(ms.slice(0, 3).map((m) => m.item!), dur), tone, first.set);
   } else {
-    const slots = first.episode ? episodeSlots(first.episode, dur) : itemSlots(first.item!, dur);
+    let prev: Episode | undefined;
+    if (first.series === 'story') {
+      const p = EPISODES[EPISODES.indexOf(first.episode!) - 1];
+      // Only recap an episode that may go out itself.
+      if (p && ok(episodeMaterial(p))) prev = p;
+    }
+    const slots = first.episode ? episodeSlots(first.episode, dur, { hook: brief.hook ?? 0, prev }) : itemSlots(first.item!, dur);
     scenes = toScenes(slots, tone, first.set);
   }
   // The last scene ends exactly on the duration.
@@ -595,11 +770,40 @@ export function buildScript(ms: Material[], brief: Brief, approvals: Approvals =
     cta: brief.cta,
     scenes,
     caption: `${captionFor(first, brief.cta, ok)}${ms.length > 1 ? ` (${ms.length} parts)` : ''}`,
-    hashtags: [...HASHTAGS, SERIES_TAG[first.series], TONE_TAG[tone], ...(canon === 'SKIT' ? ['#skit'] : [])],
+    // Four or five specific tags. Generic mood tags (#comedy) attract nobody in particular.
+    hashtags: [...HASHTAGS, SERIES_TAG[first.series], ...(canon === 'SKIT' ? ['#skit'] : [])].slice(0, 5),
     thumbnail: ms.length > 1 && first.episode ? `PAKO: ${seriesTitle(first.episode.season).toUpperCase()}` : thumbnailFor(first),
     facts,
     jokes: ms.map((m) => m.joke),
+    ...packaging(first, ms, brief, ok),
   };
+}
+
+function packaging(first: Material, ms: Material[], brief: Brief, ok: (x: Material) => boolean): Pick<Script, 'question' | 'hooks' | 'hook' | 'pinned' | 'tease' | 'threads' | 'funnel' | 'part' | 'detail'> {
+  const story = first.series === 'story' && first.episode;
+  const craft = story ? craftOf(first.episode!.id) : undefined;
+  const hooks = craft ? [...craft.hooks] : first.series === 'trailer' ? [SEASONS.find((x) => x.n === first.episode!.season)!.tagline] : itemHooks(first);
+  const lastEp = ms[ms.length - 1]!.episode;
+  const next = story && lastEp ? EPISODES[EPISODES.indexOf(lastEp) + 1] : undefined;
+  const tease = story
+    ? next && ok(episodeMaterial(next))
+      ? `Next: Part ${partOf(next.id)}, "${next.title}". ${craftOf(next.id)?.question ?? ''}`.trim()
+      : 'Next part soon.'
+    : first.series === 'trailer'
+      ? `Episode 1 of Season ${first.episode!.season} is next.`
+      : `More ${seriesInfo(first.series).name} tomorrow.`;
+  const out: Pick<Script, 'question' | 'hooks' | 'hook' | 'pinned' | 'tease' | 'threads' | 'funnel' | 'part' | 'detail'> = {
+    question: craft?.question ?? (first.series === 'trailer' ? SEASONS.find((x) => x.n === first.episode!.season)!.question : itemQuestion(first)),
+    hooks,
+    hook: Math.max(0, Math.min(hooks.length - 1, brief.hook ?? 0)),
+    pinned: pinnedFor(first),
+    tease,
+    threads: story ? ms.flatMap((m) => threadsOf(m.episode!.id).map((t) => ({ id: t.thread.id, name: t.thread.name, role: t.role, note: t.note }))) : [],
+    funnel: FUNNEL_OF[first.series],
+  };
+  if (story) out.part = partOf(first.episode!.id);
+  if (craft) out.detail = craft.detail;
+  return out;
 }
 
 const seriesTitle = (season: number): string => SEASONS.find((s) => s.n === season)?.title ?? `Season ${season}`;
@@ -747,7 +951,7 @@ export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, op
     if (countdown) {
       // Respect the tone rule: if the countdown would be third in a row, it still goes out (it is
       // tied to the date), and the post before it was already chosen to avoid this where possible.
-      posts.push({ date, slot: slot++, script: buildScript([countdown], brief1, approvals) });
+      posts.push({ date, slot: slot++, script: buildScript([countdown], { ...brief1, hook: posts.length % 3 }, approvals) });
       spend(countdown);
       countdown = undefined;
     }
@@ -776,7 +980,8 @@ export function planBatch(brief: Brief, ledger: Ledger, approvals: Approvals, op
       }
       if (!m) break;
       pattern++;
-      posts.push({ date, slot: slot++, script: buildScript(pickWith(m, brief1, work, approvals), brief1, approvals) });
+      // Rotate the hook line post by post, so analytics show which kind of opening works.
+      posts.push({ date, slot: slot++, script: buildScript(pickWith(m, brief1, work, approvals), { ...brief1, hook: posts.length % 3 }, approvals) });
       for (const id of posts[posts.length - 1]!.script.items) {
         const used = findMaterial(id);
         if (used && !work.used[id]) {
@@ -849,8 +1054,18 @@ export function outputJson(script: Script, brief: Brief, extra: { voice: string;
       dialogue: s.line ? `${s.line.who}: ${s.line.text}` : null,
       on_screen_text: s.onScreen ?? null,
       sound: s.sound,
+      cuts: s.cuts ?? [],
+      transition: s.transition ?? null,
     })),
-    caption: `${script.caption} ${extra.aiDisclosure}`.trim(),
+    question: script.question,
+    hook_variants: script.hooks,
+    hook_used: script.hooks[script.hook] ?? null,
+    pinned_comment: script.pinned,
+    next_post_tease: script.tease,
+    threads: script.threads,
+    funnel_stage: script.funnel,
+    part: script.part ?? null,
+    caption: `${script.caption}\n\n${extra.aiDisclosure}`.trim(),
     hashtags: script.hashtags,
     thumbnail_text: script.thumbnail,
     voice: extra.voice,

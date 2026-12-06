@@ -61,6 +61,9 @@ import { clearLines, countLines, getLine, putLine, voiceKey } from './voiceCache
 import { AZURE_VOICES, DEFAULT_VOICES, KOKORO_VOICES, OPENAI_VOICES, Pacer, deliveryFor, type Delivery, type ServerProvider, type VoicePrefs, type VoiceProvider } from './voices';
 import { KOKORO_DOWNLOAD_MB, KokoroVoice, encodeWav, kokoroSpeed } from './kokoro';
 import type { Speaker, Tone } from './bible';
+import { checkCopy } from './style';
+import { ARCS, FUNNEL, SPINE, THREADS, WORLD_RULES, WRITING_RULES } from './story';
+import { CRAFT } from './craft';
 
 // ---- Persistent state ---------------------------------------------------------------------------
 
@@ -534,6 +537,7 @@ function setBrief(patch: Partial<Brief>): void {
 // ---- Script -------------------------------------------------------------------------------------
 
 let captionEdit: string | null = null;
+let pinnedEdit: string | null = null;
 let thumbEdit: string | null = null;
 let tagsEdit: string | null = null;
 
@@ -562,7 +566,7 @@ function rebuild(): void {
     return;
   }
   script = buildScript(ms, brief, approvals);
-  captionEdit = thumbEdit = tagsEdit = null;
+  captionEdit = thumbEdit = tagsEdit = pinnedEdit = null;
   soundDirty = true;
   director.setFormat(brief.aspect, sound.hd);
   director.reset();
@@ -608,6 +612,7 @@ function renderScript(): void {
     }
   } else note.hidden = true;
 
+  renderPack();
   const list = $('#s-scenes');
   list.innerHTML = '';
   for (const s of script.scenes) {
@@ -622,15 +627,64 @@ function renderScript(): void {
     }
     if (s.onScreen) li.append(el('p', 'pe-onscreen', `On screen: ${s.onScreen}`));
     li.append(el('p', 'pe-sound', `Sound: ${s.sound}`));
+    if (s.cuts?.length || s.transition) {
+      const notes = [s.transition === 'rewind' ? 'rewinds in' : s.transition === 'previously' ? 'recap look' : '', ...(s.cuts ?? []).map((c) => `${fmt(c.at)} ${c.shot}${c.focus ? ` (${c.focus})` : ''}`)].filter(Boolean);
+      li.append(el('p', 'pe-scene-cuts', `Edit: ${notes.join(' · ')}`));
+    }
     li.addEventListener('click', () => seek(s.start + 0.05));
     list.append(li);
   }
   $<HTMLTextAreaElement>('#s-caption').value = captionEdit ?? script.caption;
   $<HTMLInputElement>('#s-tags-input').value = tagsEdit ?? script.hashtags.join(' ');
   $<HTMLInputElement>('#s-thumb').value = thumbEdit ?? script.thumbnail;
+  $<HTMLTextAreaElement>('#s-pinned').value = pinnedEdit ?? script.pinned;
+  checkPostCopy();
   updateTime();
 }
-$<HTMLTextAreaElement>('#s-caption').addEventListener('input', (e) => (captionEdit = (e.target as HTMLTextAreaElement).value));
+
+/** The question, hook choice, threads and tease above the scene list. */
+function renderPack(): void {
+  if (!script) return;
+  $('#s-question').textContent = script.question;
+  const hooks = $('#s-hooks');
+  hooks.replaceChildren(
+    ...script.hooks.map((text, k) => {
+      const b = el('button');
+      b.type = 'button';
+      b.classList.toggle('on', k === script!.hook);
+      b.setAttribute('aria-pressed', String(k === script!.hook));
+      b.append(el('b', undefined, 'ABC'[k]), text);
+      b.addEventListener('click', () => setBrief({ hook: k }));
+      return b;
+    }),
+  );
+  const threads = $('#s-threads');
+  threads.replaceChildren(
+    ...script.threads.map((t) => {
+      const li = el('li', THREADS.find((x) => x.id === t.id)?.kind ?? '');
+      li.append(el('b', undefined, t.role === 'plant' ? 'Plants' : t.role === 'payoff' ? 'Pays off' : 'Echoes'), `${t.name}: ${t.note}`);
+      return li;
+    }),
+  );
+  const f = FUNNEL[script.funnel];
+  $('#s-tease').textContent = `${f.name}: ${f.goal} ${script.tease}${script.detail ? ` Linger on: ${script.detail}` : ''}`;
+}
+
+/** Live copy check on the caption and pinned comment as they are written. */
+function checkPostCopy(): void {
+  const out = $('#s-copy');
+  const issues = [...checkCopy($<HTMLTextAreaElement>('#s-caption').value, 'caption'), ...checkCopy($<HTMLTextAreaElement>('#s-pinned').value, 'caption')];
+  out.className = `pe-copy ${issues.length ? 'warn' : 'ok'}`;
+  out.textContent = issues.length ? `Copy check: ${issues.map((i) => `${i.rule} ("${i.found}"). ${i.tip}`).join(' ')}` : 'Copy check: reads like a person wrote it.';
+}
+$<HTMLTextAreaElement>('#s-pinned').addEventListener('input', (e) => {
+  pinnedEdit = (e.target as HTMLTextAreaElement).value;
+  checkPostCopy();
+});
+$<HTMLTextAreaElement>('#s-caption').addEventListener('input', (e) => {
+  captionEdit = (e.target as HTMLTextAreaElement).value;
+  checkPostCopy();
+});
 $<HTMLInputElement>('#s-tags-input').addEventListener('input', (e) => (tagsEdit = (e.target as HTMLInputElement).value));
 $<HTMLInputElement>('#s-thumb').addEventListener('input', (e) => (thumbEdit = (e.target as HTMLInputElement).value));
 
@@ -1073,9 +1127,10 @@ function disclosure(): string {
 function postJson(s: Script): Record<string, unknown> {
   const j = outputJson(s, brief, { voice: sound.voice === 'cloud' ? `AI ${sound.provider} (PAKO: ${sound.voices[sound.provider].pako}, cast: ${sound.voices[sound.provider].cast}, Pip: ${sound.voices[sound.provider].pip})` : sound.voice === 'browser' ? 'none in export (browser preview only)' : 'none (captions)', music: MUSIC_LABEL[sound.music], aiDisclosure: disclosure() });
   if (s === script) {
-    if (captionEdit !== null) j.caption = `${captionEdit} ${disclosure()}`.trim();
+    if (captionEdit !== null) j.caption = `${captionEdit}\n\n${disclosure()}`.trim();
     if (tagsEdit !== null) j.hashtags = tagsEdit.split(/\s+/).filter(Boolean);
     if (thumbEdit !== null) j.thumbnail_text = thumbEdit;
+    if (pinnedEdit !== null) j.pinned_comment = pinnedEdit;
   }
   return j;
 }
@@ -1127,6 +1182,12 @@ $('#b-plan').addEventListener('click', () => {
   const note = $('#b-note');
   note.hidden = batch.length >= brief.batch_size;
   note.textContent = `Planned ${batch.length} of ${brief.batch_size}. The rest would repeat material or run one vibe three times in a row. Add series with other vibes, allow PROPOSED material, or approve more items.`;
+  // The mix across the funnel: strangers need Discover posts, fans need Invest and Belong.
+  const mix = (Object.keys(FUNNEL) as (keyof typeof FUNNEL)[]).map((k) => `${FUNNEL[k].name} ${batch.filter((p) => p.script.funnel === k).length}`).join(' · ');
+  if (batch.length) {
+    note.hidden = false;
+    note.textContent = `${batch.length >= brief.batch_size ? '' : note.textContent + ' '}Mix: ${mix}. Hooks rotate A/B/C so you can compare them.`.trim();
+  }
   renderBatch();
   $<HTMLButtonElement>('#b-json').disabled = !batch.length;
 });
@@ -1140,7 +1201,7 @@ function renderBatch(): void {
     b.type = 'button';
     const meta = el('span', 'pe-batch-meta mono', `${p.date}${p.slot ? ' · 2' : ''}`);
     const title = el('b', undefined, p.script.title);
-    const sub = el('span', 'muted', `${seriesInfo(p.script.series).name} · ${TONE_LABEL[p.script.tone]} · ${p.script.duration_sec}s`);
+    const sub = el('span', 'muted', `${seriesInfo(p.script.series).name} · ${TONE_LABEL[p.script.tone]} · ${p.script.duration_sec}s · ${FUNNEL[p.script.funnel].name} · hook ${'ABC'[p.script.hook]}: "${p.script.hooks[p.script.hook] ?? ''}"`);
     b.append(meta, title, sub, canonTag(p.script.canon, p.script.origin));
     b.addEventListener('click', () => {
       const first = p.script.items[0]!;
@@ -1230,6 +1291,36 @@ function entryList(title: string, entries: readonly Entry[]): HTMLElement | null
   return sec;
 }
 
+/** The story above the episodes: spine, world rules, writing rules, arcs and threads. */
+function spineSection(): HTMLElement {
+  const sec = el('section', 'pe-bible-sec');
+  const h = el('h3', undefined, 'Story spine');
+  h.append(' ', el('span', 'pe-tag engine', 'PAKOENGINE draft'));
+  sec.append(h, el('p', undefined, SPINE.premise));
+  const facts = el('dl', 'pe-season-facts');
+  for (const [k, v] of [['Series question', SPINE.question], ['Theme', SPINE.theme], ['The lie he believes', SPINE.lie], ['The truth he learns', SPINE.truth]] as const) facts.append(el('dt', undefined, k), el('dd', undefined, v));
+  sec.append(facts);
+  const shape = el('ul', 'pe-plain');
+  for (const x of SPINE.shape) shape.append(el('li', undefined, x));
+  sec.append(shape);
+  const list = (title: string, items: string[]): HTMLElement => {
+    const d = el('details', 'pe-ep');
+    const sum = el('summary');
+    sum.append(el('b', undefined, title), el('span', 'muted', `${items.length}`));
+    const ul = el('ul', 'pe-plain');
+    for (const x of items) ul.append(el('li', undefined, x));
+    d.append(sum, ul);
+    return d;
+  };
+  sec.append(
+    list('World rules', WORLD_RULES.map((r) => `${r.rule} (first shown in ${r.shownIn})`)),
+    list('Writing rules', [...WRITING_RULES]),
+    list('Character arcs', ARCS.map((a) => `${a.who}: ${a.start} → ${a.end} ${a.stages.map((x) => `[S${x.seasons}] ${x.beat}`).join(' ')}`)),
+    list('Threads (setups and payoffs)', THREADS.map((t) => `${t.name} (${t.kind === 'mystery' ? 'mystery, never resolved' : 'pays off'}): ${t.beats.map((b) => `${b.ep} ${b.role}`).join(' → ')}`)),
+  );
+  return sec;
+}
+
 function renderBible(): void {
   const body = $('#bi-body');
   body.innerHTML = '';
@@ -1241,6 +1332,7 @@ function renderBible(): void {
     core.append(ol, el('p', 'pe-hint', `Playable today: ${PLAYABLE_TODAY.join(', ')}. Story only: ${STORY_ONLY.join(', ')}.`));
     body.append(core);
   }
+  if (bibleFilter === 'all' || bibleFilter === 'engine') body.append(spineSection());
   const voice = entryList('PAKO', TRAITS);
   if (voice) body.append(voice);
   const lines = entryList('Voice', VOICE_LINES);
@@ -1328,6 +1420,20 @@ function renderBible(): void {
         beats.append(li);
       }
       d.append(beats);
+      const c = CRAFT[e.id];
+      if (c) {
+        const box = el('div', 'pe-craft');
+        box.append(
+          el('p', undefined, `Question: ${c.question}`),
+          el('p', undefined, `Hooks: A "${c.hooks[0]}" · B "${c.hooks[1]}" · C "${c.hooks[2]}"`),
+          el('p', undefined, `Linger on: ${c.detail}`),
+          el('p', undefined, `Pinned comment: ${c.pinned}`),
+          el('p', undefined, `Opening: ${c.opening === 'cold' ? 'cold open (the decisive moment first, then rewind)' : 'straight'}`),
+        );
+        const ts = THREADS.flatMap((t) => t.beats.filter((b) => b.ep === e.id).map((b) => `${b.role === 'plant' ? 'plants' : b.role === 'payoff' ? 'pays off' : 'echoes'} "${t.name}"`));
+        if (ts.length) box.append(el('p', undefined, `Threads: ${ts.join(' · ')}`));
+        d.append(box);
+      }
       if (e.invoice) d.append(el('p', 'pe-hint', `Invoice line: ${e.invoice}`));
       if (e.draftedBeats && e.origin === 'owner') d.append(el('p', 'pe-hint', 'Title from your bible; beats drafted by PAKOENGINE.'));
       const acts = el('div', 'pe-actions');
@@ -1381,6 +1487,10 @@ function renderGrowth(): void {
 
   const stages = $('#g-stages');
   stages.innerHTML = '';
+  stages.append(el('span', 'pe-label', 'From stranger to fan'));
+  const fl = el('ul', 'pe-plain');
+  for (const f of Object.values(FUNNEL)) fl.append(el('li', undefined, `${f.name}: ${f.goal} Watch: ${f.measure}.`));
+  stages.append(fl);
   stages.append(el('span', 'pe-label', 'Growth plan'));
   const days = Math.max(0, Math.ceil((new Date(today.getFullYear(), 11, 24).getTime() - today.getTime()) / 86400000));
   stages.append(el('p', 'pe-note', today.getMonth() === 11 && today.getDate() <= 24 ? `Christmas Countdown is live: ${days} days to Christmas Eve. Post today's countdown (December ${today.getDate()}).` : 'Christmas Countdown runs 1–24 December.'));

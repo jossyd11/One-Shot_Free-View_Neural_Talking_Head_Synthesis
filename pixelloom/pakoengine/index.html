@@ -221,10 +221,19 @@
             <div class="pe-tags" id="s-tags"></div>
           </div>
           <p class="pe-note" id="s-approval" hidden></p>
+          <section class="pe-pack" id="s-pack">
+            <p class="pe-question" id="s-question"></p>
+            <span class="pe-label">Hook (first two seconds)</span>
+            <div class="pe-hooks" id="s-hooks" role="radiogroup" aria-label="Hook"></div>
+            <ul class="pe-threads" id="s-threads"></ul>
+            <p class="pe-hint" id="s-tease"></p>
+          </section>
           <ol class="pe-scenes" id="s-scenes"></ol>
           <label class="pe-field"><span>Caption</span><textarea id="s-caption" rows="4"></textarea></label>
           <label class="pe-field"><span>Hashtags</span><input type="text" id="s-tags-input" /></label>
           <label class="pe-field"><span>Thumbnail text</span><input type="text" id="s-thumb" /></label>
+          <label class="pe-field"><span>Pinned comment</span><textarea id="s-pinned" rows="2"></textarea></label>
+          <p class="pe-copy" id="s-copy" aria-live="polite"></p>
           <div class="pe-export">
             <label class="pe-check"><input type="checkbox" id="x-review" /> I reviewed this post (story, lines, captions, music) and approve it for posting.</label>
             <button class="btn primary wide" id="x-video" type="button"><svg width="18" height="18"><use href="#i-down"/></svg>Export video</button>

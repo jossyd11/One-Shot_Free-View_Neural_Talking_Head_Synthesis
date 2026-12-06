@@ -163,3 +163,24 @@ input[type='file'] { font-size: 12px; max-width: 100%; }
 /* While a video records, the controls are inert (see lockForExport) and look it. */
 .pe-exporting .pe-side, .pe-exporting .pe-script-head, .pe-exporting #s-scenes { opacity: 0.55; transition: opacity 0.2s; }
 .pe-exporting .pe-bigplay, .pe-exporting #t-play, .pe-exporting #t-restart { pointer-events: none; opacity: 0.4; }
+
+/* Packaging: question, hooks, threads */
+.pe-pack { display: grid; gap: 8px; padding: 10px 12px; margin-bottom: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); }
+.pe-question { margin: 0; font: 700 14px/1.35 'Space Grotesk', Inter, sans-serif; }
+.pe-question::before { content: 'Q '; color: var(--muted); }
+.pe-hooks { display: grid; gap: 4px; }
+.pe-hooks button { text-align: left; padding: 7px 10px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); font: 600 12.5px/1.35 Inter, sans-serif; }
+.pe-hooks button b { display: inline-block; width: 18px; color: var(--muted); }
+.pe-hooks button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.pe-hooks button.on b { color: inherit; }
+.pe-threads { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12px; line-height: 1.4; }
+.pe-threads li b { text-transform: uppercase; font-size: 10px; letter-spacing: 0.08em; margin-right: 6px; }
+.pe-threads li.payoff b { color: var(--ok); }
+.pe-threads li.mystery b { color: var(--warn); }
+.pe-copy { margin: 0 0 10px; font-size: 12px; line-height: 1.45; }
+.pe-copy.ok { color: var(--ok); }
+.pe-copy.warn { color: var(--warn); }
+.pe-pack[hidden] { display: none; }
+.pe-scene-cuts { font-size: 11px !important; color: var(--muted); }
+.pe-craft { display: grid; gap: 4px; margin: 6px 0 8px; padding: 8px 10px; border-radius: 10px; background: var(--surface); font-size: 12px; line-height: 1.45; }
+.pe-craft p { margin: 0; }
