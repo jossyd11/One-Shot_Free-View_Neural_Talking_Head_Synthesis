@@ -22,10 +22,19 @@ import type { TierSettings } from './quality';
 import { GAME_THEMES } from './gameThemes';
 import { PALETTES, World } from './World';
 
+// Shared unit geometries: every instance scales them, so nothing per object needs freeing.
 const BOX = new BoxGeometry(1, 1, 1);
 const BALL = new SphereGeometry(1, 16, 12);
 const ROD = new CylinderGeometry(1, 1, 1, 8);
+const SHIELD = new SphereGeometry(1.15, 28, 18);
+const RING = new RingGeometry(0.92, 1, 48);
+const DISC = new RingGeometry(0, 1, 48);
 const tmp = new Vector3();
+// Scratch vectors for syncLines (no allocations per line per frame).
+const LA = new Vector3();
+const LB = new Vector3();
+const LDIR = new Vector3();
+const UP = new Vector3(0, 1, 0);
 
 interface BoxView {
   mesh: Mesh;
@@ -102,17 +111,11 @@ export class ArcadeView {
   reset(): void {
     for (const k of [...this.actors.keys()]) this.dropActor(k);
     for (const k of [...this.boxes.keys()]) this.dropBox(k);
-    for (const m of this.balls.values()) m.removeFromParent();
-    this.balls.clear();
+    for (const k of [...this.balls.keys()]) this.dropBall(k);
     for (const s of this.spriteMap.values()) this.sprites.dispose(s);
     this.spriteMap.clear();
-    for (const m of this.markers.values()) {
-      m.ring.removeFromParent();
-      m.fill.removeFromParent();
-    }
-    this.markers.clear();
-    for (const l of this.lines.values()) l.removeFromParent();
-    this.lines.clear();
+    for (const k of [...this.markers.keys()]) this.dropMarker(k);
+    for (const k of [...this.lines.keys()]) this.dropLine(k);
     for (const t of this.tags.values()) t.el.remove();
     this.tags.clear();
     this.boss?.dispose();
@@ -127,6 +130,8 @@ export class ArcadeView {
     const a = this.actors.get(id);
     if (!a) return;
     a.actor.dispose();
+    // The shield geometry is shared; its material is per actor (its opacity pulses).
+    (a.shield.material as MeshBasicMaterial).dispose();
     this.actors.delete(id);
   }
 
@@ -144,7 +149,7 @@ export class ArcadeView {
       if (!a) {
         const actor = new PakoActor(this.asset, 1.7, m.tint);
         const shield = new Mesh(
-          new SphereGeometry(1.15, 28, 18),
+          SHIELD,
           new MeshBasicMaterial({ color: '#7fd4ff', transparent: true, opacity: 0.2, blending: AdditiveBlending, depthWrite: false }),
         );
         shield.position.y = 0.85;
@@ -245,11 +250,15 @@ export class ArcadeView {
       mat.emissiveIntensity = 0.25;
       if (b.trail && trail) this.effects.dot(b.x, b.y, b.z ?? 0, b.color ?? '#ffffff');
     }
-    for (const [id, m] of this.balls) if (!seen.has(id)) {
-      m.removeFromParent();
-      (m.material as MeshStandardMaterial).dispose();
-      this.balls.delete(id);
-    }
+    for (const id of [...this.balls.keys()]) if (!seen.has(id)) this.dropBall(id);
+  }
+
+  private dropBall(id: string): void {
+    const m = this.balls.get(id);
+    if (!m) return;
+    m.removeFromParent();
+    (m.material as MeshStandardMaterial).dispose();
+    this.balls.delete(id);
   }
 
   private syncSprites(model: RenderModel, dt: number): void {
@@ -278,8 +287,8 @@ export class ArcadeView {
       let v = this.markers.get(m.id);
       if (!v) {
         const ringMat = new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
-        const ring = new Mesh(new RingGeometry(0.92, 1, 48), ringMat);
-        const fill = new Mesh(new RingGeometry(0, 1, 48), new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.3, side: DoubleSide, depthWrite: false }));
+        const ring = new Mesh(RING, ringMat);
+        const fill = new Mesh(DISC, new MeshBasicMaterial({ color: m.color, transparent: true, opacity: 0.3, side: DoubleSide, depthWrite: false }));
         ring.rotation.x = fill.rotation.x = -Math.PI / 2;
         this.scene.add(ring, fill);
         v = { ring, fill };
@@ -292,11 +301,17 @@ export class ArcadeView {
       (v.ring.material as MeshBasicMaterial).color.set(m.color);
       (v.fill.material as MeshBasicMaterial).color.set(m.color);
     }
-    for (const [id, v] of this.markers) if (!seen.has(id)) {
-      v.ring.removeFromParent();
-      v.fill.removeFromParent();
-      this.markers.delete(id);
-    }
+    for (const id of [...this.markers.keys()]) if (!seen.has(id)) this.dropMarker(id);
+  }
+
+  private dropMarker(id: string): void {
+    const v = this.markers.get(id);
+    if (!v) return;
+    v.ring.removeFromParent();
+    v.fill.removeFromParent();
+    (v.ring.material as MeshBasicMaterial).dispose();
+    (v.fill.material as MeshBasicMaterial).dispose();
+    this.markers.delete(id);
   }
 
   private syncLines(model: RenderModel): void {
@@ -310,18 +325,23 @@ export class ArcadeView {
         this.scene.add(m);
         this.lines.set(l.id, m);
       }
-      const a = new Vector3(...l.from);
-      const b = new Vector3(...l.to);
-      const mid = a.clone().add(b).multiplyScalar(0.5);
-      m.position.copy(mid);
-      m.scale.set(l.width, a.distanceTo(b), l.width);
-      m.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), b.clone().sub(a).normalize());
+      LA.set(l.from[0], l.from[1], l.from[2]);
+      LB.set(l.to[0], l.to[1], l.to[2]);
+      m.position.copy(LA).add(LB).multiplyScalar(0.5);
+      m.scale.set(l.width, LA.distanceTo(LB), l.width);
+      LDIR.copy(LB).sub(LA).normalize();
+      m.quaternion.setFromUnitVectors(UP, LDIR);
       (m.material as MeshStandardMaterial).color.set(l.color);
     }
-    for (const [id, m] of this.lines) if (!seen.has(id)) {
-      m.removeFromParent();
-      this.lines.delete(id);
-    }
+    for (const id of [...this.lines.keys()]) if (!seen.has(id)) this.dropLine(id);
+  }
+
+  private dropLine(id: string): void {
+    const m = this.lines.get(id);
+    if (!m) return;
+    m.removeFromParent();
+    (m.material as MeshStandardMaterial).dispose();
+    this.lines.delete(id);
   }
 
   // ---- Labels and pop-ups ----------------------------------------------------------------------

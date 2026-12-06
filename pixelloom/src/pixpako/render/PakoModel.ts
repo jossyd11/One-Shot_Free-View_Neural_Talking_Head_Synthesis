@@ -10,6 +10,7 @@ import {
   LoopRepeat,
   Mesh,
   MeshStandardMaterial,
+  SkinnedMesh,
   Object3D,
   Vector3,
   VectorKeyframeTrack,
@@ -357,6 +358,11 @@ export class PakoActor {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.model);
     this.materials.forEach((m) => m.dispose());
+    // Each clone has its own skeleton, and the renderer gives every skeleton a bone texture.
+    this.model.traverse((o) => {
+      const sk = o as SkinnedMesh;
+      if (sk.isSkinnedMesh) sk.skeleton.dispose();
+    });
     this.root.removeFromParent();
   }
 }

@@ -111,6 +111,12 @@ export function makeProp(name: WeaponName): Group {
       break;
     }
   }
-  g.userData.dispose = () => parts.forEach(([m, m2]) => (m.geometry.dispose(), m2.dispose()));
+  // Free geometries, materials and their textures (the candy-cane stripes are a canvas texture).
+  g.userData.dispose = () =>
+    parts.forEach(([m, m2]) => {
+      m.geometry.dispose();
+      (m2 as Material & { map?: { dispose(): void } | null }).map?.dispose();
+      m2.dispose();
+    });
   return g;
 }

@@ -461,6 +461,8 @@ export class World {
     });
     this.boardTexture?.dispose();
     (this.board?.material as Material | undefined)?.dispose();
+    // Snow gets a fresh material per build (its colours and size follow the theme).
+    (this.snow?.material as Material | undefined)?.dispose();
     this.group.clear();
     this.movers.length = 0;
     this.lanterns = [];
