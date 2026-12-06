@@ -268,6 +268,7 @@ export class ShowdownGame extends BaseGame {
       actors: [this.hero.actor()],
       boxes,
       balls,
+      scenery: { kind: 'snowfort' },
     };
   }
 

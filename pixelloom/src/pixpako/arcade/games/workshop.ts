@@ -261,7 +261,7 @@ export class WorkshopGame extends BaseGame {
     ];
     const shown = Math.min(6, this.save.levels.elves);
     for (let i = 0; i < shown; i++) actors.push({ id: `elf${i}`, x: -6.2 + i * 0.7, y: 0, z: 1.9, anim: this.rush > 0 ? 'dance' : 'idle', facing: 1, tint: '#69db7c', scale: 0.55 });
-    return { camera: { x: 0, y: 2.6, dist: 17 }, arena: { width: 24 }, actors, boxes };
+    return { camera: { x: 0, y: 2.6, dist: 17 }, arena: { width: 24 }, actors, boxes, scenery: { kind: 'lanterns', energy: this.rush > 0 ? 1 : 0 } };
   }
 
   hud(): HudModel {

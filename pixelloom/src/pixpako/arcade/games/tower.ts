@@ -262,6 +262,8 @@ export class TowerGame extends BaseGame {
       arena: { width: 30 },
       actors: [{ id: 'hero', x: top.x, y: this.topY, anim: this.lives > 0 ? 'idle' : 'hurt', facing: 1, weapon: 'umbrella', label: 'PIXPAKO', labelClass: 'is-hero', scale: 0.8 }],
       boxes,
+      // Bunting follows the view up the tower and flutters harder on a perfect streak.
+      scenery: { kind: 'bunting', energy: Math.min(1, this.streak / 5), anchorY: this.topY + 1.5 },
     };
   }
 

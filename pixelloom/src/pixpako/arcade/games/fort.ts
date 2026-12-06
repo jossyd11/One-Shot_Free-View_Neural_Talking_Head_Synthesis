@@ -372,6 +372,8 @@ export class FortGame extends BaseGame {
       boxes,
       sprites,
       balls,
+      // Frost crystals at the corners glow brighter as the fort weakens.
+      scenery: { kind: 'crystals', energy: 1 - this.fortHp / 20 },
     };
   }
 

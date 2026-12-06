@@ -16,6 +16,7 @@ import {
 import type { ActorModel, ArcadeEvent, ArcadeGame, BoxModel, RenderModel } from '../arcade/types';
 import { ContactShadows } from './contact';
 import { RoundedBoxCache } from './rounded';
+import { Scenery } from './scenery';
 import { Effects } from './Effects';
 import { KrampusMesh } from './Krampus';
 import { SpriteFactory, type Sprite } from './MonsterSprites';
@@ -73,6 +74,7 @@ export class ArcadeView {
   private readonly contacts: ContactShadows;
   /** Box geometry at each box's real size, shared between boxes of the same size. */
   private readonly rounded = new RoundedBoxCache();
+  private readonly scenery = new Scenery(this.scene);
   private cam = { x: 0, y: 2, z: 0, dist: Number.NaN };
   private shake = 0;
   private theme: 'light' | 'dark' = 'light';
@@ -131,6 +133,7 @@ export class ArcadeView {
     this.boss?.dispose();
     this.boss = null;
     this.rounded.dispose();
+    this.scenery.clear();
     this.arenaKey = '';
     this.popLayer.replaceChildren();
   }
@@ -437,6 +440,7 @@ export class ArcadeView {
     this.syncSprites(model, dt);
     this.syncMarkers(model);
     this.syncLines(model);
+    this.scenery.sync(model.scenery, { width: model.arena.width, depth: model.arena.depth ?? 3, top: model.camera.style === 'top' }, dt);
     if (model.boss) {
       if (!this.boss) {
         this.boss = new KrampusMesh();

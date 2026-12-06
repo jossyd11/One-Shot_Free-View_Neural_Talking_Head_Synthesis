@@ -263,7 +263,7 @@ export class BlasterGame extends BaseGame {
     const sprites: SpriteModel[] = this.enemies.map((e) => ({ id: `e${e.id}`, kind: e.kind, x: e.x, y: e.y, dir: e.dir, alive: e.hp > 0, downFor: e.downFor, label: e.owner ?? undefined, flash: e.flash > 0 ? 1 : 0 }));
     const color = this.power?.kind === 'laser' ? '#ff6b6b' : this.power?.kind === 'spread' ? '#ffd43b' : '#e7f5ff';
     const balls: BallModel[] = this.shots.map((s) => ({ id: `s${s.id}`, x: s.x, y: s.y, r: this.power?.kind === 'laser' ? 0.14 : 0.18, color, trail: true }));
-    return { camera: { x: 0, y: 2.6, dist: 19, keep: [this.hero.x - 3.5, this.hero.x + 3.5] }, arena: { width: HALF * 2 + 4 }, actors: [this.hero.actor()], sprites, balls };
+    return { camera: { x: 0, y: 2.6, dist: 19, keep: [this.hero.x - 3.5, this.hero.x + 3.5] }, arena: { width: HALF * 2 + 4 }, actors: [this.hero.actor()], sprites, balls, scenery: { kind: 'neon', energy: Math.min(1, this.combo / 10) } };
   }
 
   hud(): HudModel {

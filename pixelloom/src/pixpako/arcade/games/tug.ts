@@ -191,6 +191,8 @@ export class TugGame extends BaseGame {
       arena: { width: ROPE * 2 + 8 },
       actors,
       boxes,
+      // Floodlights burn hotter the further the rope is from the middle.
+      scenery: { kind: 'floodlights', energy: Math.min(1, Math.abs(this.pos) * 1.5) },
       lines: [{ id: 'rope', from: [-ROPE - 0.5, 0.9, 0.2], to: [ROPE + 0.5, 0.9, 0.2], color: '#c9a36a', width: 0.07 }],
     };
   }

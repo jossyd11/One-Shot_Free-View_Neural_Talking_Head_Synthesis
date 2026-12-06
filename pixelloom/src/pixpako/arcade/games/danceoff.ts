@@ -242,6 +242,7 @@ export class DanceOffGame extends BaseGame {
       actors: [{ id: 'hero', x: this.x, y: this.anim === 'jump' ? 0.5 : 0, anim: this.anim, facing: 1, label: 'PIXPAKO', labelClass: 'is-hero' }],
       boxes,
       markers,
+      scenery: { kind: 'disco', energy: this.fever > 0 ? 1 : Math.min(0.7, this.combo / 20) },
     };
   }
 

@@ -289,6 +289,8 @@ export class RaidGame extends BaseGame {
       boss,
       balls,
       markers,
+      // The braziers flare as Krampus winds up and as his health falls.
+      scenery: { kind: 'braziers', energy: this.phase === 'windup' || this.phase === 'roar' ? 1 : 1 - this.bossHp / this.bossMax },
     };
   }
 

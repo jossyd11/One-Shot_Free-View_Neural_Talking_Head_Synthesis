@@ -191,6 +191,8 @@ export class QuizGame extends BaseGame {
       arena: { width: 22 },
       actors: [{ id: 'hero', x: this.heroX, y: 0.3, anim, facing: 1, label: 'PIXPAKO', labelClass: 'is-hero' }],
       boxes,
+      // The marquee chases while a question runs and lights up fully on the reveal.
+      scenery: { kind: 'marquee', energy: this.phase === 'reveal' ? 1 : 0.3 },
     };
   }
 

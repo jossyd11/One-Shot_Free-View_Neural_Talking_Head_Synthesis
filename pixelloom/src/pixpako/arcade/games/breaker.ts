@@ -276,6 +276,8 @@ export class BreakerGame extends BaseGame {
       actors: [{ id: 'hero', x: this.paddleX, y: 0, anim: 'walk', animSpeed: 0, facing: 1, weapon: 'umbrella', label: 'PIXPAKO', labelClass: 'is-hero', scale: 0.85 }],
       boxes,
       balls,
+      // Icicles hang from the top of the view and glint while the fire ball is lit.
+      scenery: { kind: 'stalactites', energy: this.fire > 0 ? 1 : Math.min(1, this.chain / 8), anchorY: TOP / 2 + 1.4 + 8.4 },
     };
   }
 

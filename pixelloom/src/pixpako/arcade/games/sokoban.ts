@@ -337,6 +337,8 @@ export class SokobanGame extends BaseGame {
       arena: { width: s.w + 6, depth: s.h + 6 },
       actors: [{ id: 'hero', x: this.tx(s.player), y: 0, z: this.tz(s.player), anim: this.solvedT >= 0 ? 'dance' : 'idle', facing: 1, angle, scale: 0.55, label: 'PIXPAKO', labelClass: 'is-hero' }],
       boxes,
+      // The garden round the board springs up when the puzzle is solved.
+      scenery: { kind: 'garden', energy: this.solvedT >= 0 ? 1 : 0 },
     };
   }
 

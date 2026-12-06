@@ -122,6 +122,17 @@ export interface LineModel {
 
 export type CameraStyle = 'side' | 'top';
 
+/** Each game's signature set piece (render/scenery.ts). Purely visual, outside the play area. */
+export type SceneryKind = 'braziers' | 'snowfort' | 'neon' | 'crystals' | 'floodlights' | 'bunting' | 'disco' | 'aurora' | 'marquee' | 'stalactites' | 'garden' | 'lanterns';
+
+export interface SceneryModel {
+  kind: SceneryKind;
+  /** 0..1: how hard it glows or moves (rage, streak, fever, tension...). */
+  energy?: number;
+  /** World height the piece hangs from or follows (the view's top or centre). */
+  anchorY?: number;
+}
+
 export interface RenderModel {
   camera: {
     x: number;
@@ -142,6 +153,7 @@ export interface RenderModel {
   boss?: BossModel | null;
   markers?: MarkerModel[];
   lines?: LineModel[];
+  scenery?: SceneryModel;
 }
 
 export interface HudStat {

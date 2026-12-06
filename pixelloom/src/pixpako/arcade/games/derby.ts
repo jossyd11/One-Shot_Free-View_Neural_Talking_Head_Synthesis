@@ -249,6 +249,8 @@ export class DerbyGame extends BaseGame {
       arena: { width: TRACK + 40, depth: 7 },
       actors,
       boxes,
+      // The aurora brightens as the leader nears the finish.
+      scenery: { kind: 'aurora', energy: Math.min(1, leader.x / TRACK) },
     };
   }
 
