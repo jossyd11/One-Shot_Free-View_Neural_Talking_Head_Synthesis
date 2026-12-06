@@ -130,6 +130,7 @@ export class GameView {
     this.theme = theme;
     this.world.setTheme(theme);
     this.effects.setTheme(theme === 'dark', PALETTES[theme].sky);
+    this.monsters.factory.setTheme(theme === 'dark');
   }
 
   /** Builds the scene for a level (call after creating a new Game for it). */

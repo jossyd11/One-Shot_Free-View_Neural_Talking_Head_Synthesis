@@ -104,6 +104,7 @@ export class ArcadeView {
     this.theme = theme;
     this.world.setTheme(theme);
     this.effects.setTheme(theme === 'dark', this.world.horizon);
+    this.sprites.setTheme(theme === 'dark');
   }
 
   setQuality(q: TierSettings): void {
